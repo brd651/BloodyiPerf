@@ -12,6 +12,7 @@ host, apart from the [disk activity example](2026-12-24/raw/bloodyiperf-tcp4-3.c
 
 | Report | Coverage | Data |
 | --- | --- | --- |
+| [BloodyiPerf 1.6.0 vs iperf3 3.22.2](2026-12-25-iperf3-comparison/REPORT.md) | TCP throughput, CPU, resident memory, retransmissions and paced UDP using 21 new runs and 12 archived iperf3 runs | [Chart](2026-12-25-iperf3-comparison/throughput.svg) · [All trials](2026-12-25-iperf3-comparison/trials.csv) · [Resource CSV](2026-12-25-iperf3-comparison/summary.csv) |
 | [BloodyiPerf 1.5.1](2026-12-24-tcp-recovery/REPORT.md) | TCP receive batching, matched trials, socket memory, 55 resource runs and 21 diagnostics | [Dashboard](2026-12-24-tcp-recovery/dashboard.html) · [TCP comparison](2026-12-24-tcp-recovery/comparison.html) · [Resource CSV](2026-12-24-tcp-recovery/resources/summary.csv) |
 | [BloodyiPerf 1.5.0](2026-12-24-hardening/REPORT.md) | Hardening release, 55 resource runs and all 21 diagnostics | [Dashboard](2026-12-24-hardening/dashboard.html) · [JSON](2026-12-24-hardening/dashboard.json) · [Resource CSV](2026-12-24-hardening/resources/summary.csv) |
 | [BloodyiPerf 1.4.0](2026-12-24-tuning/REPORT.md) | Stream and buffer optimization, TCP timeline, UDP sequence analysis, congestion control, packet rate, duplex, dual stack, deadlines and SLA checks | [21 interactive reports](2026-12-24-tuning/dashboard.html) · [Combined JSON](2026-12-24-tuning/dashboard.json) |

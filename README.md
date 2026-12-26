@@ -1,15 +1,45 @@
 # BloodyiPerf
 
-A Linux TCP and UDP throughput tester written in [Blood](https://github.com/anomalyco/blood).
-The tester and [resource sampler](bench/main.blood) are Blood programs. BloodyiPerf
-uses Blood's standard library and Linux socket calls through Blood's FFI,
-including bindings for `getsockopt`, `setsockopt`, `recv`, `memfd_create`, `sendfile`, `recvmsg`, `memset` and `execve`. It has no C
-source, libiperf dependency or iperf3 subprocess.
+BloodyiPerf is a Linux TCP and UDP throughput tester written in [Blood](https://github.com/anomalyco/blood).
+It supports parallel streams, simultaneous traffic in both directions and offline diagnostic reports.
 
-**BloodyiPerf 1.6.0** adds [installation and removal](INSTALL.md),
-versioned Linux executables and manuals for the [tester](man/bloodyiperf.1)
-and [resource sampler](man/bloodyiperf-monitor.1). It retains the
-parallel TCP receive batching from 1.5.1 and the [nine fixes from 1.5.0](HARDENING.md).
+[Download 1.6.0 for Linux x86-64](https://github.com/brd651/BloodyiPerf/releases/tag/v1.6.0) ·
+[Install](INSTALL.md) · [Quick start](#quick-start) · [Tester manual](man/bloodyiperf.1) ·
+[Monitor manual](man/bloodyiperf-monitor.1)
+
+## BloodyiPerf 1.6.0 vs iperf3 3.22.2
+
+With **four TCP streams each way**, BloodyiPerf delivered **256.76 Gbit/s**
+combined on IPv4 loopback, compared with **127.99 Gbit/s** for iperf3.
+These are medians of three five-second runs on one Linux WSL2 guest.
+They measure the programs and local network stack. Physical link speeds can differ.
+
+![Median TCP throughput in Gbit/s for BloodyiPerf and iperf3 respectively. One stream 42.50 vs 30.21, four streams 150.19 vs 86.10, four each way 256.76 vs 127.99.](results/2026-12-25-iperf3-comparison/throughput.svg)
+
+The chart compares the default TCP send paths. BloodyiPerf used `sendfile` and
+[loopback tuning](#bulk-tcp-and-pacing). The archived iperf3 runs used ordinary
+sends. With `--copy-tx`, BloodyiPerf used ordinary sends and disabled its
+loopback tuning. It reached **145.63 Gbit/s** with four streams each way,
+**13.8%** above iperf3.
+
+| Workload | BloodyiPerf CPU cores | iperf3 CPU cores | BloodyiPerf peak RSS | iperf3 peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| TCP, 1 stream | 1.51 | 1.59 | 4.36 MiB | 5.58 MiB |
+| TCP, 4 streams | 6.01 | 6.30 | 4.90 MiB | 6.40 MiB |
+| TCP, 4 each way | 11.53 | 12.42 | 5.58 MiB | 7.52 MiB |
+| UDP, 2 each way | 0.52 | 0.98 | 3.89 MiB | 5.50 MiB |
+
+The table shows median CPU use and sampled peak resident memory across the
+client and server, excluding kernel socket memory. Across the nine
+default TCP runs per tool, BloodyiPerf reported **94 retransmissions** and
+iperf3 reported **3**. Both sustained about 100 Mbit/s each way on paced UDP.
+BloodyiPerf reported 10 missing datagrams across three runs and iperf3 reported zero.
+
+We tested the released BloodyiPerf binaries on December 25, 2026 and reused
+the [December 24 iperf3 baseline](results/2026-12-24/REPORT.md).
+[See the method, ordinary-send tests and individual runs](results/2026-12-25-iperf3-comparison/REPORT.md).
+
+## Earlier benchmarks and diagnostics
 
 Explore the [1.5.1 dashboard](results/2026-12-24-tcp-recovery/dashboard.html)
 or [read the investigation](results/2026-12-24-tcp-recovery/REPORT.md).
@@ -673,6 +703,12 @@ after writing its report. I/O or protocol errors also return 1 and may
 prevent report creation. Invalid arguments return 2.
 
 ## Build and test
+
+The tester and [resource sampler](bench/main.blood) are Blood programs.
+BloodyiPerf uses Blood's standard library and Linux socket calls through
+Blood's FFI, including `getsockopt`, `setsockopt`, `recv`, `memfd_create`,
+`sendfile`, `recvmsg`, `memset` and `execve`. It has no C source,
+libiperf dependency or iperf3 subprocess.
 
 The package pins [Blood 0.0.22](https://github.com/anomalyco/blood/releases/tag/v0.0.22)
 and uses Linux system calls. For a fresh checkout, install Blood and
