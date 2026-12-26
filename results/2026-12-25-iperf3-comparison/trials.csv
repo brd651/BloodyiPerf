@@ -32,3 +32,33 @@ BloodyiPerf 1.6.0 --copy-tx,tcp4,3,4,0,117.466442137,5.78386815,4.996094,20.3093
 BloodyiPerf 1.6.0 --copy-tx,duplex4,1,4,1,148.852215594,11.54236259,5.816406,12.89616527,0,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex4-1
 BloodyiPerf 1.6.0 --copy-tx,duplex4,2,4,1,144.833535374,11.66130605,5.816406,12.4200098,2,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex4-2
 BloodyiPerf 1.6.0 --copy-tx,duplex4,3,4,1,145.629393928,11.35019684,5.851563,12.83056109,0,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex4-3
+BloodyiPerf 1.6.0,tcp8,1,8,0,195.43362782,10.20847328,5.582031,19.14425619,3,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-tcp8-1
+BloodyiPerf 1.6.0,tcp8,2,8,0,227.39799214,11.62982084,5.585938,19.55300905,65,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-tcp8-2
+BloodyiPerf 1.6.0,tcp8,3,8,0,254.387984815,11.80237117,5.59375,21.5539726,0,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-tcp8-3
+BloodyiPerf 1.6.0,duplex8,1,8,1,356.347865027,18.87843158,6.96875,18.87592534,0,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-duplex8-1
+BloodyiPerf 1.6.0,duplex8,2,8,1,366.521628276,19.00124122,6.929688,19.28935189,0,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-duplex8-2
+BloodyiPerf 1.6.0,duplex8,3,8,1,362.821511181,19.66984341,6.9375,18.44557192,34,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-duplex8-3
+BloodyiPerf 1.6.0,udp8,1,8,1,0.200026827,0.23042796,3.894531,0.86806665,,0,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-udp8-1
+BloodyiPerf 1.6.0,udp8,2,8,1,0.200033655,0.20435505,3.898438,0.9788535,,0,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-udp8-2
+BloodyiPerf 1.6.0,udp8,3,8,1,0.20003525,0.20002814,3.898438,1.00003554,,0,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-udp8-3
+BloodyiPerf 1.6.0,tcp16,1,16,0,344.396039332,19.39441127,6.9375,17.75748872,31,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-tcp16-1
+BloodyiPerf 1.6.0,tcp16,2,16,0,342.081642629,19.65308064,6.933594,17.40600616,0,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-tcp16-2
+BloodyiPerf 1.6.0,tcp16,3,16,0,362.137799123,19.90498966,6.957031,18.19331762,0,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-tcp16-3
+BloodyiPerf 1.6.0,duplex16,1,16,1,403.060477658,23.21326306,9.703125,17.3633701,75,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-duplex16-1
+BloodyiPerf 1.6.0,duplex16,2,16,1,445.455784249,23.60499041,9.699219,18.87125462,19,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-duplex16-2
+BloodyiPerf 1.6.0,duplex16,3,16,1,395.106024547,22.2246139,9.675781,17.77785775,59,,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-duplex16-3
+BloodyiPerf 1.6.0,udp16,1,16,1,0.200089554,0.16523421,3.90625,1.21094508,,0,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-udp16-1
+BloodyiPerf 1.6.0,udp16,2,16,1,0.200086711,0.17605948,3.898438,1.13647224,,0,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-udp16-2
+BloodyiPerf 1.6.0,udp16,3,16,1,0.200079427,0.16736881,3.902344,1.19544034,,0,results/2026-12-25-iperf3-comparison/summary.csv,raw/bloodyiperf-udp16-3
+BloodyiPerf 1.6.0 --copy-tx,tcp8,1,8,0,148.506413395,11.78858464,5.703125,12.59747611,10,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-tcp8-1
+BloodyiPerf 1.6.0 --copy-tx,tcp8,2,8,0,149.681670175,11.98555676,5.710938,12.48850372,1,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-tcp8-2
+BloodyiPerf 1.6.0 --copy-tx,tcp8,3,8,0,154.225578417,11.7577252,5.699219,13.11695722,3,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-tcp8-3
+BloodyiPerf 1.6.0 --copy-tx,duplex8,1,8,1,255.779748371,19.90072072,7.234375,12.8527882,7,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex8-1
+BloodyiPerf 1.6.0 --copy-tx,duplex8,2,8,1,269.463220012,19.66316577,7.195313,13.70395913,1,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex8-2
+BloodyiPerf 1.6.0 --copy-tx,duplex8,3,8,1,282.129548203,18.87909686,7.214844,14.9440172,3,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex8-3
+BloodyiPerf 1.6.0 --copy-tx,tcp16,1,16,0,276.437206237,19.04162698,7.089844,14.5175203,4,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-tcp16-1
+BloodyiPerf 1.6.0 --copy-tx,tcp16,2,16,0,270.002134479,19.68263405,7.082031,13.71778461,5,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-tcp16-2
+BloodyiPerf 1.6.0 --copy-tx,tcp16,3,16,0,266.716482249,19.64951907,7.054688,13.57369009,9,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-tcp16-3
+BloodyiPerf 1.6.0 --copy-tx,duplex16,1,16,1,353.092880614,23.0671828,9.945313,15.30715232,112,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex16-1
+BloodyiPerf 1.6.0 --copy-tx,duplex16,2,16,1,394.904301469,23.62145351,9.933594,16.71803563,62,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex16-2
+BloodyiPerf 1.6.0 --copy-tx,duplex16,3,16,1,399.121392013,23.52965197,9.90625,16.962486,85,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex16-3
