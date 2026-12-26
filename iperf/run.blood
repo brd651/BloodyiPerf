@@ -6,8 +6,16 @@ priv fn client_session(c: Config, addr: std.sys.SocketAddr) -> Measurement
     needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
+    let session = c.clone()
+    start_session(mut session, addr)?
+}
+
+priv fn start_session(mut c: Config, addr: std.sys.SocketAddr) -> Measurement
+    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
     let token = client_token(c.auth)?
-    if !c.local_run { return ip_client(c, addr, token)? }
+    if !c.local_run { return ip_client(mut c, addr, token)? }
     let local = Vec.new_linear<std.os.Fd>()
     defer close_streams(move local)
     let listener = if c.params.mptcp { transport_listener(addr, c.params, c)? }
@@ -16,8 +24,16 @@ priv fn client_session(c: Config, addr: std.sys.SocketAddr) -> Measurement
     bind_device(local.view_linear()[0], c.device)?
     let endpoint = addr.with_port(std.sys.Net.local_port(local.view_linear()[0])?)
     let deadline = std.sys.Clock.now() + IDLE_NS
-    let (_, client) = all { local_server(c, local.view_linear(), endpoint, deadline)?, ip_client(c, endpoint, token)? }
+    let (_, client) = all { local_server(c, local.view_linear(), endpoint, deadline)?, local_client(c, endpoint, token)? }
     client
+}
+
+priv fn local_client(c: Config, addr: std.sys.SocketAddr, token: str) -> Measurement
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let session = c.clone()
+    ip_client(mut session, addr, token)?
 }
 
 priv fn local_server(c: Config, local: [std.os.Fd], addr: std.sys.SocketAddr, deadline: u64)
@@ -33,7 +49,9 @@ priv fn local_server(c: Config, local: [std.os.Fd], addr: std.sys.SocketAddr, de
 
 priv fn listen_control(c: Config, bind: std.sys.SocketAddr, mut listeners: Vec<std.os.Fd>)
     needs { SocketFlags, std.sys.Net } fails { std.sys.IoError } {
-    let listener = std.sys.Net.listen(bind, std.sys.ListenOptions { backlog: 256 })?
+    let listener = std.sys.Net.listen(bind, std.sys.ListenOptions { backlog: 256 }) catch {
+        err => fail std.sys.io(err.kind, "listen for connections")
+    }
     errdefer std.sys.Net.close_quiet(move listener)
     bind_device(listener, c.device)?
     listeners.push_linear(move listener)
@@ -52,7 +70,7 @@ priv fn remove_pid(path: str, id: std.sys.FileId) needs { std.sys.Fs } fails { s
     std.sys.Fs.remove(path)?
 }
 
-priv fn run_iperf(c: Config)
+priv fn run_iperf(c: Config) -> u8
     needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
@@ -68,15 +86,14 @@ priv fn run_iperf(c: Config)
         }
     }
     std.sys.Fs.write_all(file, "${std.sys.Process.pid()}\n")?
-    with_log(c)?
+    return with_log(c)?
 }
 
-priv fn with_log(c: Config)
+priv fn with_log(c: Config) -> u8
     needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
-    let pin_log = !c.file.is_empty() || c.daemon_child || !c.auth.private_key.is_empty() || !c.auth.public_key.is_empty()
-    if c.logfile.is_empty() || !pin_log { return run_endpoint(c)? }
+    if c.logfile.is_empty() { return run_test(c)? }
     // Pin the log identity across all sessions, including the final summary.
     if !c.file.is_empty() { check_file_paths(c.file, c.logfile)? }
     let log = std.sys.Fs.open(c.logfile, .Append)?
@@ -84,20 +101,41 @@ priv fn with_log(c: Config)
     let cfg = c.clone()
     cfg.log_id = .Some(file_identity(std.sys.Fs.stat_fd(log)?)?)
     if !c.file.is_empty() && std.sys.Fs.exists(c.file)? { check_payload(cfg, std.sys.Fs.stat(c.file)?)? }
-    run_endpoint(cfg)?
+    run_test(cfg)?
 }
 
-priv fn run_endpoint(c: Config)
+// Report failures while any log is still pinned and the PID file is live.
+priv fn run_test(c: Config) -> u8
+    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let active = c.clone()
+    run_endpoint(mut active) catch {
+        err => {
+            debug_event(c, 1, "test failed")
+            if !c.daemon_child || !c.logfile.is_empty() { report_error(active, err)? }
+            return 1
+        }
+    }
+    0
+}
+
+priv fn run_endpoint(mut c: Config)
     needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if !c.server {
-        let addr = if !c.local_run && c.lab.mode != "Dual stack" { resolve_ip(c.host, c.port, c.family)? }
+        let addr = if !c.local_run && c.lab.mode != "Dual stack" {
+            resolve_ip(c.host, c.port, c.family) catch { err => fail std.sys.io(err.kind, "resolve server") }
+        }
             else if c.family == 6 { std.sys.SocketAddr.localhost_v6(0) }
             else { std.sys.SocketAddr.localhost(0) }
         if !c.lab.mode.is_empty() { run_lab(c, addr)? }
         else if c.discover { discover_capacity(c, addr)? }
-        else { emit(client_session(c, addr)?, c, true)? }
+        else {
+            let result = start_session(mut c, addr)?
+            emit(result, c, true)?
+        }
         return
     }
     let auth = verifier(c.auth)?
@@ -132,8 +170,11 @@ priv fn run_endpoint(c: Config)
             err => {
                 if err.path == "authentication" { debug_event(c, 1, "client authentication failed") }
                 else { debug_event(c, 1, "server session failed") }
-                if c.once { fail err }
-                std.sys.Stdio.eprintln("BloodyiPerf (${err.path}): ${err.kind.message()}")
+                if err.path == "accepting TCP connection" && err.kind == .TimedOut && c.idle > 0 { return }
+                report_error(c, err)?
+                // A rejected peer is a completed one-off session. Listener
+                // setup errors still fail the server process.
+                if c.once { return }
                 continue
             }
         }

@@ -3,7 +3,7 @@ namespace bloodyiperf
 // Cap retained per-socket history. Live events always contain every socket.
 // Direction totals continue even when a long run exceeds the history budget.
 priv const MAX_INTERVAL_STREAMS: u64 = 32768
-// A count-only run can outlast the maximum timed test (3600 + 60 s).
+// Bound history even for continuous or very long tests.
 priv const MAX_INTERVALS: u64 = 40000
 
 @derive(std.Json, Copy)
@@ -43,6 +43,7 @@ priv struct IntervalRate {
     @std.Json(omit_empty) snd_wnd: Option<u64> = .None,
     @std.Json(omit_empty) rtt: Option<u64> = .None,
     @std.Json(omit_empty) rttvar: Option<u64> = .None,
+    @std.Json(omit_empty) reorder: Option<u64> = .None,
     @std.Json(omit_empty) pmtu: Option<u64> = .None,
     @std.Json(omit_empty) packets: Option<u64> = .None,
     @std.Json(omit_empty) lost_packets: Option<u64> = .None,
@@ -93,6 +94,7 @@ priv fn stream_intervals(mut frame: Interval, mut m: Measurement, fds: [std.os.F
             group.retransmits = .Some(if delta < 0 || so_far < 0 { -1 } else { so_far + delta })
             row.retransmits = .Some(delta)
             if reading.snd_mss > 0 {
+                row.reorder = .Some(reading.reorder)
                 row.snd_cwnd = .Some(reading.snd_cwnd)
                 row.snd_wnd = .Some(reading.snd_wnd)
                 row.pmtu = .Some(reading.pmtu)

@@ -197,3 +197,174 @@ test "live daemon waits for readiness, enforces login, reports collisions and cl
         assert !std.sys.Fs.exists("$dir/other")?
     }
 }
+
+
+
+// Await a bound listener without opening a probe connection. Keep both
+// process statuses, including a server that rejects a client's settings.
+priv fn live_pair(server: std.sys.Command, client: std.sys.Command, port: str) -> (std.sys.Output, std.sys.Output)
+    needs { std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    let (peer, result) = {
+        let peer = std.sys.spawn_io(server, std.sys.SpawnOptions.piped())?
+        errdefer std.sys.IoChild.abort(move peer)
+        await_listener(mut peer, port)?
+        let result = std.sys.Process.run_status(client)?
+        (move peer, move result)
+    }
+    let listener = std.sys.IoChild.close(move peer)?
+    (result, listener)
+}
+
+@tag("interop")
+test "live iperf3 count completion and short TCP reads in both roles" {
+    provide { std.sys.Host } {
+        let tester = std.os.env("BLOODYIPERF_TEST_BIN") ?? "./bloodyiperf"
+        let upstream = std.os.env("IPERF3") ?? "iperf3"
+        for ours in [true, false] {
+            for interval in ["-i0","-i0.1"] {
+                for mode in ["sendfile","blocks","short","reverse","duplex","udp"] {
+                    let port = test_port()?
+                    let server = test_server(if ours { upstream } else { tester }, "", port, false)
+                    server.args.push("-J")
+                    let client = std.sys.command(if ours { tester } else { upstream })
+                    client.timeout_ns = 6 * SECOND
+                    client.args = ["-c127.0.0.1","-p",port.clone(),"-J",interval.clone(),"--get-server-output"]
+                    let options: Vec<str> = match mode {
+                        "sendfile" => ["-n16M","-Z","-b100M"],
+                        "blocks" => ["-k200","-P2","-l16K","-R","-b100M"],
+                        "short" => ["-n10003","-P4","-l4096"],
+                        "reverse" => ["-n10003","-P4","-l4096","-R"],
+                        "duplex" => ["-k5","-P4","-l4096","--bidir"],
+                        _ => ["-u","-k9","-l1200","-b2M","-R"],
+                    }
+                    for arg in options { client.args.push(arg.clone()) }
+                    let expected: u64 = match mode {
+                        "sendfile" => 16777216,
+                        "blocks" => 3276800,
+                        "duplex" => 20480,
+                        "udp" => 10800,
+                        _ => 10003,
+                    }
+                    let (result, listener) = live_pair(server, client, port)?
+                    let role = if ours { "client" } else { "server" }
+                    std.sys.Stdio.eprintln("BloodyiPerf $role $mode $interval")
+                    assert !result.timed_out && !listener.timed_out
+                    assert result.status == .Code(0) && listener.status == .Code(0)
+                    let j = std.json.Cursor.new(result.stdout)
+                    let s = std.json.Cursor.new(listener.stdout)
+                    let cookie = j.field("start")?.field("cookie")?.as_str()?
+                    assert cookie.len() == 36 && s.field("start")?.field("cookie")?.as_str()? == cookie
+                    let _ = j.field("server_output_json")?.field("end")?
+                    for text in [result.stdout.clone(),listener.stdout.clone()] {
+                        let doc = std.json.Cursor.new(text)
+                        assert (try doc.field("local")).is_err() && (try doc.field("error")).is_err()
+                        let start = doc.field("start")?
+                        assert !start.field("system_info")?.as_str()?.is_empty()
+                        let settings = start.field("test_start")?
+                        assert settings.field("protocol")?.as_str()? == (if mode == "udp" { "UDP" } else { "TCP" })
+                        let _ = doc.field("intervals")?.index(0)?.field("streams")?.index(0)?.field("bytes")?
+                    }
+                    let end = j.field("end")?
+                    assert end.field("sum_received")?.field("bytes")?.as_u64()? == expected
+                    if mode == "duplex" {
+                        assert end.field("sum_received_bidir_reverse")?.field("bytes")?.as_u64()? == expected
+                    }
+                    if mode == "udp" {
+                        assert end.field("sum_received")?.field("packets")?.as_u64()? == 9
+                    } else {
+                        let _ = end.field("streams")?.index(0)?.field("sender")?.field("reorder")?
+                        assert (try end.field("sum_received")?.field("retransmits")).is_err()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@tag("interop")
+test "live iperf3 parameter errors, refused sockets and one-off status codes" {
+    provide { std.sys.Host } {
+        let tester = std.os.env("BLOODYIPERF_TEST_BIN") ?? "./bloodyiperf"
+        let upstream = std.os.env("IPERF3") ?? "iperf3"
+        let cases: Vec<Vec<str>> = [[], ["-cfoo","-P0","-J"],["-cfoo","-t1","-n2"],["-cfoo","-k2","-n1"],
+            ["-cfoo","-t-1"], ["-cfoo","-O601"], ["-cfoo","-R","--bidir"], ["-cfoo","-i0.01"],
+            ["-cfoo","-f?"],["-cfoo","-l2M"],["-cfoo","-u","-l3"],["-s","-P1"],["-cfoo","-D"],
+            ["-cfoo","-s"],["-cfoo","-p0"],["-cfoo","--username=user"],
+            ["-cfoo","-S256"],["-cfoo","--dscp=64"],["-cfoo","-b1M/0"],["-cfoo","-b1M/1001"],["-cfoo","-L0"],
+            ["-cfoo","-u","-Fbad"],["-cfoo","-l-1"],["-s","--idle-timeout=0"],["-s","--server-max-duration=86401"],
+            ["-cfoo","--rcv-timeout=99"],["-cfoo","--rcv-timeout=1000"],["-s","--snd-timeout=86400001"],
+            ["-cfoo","--cntl-ka=1/1/1"]]
+        for args in cases {
+            let reference = std.sys.command(upstream)
+            reference.args = args.clone()
+            reference.timeout_ns = SECOND * 3
+            let candidate = std.sys.command(tester)
+            candidate.args = args.clone()
+            candidate.timeout_ns = SECOND * 3
+            let a = std.sys.Process.run_status(reference)?
+            let b = std.sys.Process.run_status(candidate)?
+            assert a.status == .Code(1) && b.status == a.status
+            assert a.stdout.is_empty() && b.stdout.is_empty() && a.stderr == b.stderr
+        }
+        // Reserve the port with a bound, non-listening TCP socket.
+        let addr = std.sys.SocketAddr.localhost(0)
+        let fd = std.sys.Net.socket(addr.family(), .Stream)?
+        defer std.sys.Net.close_quiet(move fd)
+        std.sys.Net.bind(fd, addr)?
+        let number = "${std.sys.Net.local_port(fd)?}"
+        for mode in ["text","-J","--json-stream"] {
+            let expected = ""
+            for binary in [upstream.clone(),tester.clone()] {
+                let cmd = std.sys.command(binary)
+                cmd.args = ["-c127.0.0.1","-p",number.clone()]
+                if mode != "text" { cmd.args.push(mode.clone()) }
+                cmd.timeout_ns = 3 * SECOND
+                let result = std.sys.Process.run_status(cmd)?
+                assert !result.timed_out && result.status == .Code(1)
+                let message = result.stderr.clone()
+                if mode == "text" { assert result.stdout.is_empty() }
+                else {
+                    assert result.stderr.is_empty()
+                    if mode == "-J" {
+                        let doc = std.json.Cursor.new(result.stdout)
+                        let _ = doc.field("start")?.field("connected")?
+                        let _ = doc.field("intervals")?
+                        let _ = doc.field("end")?
+                        message = doc.field("error")?.as_str()?
+                    } else {
+                        let lines = result.stdout.lines()
+                        assert lines.len() == 2
+                        let first = std.json.Cursor.new(lines[0])
+                        assert first.field("event")?.as_str()? == "error"
+                        assert std.json.Cursor.new(lines[1]).field("event")?.as_str()? == "end"
+                        message = first.field("data")?.as_str()?
+                    }
+                }
+                assert message.contains("Connection refused")
+                if binary == upstream { expected = message.clone() } else { assert message == expected }
+            }
+        }
+        for ours in [true,false] {
+            for duration in [true,false] {
+                let port = test_port()?
+                let server = test_server(if ours { upstream } else { tester }, "", port, false)
+                server.args.push("-J")
+                server.args.push(if duration { "--server-max-duration=1" } else { "--server-bitrate-limit=1M" })
+                let client = std.sys.command(if ours { tester } else { upstream })
+                client.args = ["-c127.0.0.1","-p",port.clone(),"-J","-t2","-b8M"]
+                client.timeout_ns = 4 * SECOND
+                let (result, listener) = live_pair(server, client, port)?
+                assert result.status == .Code(1) && listener.status == .Code(0)
+                let reason = if duration { "client's requested duration exceeds the server's maximum permitted limit" }
+                    else { "total required bandwidth is larger than server limit" }
+                let message = std.json.Cursor.new(result.stdout).field("error")?.as_str()?
+                // 3.22.2 emits the wire error and final reason as duplicate
+                // keys. Cursor sees the first. Our report has one final key.
+                if ours { assert message == reason }
+                else { assert message == "SERVER ERROR - $reason" && result.stdout.contains(std.json.encode(reason)) }
+                let _ = std.json.Cursor.new(result.stdout).field("start")?.field("connecting_to")?
+                assert std.json.Cursor.new(listener.stdout).field("error")?.as_str()? == "error - $reason"
+            }
+        }
+    }
+}

@@ -1,6 +1,6 @@
 Package {
     name: "monitor"
-    version: "1.9.0"
+    version: "1.10.0"
     entry: "monitor.main"
     toolchain: "0.0.22"
 }

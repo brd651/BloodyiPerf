@@ -1,0 +1,70 @@
+namespace bloodyiperf
+
+// Argument errors are diagnostics, even when -J preceded the bad option.
+priv fn parameter_error(message: str) needs { std.sys.Stdio } {
+    let option = message.starts_with("unrecognized option") || message.starts_with("invalid option --") ||
+        message.starts_with("option ")
+    let prefix = if option { "bloodyiperf: " } else { "iperf3: parameter error - " }
+    std.sys.Stdio.eprintln("$prefix$message\n\nUsage: iperf3 [-s|-c host] [options]\nTry `iperf3 --help' for more information.")
+}
+
+priv fn error_message(c: Config, err: std.sys.IoError) -> str {
+    let path = err.path
+    let reason = err.kind.message()
+    if path == "server duration limit" || path.starts_with("iperf3 server duration limit (") {
+        return "client's requested duration exceeds the server's maximum permitted limit"
+    }
+    if path == "server bitrate limit" || path.starts_with("iperf3 server bitrate limit (") {
+        return "total required bandwidth is larger than server limit"
+    }
+    if path == "authentication" || path.starts_with("iperf3 test authorization failed (") {
+        return "test authorization failed"
+    }
+    if path.starts_with("iperf3 server test duration expired (") { return "server test duration expired" }
+    if path == "connect to server" || path == "resolve server" {
+        let detail = if path == "resolve server" { "Name or service not known" }
+            else if err.kind == .TimedOut { "Connection timed out" } else { reason.clone() }
+        return "unable to connect to server - server may have stopped running or use a different port, firewall issue, etc.: $detail"
+    }
+    if !c.file.is_empty() && path == c.file { return "unable to open -F file: $reason" }
+    if !c.logfile.is_empty() && path == c.logfile { return "unable to open log file: $reason" }
+    if !c.pidfile.is_empty() && path == c.pidfile { return "unable to create pidfile: $reason" }
+    match path {
+        "listen for connections" => "unable to start listener for connections: $reason",
+        "iperf3 server busy" => "the server is busy running a test. try again later",
+        "iperf3 server terminated" => "the server has terminated",
+        "iperf3 client terminated" => "the client has terminated",
+        "TCP control message" if err.kind == .UnexpectedEof => "control socket has closed unexpectedly",
+        "socket option 6/13" => "unable to set TCP_CONGESTION: Supplied congestion control algorithm not supported on this host",
+        "diagnostic failed, see report" => "BloodyiPerf diagnostic failed. See the saved results.",
+        "" => reason.clone(),
+        _ => "$path: $reason",
+    }
+}
+
+priv fn report_error(c: Config, err: std.sys.IoError)
+    needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let message = error_message(c, err)
+    let rejected = !c.server && err.path.starts_with("iperf3 ") && err.path.contains(" (code ")
+    if (!c.json && !c.lines) || c.discover || !c.lab.mode.is_empty() {
+        if rejected { std.sys.Stdio.eprintln("iperf3: SERVER ERROR - $message") }
+        std.sys.Stdio.eprintln("iperf3: error - $message")
+        if err.path == "listen for connections" { std.sys.Stdio.eprintln("iperf3: exiting") }
+        return
+    }
+    let detail = std.json.encode(if c.server { "error - $message" } else { message.clone() })
+    if c.lines {
+        let event = if rejected { std.json.encode("SERVER ERROR - $message") } else { detail.clone() }
+        output(c, "{\"event\":\"error\",\"data\":$event}\n{\"event\":\"end\",\"data\":{}}\n")?
+        if !c.full { return }
+    }
+    let start = "{\"connected\":[],\"version\":${std.json.encode(PRODUCT_VERSION)},\"system_info\":${std.json.encode(system_description())}"
+    if c.connected_ns > 0 {
+        let target = Destination { host: c.host.clone(), port: c.port.to_u16() }
+        start.push(",\"timestamp\":${std.json.encode(report_time(c.connected_ns))},\"connecting_to\":${std.json.encode(target)}")
+        start.push(",\"cookie\":${std.json.encode(c.cookie)},\"target_bitrate\":${c.params.bandwidth},\"fq_rate\":${c.params.fqrate}")
+        if c.control_mss > 0 { start.push(",\"tcp_mss_default\":${c.control_mss}") }
+    }
+    start.push("}")
+    output(c, "{\"start\":$start,\"intervals\":[],\"end\":{},\"error\":$detail}\n")?
+}

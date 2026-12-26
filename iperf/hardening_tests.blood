@@ -33,7 +33,7 @@ test "transfer preflight leaves an aliased source intact and a reverse destinati
         assert (try run_iperf(recv)).is_err()
         assert !std.sys.Fs.exists("$dir/dest")?
         recv.logfile = "$dir/log"
-        run_iperf(recv)?
+        assert run_iperf(recv)? == 0
         let json = std.sys.Fs.read_text("$dir/log")?
         let bytes = std.json.Cursor.new(json).field("end")?.field("sum_received")?.field("bytes")?.as_u64()?
         assert bytes >= 8192 && std.sys.Fs.stat("$dir/dest")?.len == bytes

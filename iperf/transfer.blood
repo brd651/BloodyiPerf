@@ -36,9 +36,16 @@ priv struct Counts {
     received: u64 = 0,
 }
 
-priv fn reached(p: Parameters, totals: Counts) -> bool {
-    if p.num == 0 && p.blockcount == 0 { return false }
+// Aggregate per direction across all sockets. Datagram counts round up
+// to the next complete packet. TCP can end with a short final operation.
+priv fn count_target(p: Parameters) -> u64 {
     let bytes = if p.num > 0 { p.num } else { p.blockcount * p.len }
+    if p.udp && bytes > 0 { ((bytes - 1) / p.len + 1) * p.len } else { bytes }
+}
+
+priv fn reached(p: Parameters, totals: Counts) -> bool {
+    let bytes = count_target(p)
+    if bytes == 0 { return false }
     let tx = totals.sent >= bytes
     let rx = totals.received >= bytes
     (p.reverse || tx) && ((!p.reverse && !p.bidirectional) || rx)
@@ -76,6 +83,11 @@ priv fn pump(fd: std.os.Fd, writer: bool, p: Parameters, mut flow: Flow, mut ite
     mut counts: Counts, mut tx: std.bytes.Bytes, mut rx: std.bytes.Bytes, mut gro: Vec<u8>, now: u64,
     files: [std.os.Fd], length: u64, sync: bool, mut budget: TransferBudget, warm: bool)
     needs { SocketFlags, std.sys.Net, std.sys.Fs } fails { std.sys.IoError } {
+    let limit = p.len
+    if !warm && !p.udp && (p.num > 0 || p.blockcount > 0) {
+        let sent = if writer { counts.sent } else { counts.received }
+        limit = std.num.min(p.len, count_target(p) - sent)
+    }
     if writer {
         let offset = 0u64
         let packets = 1u64
@@ -91,8 +103,9 @@ priv fn pump(fd: std.os.Fd, writer: bool, p: Parameters, mut flow: Flow, mut ite
                 }
             } else { udp_header(mut tx, seq, now, p.udp_counters_64bit == 1) }
         }
-        let n = if length == 0 { std.sys.Net.send_from(fd, tx, offset)? }
-            else { send_file(fd, files[0], length, item.bytes, mut tx, p)? }
+        let n = if length > 0 { send_file(fd, files[0], length, item.bytes, mut tx, p, limit)? }
+            else if limit < p.len { std.sys.Net.send_vectored2(fd, tx.view_of()[0..limit], [])? }
+            else { std.sys.Net.send_from(fd, tx, offset)? }
         if n == 0 || (p.udp && n != packets * p.len) { fail std.sys.io(.BrokenPipe, "data stream") }
         charge(mut budget, n, now)?
         item.bytes += n
@@ -107,8 +120,8 @@ priv fn pump(fd: std.os.Fd, writer: bool, p: Parameters, mut flow: Flow, mut ite
     } else {
         if !p.classes.is_empty() && item.observed_dscp == -1 { item.observed_dscp = peek_dscp(fd)? }
         if p.skip_rx_copy == 0 { rx.clear() }
-        let n = if p.skip_rx_copy == 1 { discard_tcp(fd, rx)? }
-            else { std.sys.Net.recv_upto(fd, mut rx, p.len)? }
+        let n = if p.skip_rx_copy == 1 { discard_bytes(fd, rx.view_of()[0..limit])? }
+            else { std.sys.Net.recv_upto(fd, mut rx, limit)? }
         charge(mut budget, n, now)?
         if p.udp {
             if n != p.len { return }
@@ -143,9 +156,11 @@ priv fn snapshot(mut m: Measurement, c: Config, mut history: IntervalHistory, fd
     flows: [Flow], start: u64, now: u64, counts: Counts, warm: bool, final_sample: bool)
     needs { SocketFlags, std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let prev = history.prev
-    if now <= prev || c.interval == 0 || (history.quiet && !history.retain) { return }
+    if now <= prev || (history.quiet && !history.retain) { return }
+    if c.interval == 0 && (!final_sample || history.previous.is_empty()) { return }
     let sent = counts.sent - history.last.sent
     let received = counts.received - history.last.received
+    if final_sample && prev > start && sent == 0 && received == 0 && now - prev < c.interval / 10 { return }
     let scale = 8e9 / (now - prev).to_f64()
     let frame = Interval {
         start: (prev - start).to_f64() / 1e9, end: (now - start).to_f64() / 1e9,
@@ -173,9 +188,41 @@ priv fn payload(p: Parameters, client: bool) -> std.bytes.Bytes needs { std.sys.
     if !writer && p.skip_rx_copy == 0 { return std.bytes.Bytes.new() }
     let rate = if !client && p.reverse_bandwidth > 0 { p.reverse_bandwidth } else { p.bandwidth }
     let length = p.len * batch_packets(p, rate)
-    if !writer || p.repeating_payload == 1 { return std.bytes.Bytes.zeroed(length) }
+    if !writer { return std.bytes.Bytes.zeroed(length) }
+    if p.repeating_payload == 1 {
+        let pattern = Vec.filled<u8>(length, 0)
+        for i in 0..length { pattern[i] = '0' + (i % 10).to_u8() }
+        return std.bytes.Bytes.from_vec(move pattern)
+    }
     let data = std.rand.stream_bytes(std.sys.Clock.now(), length)
     std.bytes.Bytes.from_vec(move data)
+}
+
+// iperf3 reads a full TCP block before updating its counters. A FIN is
+// needed to release short reads, including partial writes spread over
+// parallel sockets. The independent control connection stays open.
+priv fn finish_blocks(fds: [std.os.Fd], m: Measurement, client: bool)
+    needs { std.os.Libc } fails { std.sys.IoError } {
+    for i in 0..fds.len() {
+        if upload(m.start, i) != client { continue }
+        if m.start.omit == 0 && m.local.streams[i].bytes % m.start.len == 0 { continue }
+        std.os.shutdown_write(fds[i]) catch { err => fail std.sys.io_of(err.code, "finish data stream") }
+    }
+}
+
+// Give the remaining queued TCP data a bounded chance to reach the
+// peer before TEST_END. Exclude this wait from the sender's rate.
+priv fn settle_upload(fds: [std.os.Fd], p: Parameters) needs { SocketFlags, std.sys.Clock } {
+    let deadline = std.sys.Clock.now() + SECOND
+    loop {
+        std.sys.Clock.sleep(std.time.millis(2))
+        let pending = for i in 0..p.parallel {
+            let info = Sample {}
+            tcp_info(fds[i], true, mut info)
+            if info.unacked > 0 || info.notsent > 0 { break true }
+        } else { false }
+        if !pending || std.sys.Clock.now() >= deadline { break }
+    }
 }
 
 priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Config, p: Parameters, client: bool, workers_state: Workers,
@@ -223,10 +270,16 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
     let history = IntervalHistory { client, quiet, retain: structured && (!c.lines || c.full || requested) }
     if p.tcp { m.local.congestion_used = congestion_used(fds[0]) }
     if structured {
+        m.cookie = c.cookie.clone()
+        m.system_info = system_description()
+        if !client {
+            let peer = socket_address(ctrl, true)?
+            m.accepted_connection = .Some(Destination { host: peer.ip().text(), port: peer.port() })
+        }
         m.socket_settings = socket_readings(ctrl, fds[0], p.tcp)
         for fd in fds { m.connections.push(connection(fd)?) }
         m.started_ns = std.sys.Clock.wall().ns
-        if c.interval > 0 { history.previous = Vec.filled<PreviousSample>(n, PreviousSample {}) }
+        if c.interval > 0 || !c.extended { history.previous = Vec.filled<PreviousSample>(n, PreviousSample {}) }
         if c.lines && !quiet { output(c, "{\"event\":\"start\",\"data\":${start_json(m, c, client)}}\n")? }
     }
     if c.verbose && !quiet && !c.json && !c.lines {
@@ -260,6 +313,13 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
     let interval = start + step
     let audit = SequenceState {}
     let bin_width = if p.sequence { sequence_width(p) } else { 0 }
+    let goal = count_target(p)
+    let upstream = !client && goal > 0 && p.client_version.starts_with("3.")
+    let sealed = false
+    let udp_end = 0u64
+    let drain_until = 0u64
+    let wake = 0u64
+    let wait_end = 0u64
     let finished = false
     while !finished {
         let now = std.sys.Clock.now()
@@ -313,7 +373,34 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
                 }
             }
         }
+        if drain_until != 0 && (counts.received >= goal || now >= drain_until) { break }
+        if goal > 0 && !warm && counts.sent >= goal && !sealed && p.tcp && (client || upstream) {
+            finish_blocks(fds, m, client)?
+            sealed = true
+        }
+        if p.udp_count_end && !warm {
+            if !client && !sealed && counts.sent >= goal {
+                state(ctrl, UDP_COUNT_END)?
+                sealed = true
+            }
+            // Loss can keep delivered bytes below the target forever.
+            // Let trailing packets arrive, preserving the actual loss.
+            if client && udp_end != 0 && now >= udp_end && (p.reverse || counts.sent >= goal) { break }
+        }
         if !warm && client && ((p.time > 0 && now >= end) || reached(p, counts)) { break }
+        if upstream && !warm && reached(p, Counts { sent: counts.received, received: counts.sent }) {
+            // iperf3's client checks counts in its control loop, outside the
+            // data threads. With -i 0 there may be no timer to wake select.
+            // Reaffirm the existing state. Only the client sends TEST_END.
+            if wake == 0 {
+                wake = now + 2000000
+                wait_end = now + IDLE_NS
+            } else if now >= wait_end { fail std.sys.io(.TimedOut, "count completion") }
+            else if now >= wake {
+                state(ctrl, TEST_RUNNING)?
+                wake = now + 50000000
+            }
+        }
         if !client && p.time > 0 && now >= end + IDLE_NS { fail std.sys.io(.TimedOut, "test end") }
         if now >= last_io + timeout { fail std.sys.io(.TimedOut, "data transfer") }
         if (!warm || !history.previous.is_empty()) && now >= interval {
@@ -322,6 +409,9 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
             interval = now + step
         }
         let until = last_io + timeout
+        if wake != 0 { until = std.num.min(until, wake) }
+        if drain_until != 0 { until = std.num.min(until, drain_until) }
+        if udp_end > now { until = std.num.min(until, udp_end) }
         if probing {
             send_probe(probes[0], tag, mut trace, now, counts.sent + counts.received)?
             until = std.num.min(until, trace.next)
@@ -345,11 +435,22 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
             if event.token.raw == n {
                 if client {
                     let code = control_state(ctrl, mut input)?
+                    if p.udp_count_end && code == UDP_COUNT_END && udp_end == 0 {
+                        udp_end = std.sys.Clock.now() + DRAIN_NS
+                        continue
+                    }
                     if !p.live_tcp || !active_side(p, false) { fail std.sys.io(.BrokenPipe, "server ended test") }
                     read_live(ctrl, mut input, code, c)?
                     continue
                 }
                 expect(ctrl, mut input, TEST_END)?
+                // Control and payload use different sockets. Finish reading
+                // data already in flight without accepting an unbounded tail.
+                if !warm && reader && counts.received < goal {
+                    drain_until = std.sys.Clock.now() + DRAIN_NS
+                    std.sys.Poll.deregister_fd(mut poll, ctrl.borrow())?
+                    continue
+                }
                 finished = true
                 break
             }
@@ -372,9 +473,22 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
             let writer = upload(p, i) == client
             let tick = std.sys.Clock.now()
             if client && p.time > 0 && tick >= end { break }
+            if goal > 0 && !warm && ((writer && drain_until != 0) ||
+                (if writer { counts.sent } else { counts.received }) >= goal) {
+                // Do not keep polling sockets in a completed direction while
+                // waiting for the other half of a duplex test or TEST_END.
+                if !flows[i].scheduled { std.sys.Poll.deregister_fd(mut poll, fds[i].borrow())? }
+                flows[i].scheduled = false
+                continue
+            }
             pump(fds[i], writer, p, mut flows[i], mut m.local.streams[i], mut counts, mut tx, mut rx,
                 mut gro, tick, files.view_linear(), if writer || !p.bidirectional { length } else { 0 },
                 c.sync, mut budget, warm) catch {
+                std.sys.IoError { kind: .UnexpectedEof, .. } if !client && !writer && goal > 0 => {
+                    // One socket can finish before the others in its group.
+                    std.sys.Poll.deregister_fd(mut poll, fds[i].borrow())?
+                    continue
+                }
                 std.sys.IoError { kind, .. } if kind.is_interrupted() => continue,
                 std.sys.IoError { kind, .. } if kind == .WouldBlock => {
                     if flows[i].scheduled {

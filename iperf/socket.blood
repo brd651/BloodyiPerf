@@ -50,8 +50,12 @@ priv fn bind_device(fd: std.os.Fd, device: str) needs { SocketFlags } fails { st
 }
 
 priv fn discard_tcp(fd: std.os.Fd, buf: std.bytes.Bytes) -> u64 needs { SocketFlags } fails { std.sys.IoError } {
+    discard_bytes(fd, buf.view_of())?
+}
+
+priv fn discard_bytes(fd: std.os.Fd, buf: [u8]) -> u64 needs { SocketFlags } fails { std.sys.IoError } {
     // Linux TCP MSG_TRUNC consumes bytes without copying the payload.
-    let n = SocketFlags.discard(fd.borrow().raw_fd(), buf.view_of(), 32) catch {
+    let n = SocketFlags.discard(fd.borrow().raw_fd(), buf, 32) catch {
         e => fail std.sys.io_of(e.code, "TCP MSG_TRUNC")
     }
     n.to_u64()
@@ -149,8 +153,10 @@ priv fn decode_tcp_info(data: [u8], sender: bool, mut sample: Sample) {
     sample.rttvar_us = std.bytes.load_u32_le(data, 72).to_u64()
     sample.snd_cwnd = std.bytes.load_u32_le(data, 80).to_u64() * sample.snd_mss
     sample.retransmits = std.bytes.load_u32_le(data, 100).to_i64()
+    if data.len() >= 148 { sample.notsent = std.bytes.load_u32_le(data, 144).to_u64() }
     if data.len() >= 216 { sample.retransmitted_bytes = std.bytes.load_u64_le(data, 208).to_i64() }
     if data.len() >= 220 { sample.dsack_dups = std.bytes.load_u32_le(data, 216).to_i64() }
+    if data.len() >= 224 { sample.reorder = std.bytes.load_u32_le(data, 220).to_u64() }
     if data.len() >= 232 { sample.snd_wnd = std.bytes.load_u32_le(data, 228).to_u64() }
 }
 

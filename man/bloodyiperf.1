@@ -1,4 +1,4 @@
-.TH BLOODYIPERF 1 "2026-12-26" "BloodyiPerf 1.9.0" "User Commands"
+.TH BLOODYIPERF 1 "2026-12-26" "BloodyiPerf 1.10.0" "User Commands"
 .SH NAME
 bloodyiperf \- measure network throughput, loss and latency
 .SH SYNOPSIS
@@ -142,6 +142,9 @@ Use a nonempty password without whitespace that fits the RSA key.
 .TP
 .BI \-\-rsa\-public\-key\-path " pem"
 Read the trusted public key for the server. Credentials use RSA-OAEP.
+The legacy
+.B \-\-use\-pkcs1\-padding
+option is rejected.
 .TP
 .BI \-\-rsa\-private\-key\-path " pem"
 Read an unencrypted server private key. Supply
@@ -213,15 +216,23 @@ Run both directions simultaneously. Incompatible with
 .BR \-R .
 .TP
 .BR \-t ", " \-\-time " " \fIseconds\fR
-Measure for 1 to 3600 seconds. Choose only one of
+Measure for 1 to 86400 seconds or use 0 to continue until stopped.
+Choose only one of
 .BR \-t ", " \-n " and " \-k .
 .TP
 .BR \-n ", " \-\-bytes " " \fIn\fR
-Target at least this many aggregate bytes per direction.
-In-flight data can cause overshoot.
+Transfer this many aggregate bytes per direction. TCP can end in a
+partial block. UDP rounds up to a whole datagram. An upstream iperf3
+sender may have more data in flight when the receiver reaches the target.
 .TP
 .BR \-k ", " \-\-blockcount " " \fIn\fR
-Target this many aggregate blocks per direction.
+Transfer this many blocks per direction across all streams. Each block
+is the size specified with
+.BR \-l .
+Both count modes support
+.BR "\-i 0" .
+Avoid warm-up during reverse count tests with an iperf3 client.
+That client can include warm-up receives in the stop condition.
 .TP
 .BR \-l ", " \-\-length " " \fIbytes\fR
 Set the TCP block size (default 128 KiB, maximum 1 MiB)
@@ -231,7 +242,7 @@ or 1460 bytes otherwise. Maximum UDP payload is 65507 bytes.
 Diagnostic modes have their own defaults.
 .TP
 .BR \-O ", " \-\-omit " " \fIseconds\fR
-Exclude 0 to 60 warm-up seconds from results.
+Exclude 0 to 600 warm-up seconds from results.
 .TP
 .BR \-b ", " \-\-bitrate " " \fIrate\fR[\fI/burst\fR]
 Target bits/s per stream per direction with an optional burst length.
@@ -240,10 +251,12 @@ is an alias.
 TCP defaults to unlimited and UDP to 1 Mbit/s. Zero disables pacing.
 .TP
 .BI \-\-fq\-rate " rate"
-Request Linux socket pacing in bits/s.
+Request Linux socket pacing in bits/s. The deprecated
+.B \-\-no\-fq\-socket\-pacing
+clears an earlier request. The last setting wins.
 .TP
 .B \-\-repeating\-payload
-Send a zero-filled payload.
+Repeat the digits 0123456789 in each synthetic payload block.
 .TP
 .B \-\-udp\-counters\-64bit
 Use 64-bit sequence numbers. This requires at least 16 UDP payload bytes.
@@ -272,6 +285,8 @@ Request send and receive socket buffers. Kernel limits can change actual sizes.
 .TP
 .BR \-C ", " \-\-congestion " " \fIname\fR
 Choose a TCP congestion control algorithm.
+.B \-\-linux\-congestion
+is an alias.
 .TP
 .BR \-N ", " \-\-no\-delay
 Disable Nagle's algorithm.
@@ -295,15 +310,18 @@ If all three are supplied, idle must exceed interval times count.
 Set connection timeout in milliseconds. Default 5000.
 .TP
 .BI \-\-rcv\-timeout " ms"
-Set data inactivity timeout in milliseconds. Default 120000.
+Set data inactivity timeout to 100 through 86400000 milliseconds.
+The default is 120000. Use on a server or a receiving client.
 .TP
 .BI \-\-snd\-timeout " ms"
-Set the TCP user timeout in milliseconds.
+Set the TCP user timeout to 0 through 86400000 milliseconds.
 .SH FILES AND DATA MOVEMENT
 .TP
 .BR \-F ", " \-\-file " " \fIpath\fR
-Use one unidirectional TCP stream. A forward client repeats a nonempty
-source file. A reverse client or a forward server creates a new destination.
+Use one unidirectional TCP stream. A forward client sends the length
+of a nonempty source file by default. With a specified end condition
+it repeats the file as needed. A reverse client or a forward server
+creates a new destination.
 The destination includes warm-up traffic. Interrupted transfers can leave
 a partial file. Keep the log and payload files separate.
 .TP
@@ -322,11 +340,11 @@ Discard received TCP data using Linux MSG_TRUNC.
 .SH SERVER LIMITS
 .TP
 .BI \-\-idle\-timeout " seconds"
-Limit the wait for the next session.
+Limit the wait for the next session to 1 through 86400 seconds.
 .TP
 .BI \-\-server\-max\-duration " seconds"
 Limit requested session duration including warm-up.
-A configured limit rejects count-only tests.
+A configured limit rejects count-only tests and continuous tests.
 .TP
 .BR \-\-server\-bitrate\-limit " " \fIrate\fR[/\fIseconds\fR]
 Require an explicit rate within the aggregate limit in bits/s.
@@ -343,19 +361,30 @@ Default 1 GiB.
 .SH REPORTING
 .TP
 .BR \-i ", " \-\-interval " " \fIseconds\fR
-Report every 0.1 to 60 seconds. Default 1. Zero disables intervals.
+Report every 0.1 to 60 seconds. Default 1. Zero disables periodic
+reporting. Standard JSON retains a final interval.
 .TP
 .BR \-f ", " \-\-format " " \fIunit\fR
 Use k, m, g or t for bits/s, and K, M, G or T for bytes/s.
 .TP
 .BR \-J ", " \-\-json
-Write a JSON report with connected sockets, test settings, per-stream
+Write iperf3 JSON with connected sockets, test settings, per-stream
 and directional interval results, endpoint totals and CPU use.
+The report contains a session cookie, system description and addresses.
+Review these fields before sharing raw JSON.
 Warm-up intervals have omitted set to true.
 TCP sender samples use microseconds for RTT and bytes for window sizes.
 UDP receiver samples include loss and jitter in milliseconds.
 Saved reports retain up to 32768 socket samples and 40000 intervals.
 The corresponding truncation flags are streams_truncated and intervals_truncated.
+.TP
+.B \-\-json\-extended
+Include the BloodyiPerf control parameters, local and peer stream metrics
+and extra interval fields. Implies JSON and works with streaming.
+Use this mode to capture throughput reports for history comparisons.
+With this mode,
+.B \-i 0
+retains no intervals.
 .TP
 .B \-\-json\-stream
 Emit live JSON events for throughput tests.
@@ -509,7 +538,9 @@ with separate sender and receiver totals.
 History requires BloodyiPerf reports so it can check test settings.
 Omit client and server options for dashboard and history commands.
 .SH ORIGINAL PROTOCOL
-The bare command runs a UDP loopback test.
+The
+.B loopback
+command runs a UDP loopback test. A bare invocation reports a missing role.
 .B listen
 serves one run on 127.0.0.1:5202 by default.
 .B send
@@ -540,8 +571,13 @@ aligned Linux loopback path requests a 512 KiB send buffer and a 256 KiB
 receive wake threshold. Explicit socket settings override automatic tuning.
 Insufficient slots can cause a fallback to the event loop.
 .SH EXIT STATUS
-0 on success, 1 on a runtime error or failed diagnostic,
-2 for incorrect arguments. A failed diagnostic can still write its report.
+A completed test returns 0. A one-off server also returns 0 after handling
+a rejected session. Check the client status to determine test success.
+In iperf3 mode, invalid arguments, startup errors and failed clients
+return 1. Argument errors go to stderr. JSON runtime failures include
+an error field. Streaming errors are followed by an end event.
+A failed diagnostic returns 1 and can still write its report.
+The original protocol retains status 2 for incorrect arguments.
 .SH NOTES
 The default listener accepts unauthenticated clients. RSA login authenticates
 clients only. The control session and test data are not encrypted.

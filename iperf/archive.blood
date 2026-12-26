@@ -10,8 +10,9 @@ priv fn archived_lab(body: str, path: str, dashboard: bool) -> LabReport fails {
     let root = std.json.Cursor.new(body)
     let start = root.field("start") ?? std.json.Cursor.new("{}")
     let version = start.str_or("version", "") ?? ""
-    if version.starts_with("iperf 3.") || version.starts_with("iperf3 3.") {
-        if !dashboard { fail std.sys.io(.Invalid, "use --dashboard for iperf3 reports") }
+    let standard = version.starts_with("BloodyiPerf ") && (try root.field("local")).is_err()
+    if standard || version.starts_with("iperf 3.") || version.starts_with("iperf3 3.") {
+        if !dashboard { fail std.sys.io(.Invalid, "use --dashboard for iperf3 reports or capture --json-extended for --history") }
         import_iperf3(mut report, body, version)?
     } else if (try root.field("trials")).is_ok() {
         let cap = std.json.decode<CapacityReport>(body) catch { _ => fail std.sys.io(.Invalid, "capacity JSON in $path") }

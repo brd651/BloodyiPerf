@@ -42,7 +42,57 @@ priv fn modern_invocation(args: Vec<str>) -> bool {
             if pos == 1 { break }
         }
     }
-    false
+    // The original packet protocol has explicit commands and flags. Other
+    // invocations (including a missing role) follow iperf3 option handling.
+    !args.contains("loopback") && !args.contains("listen") && !args.contains("send") &&
+        !args.contains("--count") && !args.contains("--tcp") && !args.contains("--size") && !args.contains("--pps")
+}
+
+priv fn client_only(flag: str) -> bool {
+    match flag {
+        "-u" | "--udp" | "--sctp" | "--nstreams" | "-m" | "--mptcp" | "--gsro" |
+        "-b" | "--bitrate" | "--bandwidth" | "-t" | "--time" | "-n" | "--bytes" | "-k" | "--blockcount" |
+        "-l" | "--length" | "-P" | "--parallel" | "-R" | "--reverse" | "--bidir" | "-w" | "--window" |
+        "-M" | "--set-mss" | "-N" | "--no-delay" | "-S" | "--tos" | "--dscp" | "--extra-data" |
+        "-L" | "--flowlabel" | "-Z" | "--zerocopy" | "--copy-tx" | "--repeating-payload" | "-O" | "--omit" |
+        "-T" | "--title" | "-C" | "--congestion" | "--linux-congestion" | "--get-server-output" |
+        "--udp-counters-64bit" | "--no-fq-socket-pacing" | "--fq-rate" | "--dont-fragment" | "--username" |
+        "--rsa-public-key-path" | "--skip-rx-copy" | "--pacing-timer" | "--connect-timeout" => true,
+        _ => false,
+    }
+}
+
+priv fn unknown_option(flag: str) -> str {
+    // Recognized switches normally return before value parsing. Reaching
+    // here means an argument was attached to a switch that takes none.
+    match flag {
+        "--server" | "--version" | "--help" | "--daemon" | "--one-off" | "--udp" | "--sctp" |
+        "--mptcp" | "--gsro" | "--reverse" | "--bidir" | "--version4" | "--version6" |
+        "--json" | "--json-stream" | "--json-stream-full-output" | "--json-extended" |
+        "--no-delay" | "--zerocopy" | "--verbose" | "--skip-rx-copy" | "--get-server-output" |
+        "--forceflush" | "--dont-fragment" | "--repeating-payload" | "--udp-counters-64bit" |
+        "--no-fq-socket-pacing" | "--use-pkcs1-padding" => return "option '$flag' doesn't allow an argument",
+        _ => {}
+    }
+    if flag.starts_with("--") { return "unrecognized option '$flag'" }
+    "invalid option -- '${flag[1..flag.len()]}'"
+}
+
+priv fn missing_argument(flag: str) -> str {
+    if !flag.starts_with("--") {
+        if !"cpBXALCFPtOlnkwMSbifTI".contains(flag[1..flag.len()]) { return unknown_option(flag) }
+        return "option requires an argument -- '${flag[1..flag.len()]}'"
+    }
+    if !client_only(flag) {
+        match flag {
+            "--client" | "--port" | "--format" | "--interval" | "--file" | "--affinity" | "--bind" | "--bind-dev" |
+            "--xbind" | "--cport" | "--pidfile" | "--logfile" | "--server-bitrate-limit" | "--server-max-duration" |
+            "--idle-timeout" | "--rcv-timeout" | "--snd-timeout" | "--rsa-private-key-path" | "--authorized-users-path" |
+            "--time-skew-threshold" => {}
+            _ => return unknown_option(flag),
+        }
+    }
+    "option '$flag' requires an argument"
 }
 
 priv fn select_device(mut c: Config, name: str) fails { Usage } {
@@ -72,7 +122,7 @@ priv fn keepalive_options(value: str) -> [u64; 3] fails { Usage } {
         }
     }
     if values[0] > 0 && values[0] <= values[1] * values[2] {
-        fail Usage { message: "keepalive idle must exceed interval times count" }
+        fail Usage { message: "control connection Keepalive period should be larger than the full retry period (interval * count): " }
     }
     values
 }

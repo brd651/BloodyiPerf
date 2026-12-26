@@ -9,6 +9,7 @@ priv struct Sample {
     retransmitted_bytes: i64 = -1,
     dsack_dups: i64 = -1,
     out_of_order_segments: i64 = -1,
+    reorder: u64 = 0,
     snd_mss: u64 = 0,
     rtt_us: u64 = 0,
     rttvar_us: u64 = 0,
@@ -17,6 +18,7 @@ priv struct Sample {
     pmtu: u64 = 0,
     @std.Json(omit_empty) tcp_range: Option<TcpRange> = .None,
     unacked: u64 = 0,
+    notsent: u64 = 0,
     jitter: f64 = 0.0,
     jitter_pairs: u64 = 0,
     gso_batches: u64 = 0,
@@ -73,6 +75,9 @@ priv struct Measurement {
     start: Parameters,
     connections: Vec<Connection> = [],
     started_ns: i64 = 0,
+    @std.Json(omit_empty) cookie: str = "",
+    @std.Json(omit_empty) system_info: str = "",
+    @std.Json(omit_empty) accepted_connection: Option<Destination> = .None,
     socket_settings: SocketReadings = SocketReadings {},
     intervals_truncated: bool = false,
     @std.Json(omit_empty, raw) server_output_json: str = "",
@@ -125,9 +130,9 @@ priv fn server_results(m: Measurement, c: Config) -> str fails { std.sys.IoError
     let frame = ResultFrame { result: m.local.clone() }
     if c.json || c.lines {
         let end = end_json(m, false)
-        frame.server_output_json = report_json(m, c, false, end, false)
+        frame.server_output_json = report_json(m, c, false, end, false, true)
         if frame.server_output_json.len() + std.json.encode(m.local).len() + 32 > RESULTS_LIMIT {
-            frame.server_output_json = report_json(m, c, false, end, true)
+            frame.server_output_json = report_json(m, c, false, end, true, true)
         }
     } else { frame.result.server_output_text = render_summary(m, c, false) }
     let body = std.json.encode(frame)
@@ -193,7 +198,7 @@ priv fn format_rate(bps: f64, unit: str) -> str {
 priv fn interval_output(c: Config, sample: Interval)
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
     if c.lines {
-        output(c, "{\"event\":\"interval\",\"data\":${std.json.encode(sample)}}\n")?
+        output(c, "{\"event\":\"interval\",\"data\":${interval_json(sample, c.extended)}}\n")?
     } else if !c.json {
         let line = "${c.title}[${fixed(sample.start)}-${fixed(sample.end)} s]"
         line.push(" TX ${format_rate(sample.sent_bps, c.scale)}  RX ${format_rate(sample.received_bps, c.scale)}\n")

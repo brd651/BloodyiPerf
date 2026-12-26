@@ -1,7 +1,16 @@
 namespace bloodyiperf
 
 // Keep the iperf3 control parameters and the report schema independent.
-// Flatten the original parameters for existing BloodyiPerf readers.
+// Only the explicit extended format flattens the control parameters.
+priv fn system_description() -> str needs { std.sys.Fs } {
+    let value = "Linux"
+    for name in ["hostname", "osrelease", "version"] {
+        let part = std.sys.Fs.read_text("/proc/sys/kernel/$name") ?? ""
+        if !part.is_empty() { value.push(" ${part.trim()}") }
+    }
+    value.push(" x86_64")
+    value
+}
 @derive(std.Json)
 priv struct Connection {
     socket: i32,
@@ -51,7 +60,9 @@ priv fn socket_readings(ctrl: std.os.Fd, data: std.os.Fd, tcp: bool) -> SocketRe
 
 @derive(std.Json)
 priv struct ReportStart {
-    @std.Json(flatten) params: Parameters,
+    cookie: str,
+    system_info: str,
+    @std.Json(omit_empty) accepted_connection: Option<Destination> = .None,
     @std.Json(flatten) sockets: SocketReadings,
     version: str = PRODUCT_VERSION,
     connected: Vec<Connection>,
@@ -61,13 +72,24 @@ priv struct ReportStart {
     test_start: TestStart,
 }
 
+@derive(std.Json)
+priv struct ExtendedStart {
+    @std.Json(flatten) report: ReportStart,
+    @std.Json(flatten) params: Parameters,
+}
+
+priv fn report_time(ns: i64) -> ReportTime {
+    let time = timestamp_text(std.time.Timestamp { ns }, "%a, %d %b %Y %T GMT") ?? ""
+    ReportTime { time, timesecs: ns / 1000000000, timemillisecs: ns / 1000000 }
+}
+
 priv fn start_json(m: Measurement, c: Config, client: bool) -> str {
     let p = m.start
-    let time = timestamp_text(std.time.Timestamp { ns: m.started_ns }, "%a, %d %b %Y %T GMT") ?? ""
     let info = ReportStart {
-        params: p.clone(), sockets: m.socket_settings, connected: m.connections.clone(), sock_bufsize: p.window,
+        cookie: m.cookie.clone(), system_info: m.system_info.clone(), accepted_connection: m.accepted_connection.clone(),
+        sockets: m.socket_settings, connected: m.connections.clone(), sock_bufsize: p.window,
         target_bitrate: p.bandwidth, fq_rate: p.fqrate,
-        timestamp: ReportTime { time, timesecs: m.started_ns / 1000000000, timemillisecs: m.started_ns / 1000000 },
+        timestamp: report_time(m.started_ns),
         test_start: TestStart { protocol: transport_name(p), num_streams: p.parallel, blksize: p.len, omit: p.omit,
             duration: p.time, bytes: p.num, blocks: p.blockcount, reverse: if p.reverse { 1 } else { 0 },
             tos: p.TOS, target_bitrate: p.bandwidth, bidir: if p.bidirectional { 1 } else { 0 },
@@ -78,6 +100,7 @@ priv fn start_json(m: Measurement, c: Config, client: bool) -> str {
         info.connecting_to = .Some(Destination { host: if c.host.is_empty() { first.remote_host.clone() } else { c.host.clone() },
             port: first.remote_port })
     }
+    if c.extended { return std.json.encode(ExtendedStart { report: info, params: p.clone() }) }
     std.json.encode(info)
 }
 
@@ -91,6 +114,7 @@ priv struct EndRate {
     bits_per_second: f64,
     sender: bool,
     @std.Json(omit_empty) retransmits: Option<i64> = .None,
+    @std.Json(omit_empty) reorder: Option<u64> = .None,
     @std.Json(omit_empty) max_snd_cwnd: Option<u64> = .None,
     @std.Json(omit_empty) max_snd_wnd: Option<u64> = .None,
     @std.Json(omit_empty) min_rtt: Option<u64> = .None,
@@ -130,20 +154,19 @@ priv fn end_stream(m: Measurement, client: bool, i: u64) -> EndStream {
         sent.lost_packets = .Some(lost)
         sent.lost_percent = .Some(packet_loss(lost, packets))
         sent.jitter_ms = .Some(rx.jitter * 1000.0)
-        sent.out_of_order = rx.udp_out_of_order
+        sent.out_of_order = .Some(rx.udp_out_of_order ?? 0)
         return EndStream { udp: .Some(sent) }
     }
-    if m.start.tcp {
+    if m.start.tcp && (client || sender) && tx.retransmits >= 0 {
         sent.retransmits = .Some(tx.retransmits)
-        if tx.tcp_range is .Some(range) {
-            if range.samples > 0 {
-                sent.max_snd_cwnd = .Some(range.max_snd_cwnd)
-                sent.max_snd_wnd = .Some(range.max_snd_wnd)
-                sent.min_rtt = .Some(range.min_rtt)
-                sent.max_rtt = .Some(range.max_rtt)
-                sent.mean_rtt = .Some(range.sum_rtt / range.samples)
-            }
-        }
+        sent.reorder = .Some(tx.reorder)
+        // A remote iperf3 sender sends retransmits but no RTT range.
+        let range = tx.tcp_range ?? TcpRange {}
+        sent.max_snd_cwnd = .Some(range.max_snd_cwnd)
+        sent.max_snd_wnd = .Some(range.max_snd_wnd)
+        sent.min_rtt = .Some(range.min_rtt)
+        sent.max_rtt = .Some(range.max_rtt)
+        sent.mean_rtt = .Some(if range.samples > 0 { range.sum_rtt / range.samples } else { 0 })
     }
     EndStream { sender: .Some(sent), receiver: .Some(end_rate(rx, socket, sender)) }
 }
@@ -155,14 +178,46 @@ priv struct CpuUtilization {
 }
 
 @derive(std.Json)
+priv struct ReportTotal {
+    start: f64, end: f64, seconds: f64, bytes: u64, bits_per_second: f64, sender: bool,
+    @std.Json(omit_empty) retransmits: Option<i64> = .None,
+    @std.Json(omit_empty) packets: Option<u64> = .None,
+    @std.Json(omit_empty) lost_packets: Option<u64> = .None,
+    @std.Json(omit_empty) lost_percent: Option<f64> = .None,
+    @std.Json(omit_empty) jitter_ms: Option<f64> = .None,
+}
+
+priv fn report_total(t: Totals, udp: bool, retransmits: bool) -> ReportTotal {
+    let result = ReportTotal { start: t.start, end: t.end, seconds: t.seconds, bytes: t.bytes,
+        bits_per_second: t.bits_per_second, sender: t.sender }
+    if udp {
+        result.packets = .Some(t.packets)
+        result.lost_packets = .Some(t.lost_packets)
+        result.lost_percent = .Some(t.lost_percent)
+        result.jitter_ms = .Some(t.jitter_ms)
+    } else if retransmits && t.retransmits >= 0 { result.retransmits = .Some(t.retransmits) }
+    result
+}
+
+// iperf3's UDP sum combines sender throughput with receiver quality.
+priv fn udp_total(tx: ReportTotal, rx: ReportTotal, sender: bool) -> ReportTotal {
+    let result = tx.clone()
+    result.sender = sender
+    result.lost_packets = rx.lost_packets
+    result.lost_percent = rx.lost_percent
+    result.jitter_ms = rx.jitter_ms
+    result
+}
+
+@derive(std.Json)
 priv struct ReportEnd {
     streams: Vec<EndStream> = [],
-    sum_sent: Totals,
-    sum_received: Totals,
-    @std.Json(omit_empty) sum: Option<Totals> = .None,
-    @std.Json(omit_empty) sum_bidir_reverse: Option<Totals> = .None,
-    @std.Json(omit_empty) sum_sent_bidir_reverse: Option<Totals> = .None,
-    @std.Json(omit_empty) sum_received_bidir_reverse: Option<Totals> = .None,
+    sum_sent: ReportTotal,
+    sum_received: ReportTotal,
+    @std.Json(omit_empty) sum: Option<ReportTotal> = .None,
+    @std.Json(omit_empty) sum_bidir_reverse: Option<ReportTotal> = .None,
+    @std.Json(omit_empty) sum_sent_bidir_reverse: Option<ReportTotal> = .None,
+    @std.Json(omit_empty) sum_received_bidir_reverse: Option<ReportTotal> = .None,
     cpu_utilization_percent: CpuUtilization,
     @std.Json(omit_empty) sender_tcp_congestion: str = "",
     @std.Json(omit_empty) receiver_tcp_congestion: str = "",
@@ -171,48 +226,71 @@ priv struct ReportEnd {
 priv fn end_json(m: Measurement, client: bool) -> str {
     let up = !m.start.reverse
     let result = ReportEnd {
-        sum_sent: totals(m, client, up, true), sum_received: totals(m, client, up, false),
+        sum_sent: report_total(totals(m, client, up, true), m.start.udp, client || !up),
+        sum_received: report_total(totals(m, client, up, false), m.start.udp, false),
         cpu_utilization_percent: CpuUtilization {
             host_total: m.local.cpu_util_total, host_user: m.local.cpu_util_user, host_system: m.local.cpu_util_system,
             remote_total: m.peer.cpu_util_total, remote_user: m.peer.cpu_util_user, remote_system: m.peer.cpu_util_system,
         },
     }
     if m.start.tcp {
-        result.sender_tcp_congestion = if client == up { m.local.congestion_used.clone() } else { m.peer.congestion_used.clone() }
-        result.receiver_tcp_congestion = if client == up { m.peer.congestion_used.clone() } else { m.local.congestion_used.clone() }
+        if client {
+            result.sender_tcp_congestion = if up { m.local.congestion_used.clone() } else { m.peer.congestion_used.clone() }
+            result.receiver_tcp_congestion = if up { m.peer.congestion_used.clone() } else { m.local.congestion_used.clone() }
+        } else if !up || m.start.bidirectional { result.sender_tcp_congestion = m.local.congestion_used.clone() }
+        else { result.receiver_tcp_congestion = m.local.congestion_used.clone() }
     }
     for i in 0..m.connections.len() { result.streams.push(end_stream(m, client, i)) }
     if m.start.udp {
-        let sum = result.sum_received.clone()
-        sum.sender = client == up
-        result.sum = .Some(sum)
+        result.sum = .Some(udp_total(result.sum_sent, result.sum_received, client == up))
     }
     if m.start.bidirectional {
-        let reverse = totals(m, client, false, false)
-        result.sum_sent_bidir_reverse = .Some(totals(m, client, false, true))
-        result.sum_received_bidir_reverse = .Some(reverse.clone())
-        if m.start.udp {
-            reverse.sender = !client
-            result.sum_bidir_reverse = .Some(reverse)
-        }
+        let tx = report_total(totals(m, client, false, true), m.start.udp, true)
+        let rx = report_total(totals(m, client, false, false), m.start.udp, false)
+        if m.start.udp { result.sum_bidir_reverse = .Some(udp_total(tx, rx, !client)) }
+        result.sum_sent_bidir_reverse = .Some(tx)
+        result.sum_received_bidir_reverse = .Some(rx)
     }
     std.json.encode(result)
 }
 
+@derive(std.Json)
+priv struct ReportInterval {
+    streams: Vec<IntervalRate>,
+    @std.Json(omit_empty) sum: Option<IntervalRate>,
+    @std.Json(omit_empty) sum_bidir_reverse: Option<IntervalRate>,
+    @std.Json(omit_empty) streams_truncated: Option<bool>,
+}
+
+priv fn interval_json(frame: Interval, extended: bool) -> str {
+    if extended { return std.json.encode(frame) }
+    std.json.encode(ReportInterval { streams: frame.streams.clone(), sum: frame.sum.clone(),
+        sum_bidir_reverse: frame.sum_bidir_reverse.clone(), streams_truncated: frame.streams_truncated })
+}
+
 // Encode the long interval history once. For a requested server report the
 // 4 MiB control frame must also fit the normal per-stream wire results.
-priv fn report_json(m: Measurement, c: Config, client: bool, end: str, summary_only: bool) -> str {
+priv fn report_json(m: Measurement, c: Config, client: bool, end: str, summary_only: bool, forwarded: bool) -> str {
     let doc = "{\"start\":${start_json(m, c, client)}"
     if summary_only { doc.push(",\"intervals\":[],\"intervals_truncated\":true") }
     else {
-        doc.push(",\"intervals\":${std.json.encode(m.intervals)}")
+        doc.push(",\"intervals\":[")
+        for i in 0..m.intervals.len() {
+            if i > 0 { doc.push(",") }
+            doc.push(interval_json(m.intervals[i], c.extended))
+        }
+        doc.push("]")
         if m.intervals_truncated { doc.push(",\"intervals_truncated\":true") }
     }
-    doc.push(",\"local\":${std.json.encode(m.local)},\"peer\":${std.json.encode(m.peer)}")
-    doc.push(",\"latency_load\":${std.json.encode(m.latency_load)},\"mtu\":${std.json.encode(m.mtu)}")
-    doc.push(",\"connect_ns\":${m.connect_ns},\"mesh_result\":${std.json.encode(m.mesh_result)}")
-    doc.push(",\"extra_data\":${std.json.encode(m.start.extra_data)},\"end\":$end")
-    if !c.title.is_empty() { doc.push(",\"title\":${std.json.encode(c.title)}") }
+    if c.extended {
+        doc.push(",\"local\":${std.json.encode(m.local)},\"peer\":${std.json.encode(m.peer)}")
+        doc.push(",\"latency_load\":${std.json.encode(m.latency_load)},\"mtu\":${std.json.encode(m.mtu)}")
+        doc.push(",\"connect_ns\":${m.connect_ns},\"mesh_result\":${std.json.encode(m.mesh_result)}")
+    }
+    if c.extended || (!forwarded && !m.start.extra_data.is_empty()) { doc.push(",\"extra_data\":${std.json.encode(m.start.extra_data)}") }
+    doc.push(",\"end\":$end")
+    let title = if client { c.title } else { m.start.title }
+    if (!forwarded || c.extended) && !title.is_empty() { doc.push(",\"title\":${std.json.encode(title)}") }
     if client && m.start.get_server_output == 1 {
         if !m.server_output_json.is_empty() { doc.push(",\"server_output_json\":${m.server_output_json}") }
         else { doc.push(",\"server_output_text\":${std.json.encode(m.peer.server_output_text)}") }
@@ -235,7 +313,7 @@ priv fn emit_json(m: Measurement, c: Config, client: bool)
         output(c, "{\"event\":\"end\",\"data\":$end}\n")?
         if !c.full { return }
     }
-    let doc = report_json(m, c, client, end, false)
+    let doc = report_json(m, c, client, end, false, false)
     doc.push("\n")
     output(c, doc)?
 }

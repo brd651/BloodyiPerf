@@ -1,0 +1,163 @@
+namespace bloodyiperf
+
+test "count limits use aggregate bytes per direction and complete UDP packets" {
+    let p = Parameters { time: 0, num: 10003, len: 4096, parallel: 4, bidirectional: true }
+    assert count_target(p) == 10003
+    assert !reached(p, Counts { sent: 10003, received: 10002 })
+    assert reached(p, Counts { sent: 10003, received: 10003 })
+    p.tcp = false
+    p.udp = true
+    assert count_target(p) == 12288
+    p.num = 0
+    p.blockcount = 5
+    assert count_target(p) == 20480
+    p.blockcount = 1000000000000
+    p.len = 1048576
+    p.tcp = true
+    p.udp = false
+    assert valid_parameters(p) && count_target(p) == 1048576000000000000
+    p.blockcount += 1
+    assert !valid_parameters(p)
+}
+
+test "iperf3 argument aliases, fractional rates and end conditions" {
+    let c = parse_config(["-cfoo","--linux-congestion=reno","--fq-rate=2M","--no-fq-socket-pacing",
+        "-b1.25M/4","-n1.5K","--length=0"])?
+    assert c.params.congestion == "reno" && c.deprecated_pacing && c.params.fqrate == 0
+    assert c.params.bandwidth == 1250000 && c.params.burst == 4
+    assert c.params.num == 1536 && c.params.len == 131072
+    assert parse_config(["-cfoo","--no-fq-socket-pacing","--fq-rate=2M"])?.params.fqrate == 2000000
+    assert parse_config(["-cfoo","-O600","-t86400"])?.params.omit == 600
+    assert parse_config(["-cfoo","-k0"])?.params.time == 10
+    assert parse_config(["-cfoo","-t1","-t3"])?.params.time == 3
+    let continuous = parse_config(["-cfoo","-t0"])?
+    assert continuous.params.time == 0 && !reached(continuous.params, Counts { sent: 42 })
+    assert (try negotiate(Config { server: true, max_time: 10 }, parameters_json(continuous))).is_err()
+    assert modern_invocation([]) && modern_invocation(["-J"])
+    assert !modern_invocation(["--count","8","--size","100"])
+    assert !modern_invocation(["--tcp","-t1"])
+    let args: Vec<Vec<str>> = [[], ["-J"], ["-c"], ["--client"], ["-cfoo","-1"], ["-cfoo","--server-max-duration=1"],
+        ["-s","--linux-congestion=reno"], ["-s","-P1"], ["-s","-Z"], ["-s","--use-pkcs1-padding"],
+        ["-cfoo","-k1","-n2"], ["-cfoo","-t0","-k1"], ["-cfoo","-t86401"], ["-cfoo","-O601"],
+        ["-cfoo","-b2.3.4M"], ["-cfoo","-M32768"], ["-cfoo","-u","-l12"], ["-cfoo","-b-0.5M"]]
+    for invalid in args { assert (try parse_config(invalid)).is_err() }
+}
+
+test "short TCP blocks, sendfile and receive discard stop exactly on all four streams" {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        for count in ["-n10003","-k5","-n1"] {
+            let c = parse_config(["--local","-P4","--bidir","-i0","-J","-l4096",count.clone(),"-Z","--skip-rx-copy"])?
+            let m = client_session(c, std.sys.SocketAddr.localhost(0))?
+            let goal = count_target(c.params)
+            for up in [true, false] {
+                assert totals(m, true, up, true).bytes == goal
+                assert totals(m, true, up, false).bytes == goal
+            }
+            assert m.intervals.len() == 1 && m.intervals[0].streams.len() == 8
+        }
+    }
+}
+
+test "implicit file length and short final file operations do not wrap the source" {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let dir = "/tmp/bloodyiperf-count-${run_id()?}"
+        std.sys.Fs.create_dir_mode(dir, 448)?
+        defer std.sys.Fs.remove_tree(dir)?
+        std.sys.write_text("$dir/data", "12345678901234567")?
+        let source = parse_config(["--local","-F","$dir/data","-l8","-J"])?
+        assert source.infer_file_size
+        let sent = client_session(source, std.sys.SocketAddr.localhost(0))?
+        assert sent.start.num == 17 && sent.peer.streams[0].bytes == 17
+        let receiver = parse_config(["--local","-R","-l16","-n19","-F","$dir/out","--repeating-payload"])?
+        assert !receiver.infer_file_size
+        let received = client_session(receiver, std.sys.SocketAddr.localhost(0))?
+        assert received.local.streams[0].bytes == 19
+        assert std.sys.Fs.read_text("$dir/out")? == "0123456789012345012"
+    }
+}
+
+test "standard JSON contains session metadata, typed TCP stats and no diagnostic extensions" {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        provide { std.sys.Stdio.Capture } {
+            let c = parse_config(["--local","-n10003","-l4096","-Ji0","--get-server-output","-Ttrial","--extra-data=note"])?
+            assert run_iperf(c)? == 0
+            let text = std.sys.Stdio.Capture.stdout_text()?
+            let j = std.json.Cursor.new(text)
+            let start = j.field("start")?
+            let remote = j.field("server_output_json")?
+            let server = remote.field("start")?
+            let cookie = start.field("cookie")?.as_str()?
+            assert cookie.len() == 36 && server.field("cookie")?.as_str()? == cookie
+            assert start.field("system_info")?.as_str()?.starts_with("Linux")
+            assert server.field("accepted_connection")?.field("port")?.as_u64()? > 0
+            assert j.field("title")?.as_str()? == "trial" && j.field("extra_data")?.as_str()? == "note"
+            assert (try remote.field("title")).is_err() && (try remote.field("extra_data")).is_err()
+            assert (try start.field("tcp")).is_err() && (try j.field("local")).is_err()
+            let interval = j.field("intervals")?.index(0)?
+            assert interval.field("sum")?.field("bytes")?.as_u64()? == 10003
+            assert (try interval.field("sent_bytes")).is_err()
+            let _ = interval.field("streams")?.index(0)?.field("reorder")?.as_u64()?
+            let end = j.field("end")?
+            let _ = end.field("streams")?.index(0)?.field("sender")?.field("reorder")?.as_u64()?
+            assert (try end.field("sum_sent")?.field("packets")).is_err()
+            assert (try end.field("sum_received")?.field("retransmits")).is_err()
+            let saved = archived_lab(text, "session.json", true)?
+            assert saved.rows.len() == 1 && saved.version == PRODUCT_VERSION
+            assert !std.json.encode(saved).contains(cookie)
+        }
+    }
+}
+
+test "UDP JSON stream events and appended document describe identical packet totals" {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        provide { std.sys.Stdio.Capture } {
+            let c = parse_config(["--local","-uR","-n10003","-l1200","-i0","--json-stream","--json-stream-full-output"])?
+            assert run_iperf(c)? == 0
+            let lines = std.sys.Stdio.Capture.stdout_text()?.lines()
+            assert lines.len() == 4
+            assert std.json.Cursor.new(lines[0]).field("event")?.as_str()? == "start"
+            let interval = std.json.Cursor.new(lines[1]).field("data")?
+            assert interval.field("sum")?.field("packets")?.as_u64()? == 9
+            let end = std.json.Cursor.new(lines[2]).field("data")?
+            assert end.field("sum")?.field("bytes")?.as_u64()? == 10800
+            assert end.field("streams")?.index(0)?.field("udp")?.field("out_of_order")?.as_u64()? == 0
+            let full = std.json.Cursor.new(lines[3])
+            assert (try full.field("extra_data")).is_err() && (try full.field("peer")).is_err()
+            assert full.field("end")?.field("sum_received")?.field("bytes")?.as_u64()? == 10800
+            assert (try end.field("sum_sent")?.field("retransmits")).is_err()
+        }
+    }
+}
+
+
+
+test "reverse UDP marks the last send even if a small buffer drops datagrams" {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let c = parse_config(["--local","-uR","-P2","-k2000","-l1200","-w4K","-b0","-Ji0","--rcv-timeout=1500"])?
+        assert c.params.udp_count_end && negotiate(Config {}, parameters_json(c))?.udp_count_end
+        let m = client_session(c, std.sys.SocketAddr.localhost(0))?
+        let tx = totals(m, true, false, true)
+        let rx = totals(m, true, false, false)
+        assert tx.packets == 2000 && tx.bytes == 2400000
+        assert rx.bytes + rx.lost_packets * 1200 == tx.bytes
+        let tcp = parse_config(["--local","-R","-k1"])?
+        assert !parameters_json(tcp).contains("udp_count_end")
+    }
+}
+
+test "streamed server errors precede end and keep one final error field" {
+    provide { std.sys.Host } {
+        provide { std.sys.Stdio.Capture } {
+            let c = parse_config(["-c127.0.0.1","--json-stream","--json-stream-full-output"])?
+            report_error(c, std.sys.io(.Denied, "iperf3 server bitrate limit (code 27, errno 0)"))?
+            let lines = std.sys.Stdio.Capture.stdout_text()?.lines()
+            assert lines.len() == 3 && std.sys.Stdio.Capture.stderr_text()?.is_empty()
+            let first = std.json.Cursor.new(lines[0])
+            assert first.field("event")?.as_str()? == "error"
+            assert first.field("data")?.as_str()? == "SERVER ERROR - total required bandwidth is larger than server limit"
+            assert std.json.Cursor.new(lines[1]).field("event")?.as_str()? == "end"
+            assert std.json.Cursor.new(lines[2]).field("error")?.as_str()? == "total required bandwidth is larger than server limit"
+            assert lines[2].split("\"error\":").len() == 2
+        }
+    }
+}

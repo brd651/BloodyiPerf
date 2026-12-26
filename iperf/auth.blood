@@ -25,10 +25,10 @@ priv fn check_auth_options(c: Config) fails { Usage } {
     let client = !a.username.is_empty() || !a.public_key.is_empty()
     let server = !a.private_key.is_empty() || !a.users.is_empty() || a.explicit_skew
     if client && (c.server || a.public_key.is_empty() || !auth_word(a.username, true)) {
-        fail Usage { message: "client authentication requires --username NAME and --rsa-public-key-path PEM" }
+        fail Usage { message: "you must specify a username, password, and path to a valid RSA public key" }
     }
     if server && ((!c.server && !c.local_run) || a.private_key.is_empty() || a.users.is_empty()) {
-        fail Usage { message: "server authentication requires --rsa-private-key-path PEM and --authorized-users-path FILE" }
+        fail Usage { message: "you must specify a path to a valid RSA private key and a user credential file" }
     }
     if c.local_run && (client || server) && (client != server || c.lab.mode == "Dashboard" ||
         c.lab.mode == "History" || c.lab.mode == "Mesh") {

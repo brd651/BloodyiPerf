@@ -105,8 +105,8 @@ test "server JSON is one bounded object and text reports remain escaped" {
 test "TCP JSON keeps connection identities and direction totals on both endpoints" {
     provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
-            let config = parse_config(["--local","-4JP2","--bidir","-n2M","--get-server-output","--extra-data=a=b"])?
-            run_iperf(config)?
+            let config = parse_config(["--local","-4JP2","--json-extended","--bidir","-n2M","--get-server-output","--extra-data=a=b"])?
+            assert run_iperf(config)? == 0
             let text = std.sys.Stdio.Capture.stdout_text()?
             let m = std.json.decode<Measurement>(text)?
             let obj = std.json.Cursor.new(text)
@@ -155,8 +155,8 @@ test "reverse UDP events mark omitted data and precede the full JSON document" {
     provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local","-4uR","-l1000","-b2M","-O1","-t1","-i0.25","--get-server-output",
-                "--json-stream","--json-stream-full-output"])?
-            run_iperf(c)?
+                "--json-stream","--json-extended","--json-stream-full-output"])?
+            assert run_iperf(c)? == 0
             let lines = std.sys.Stdio.Capture.stdout_text()?.lines()
             assert lines.len() >= 6
             let first = std.json.Cursor.new(lines[0])
@@ -205,7 +205,7 @@ test "PID file is exclusive, removed on exit and preserved after replacement" {
         defer std.sys.Fs.remove_tree(dir)?
         let path = "$dir/session.pid"
         let c = parse_config(["--local", "-I", path.clone(), "-n32K", "-Ji0", "--logfile=$dir/log"])?
-        run_iperf(c)?
+        assert run_iperf(c)? == 0
         assert !std.sys.Fs.exists(path)?
         std.sys.write_text(path, "retained")?
         assert (try run_iperf(c)).is_err() && std.sys.Fs.read_text(path)? == "retained"
@@ -232,7 +232,7 @@ test "SCTP multihoming uses local bind addresses only" {
         assert !parameters_json(c).contains("127.0.0.2")
         let m = client_session(c, std.sys.SocketAddr.localhost(0))?
         assert m.connections[0].local_host == "127.0.0.1" && m.connections[0].local_port > 0
-        assert m.local.streams[0].bytes >= 32768 && m.intervals.is_empty()
+        assert m.local.streams[0].bytes == 32768 && m.intervals.len() == 1
     }
 }
 

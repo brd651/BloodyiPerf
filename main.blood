@@ -1,6 +1,6 @@
 namespace bloodyiperf
 
-priv const PRODUCT_VERSION: str = "BloodyiPerf 1.9.0"
+priv const PRODUCT_VERSION: str = "BloodyiPerf 1.10.0"
 
 priv const HELP: str = """
 BloodyiPerf measures UDP packet loss and UDP or TCP payload throughput.
@@ -16,6 +16,7 @@ iperf3-compatible mode (TCP by default)
   --username NAME --rsa-public-key-path PEM  Client login (IPERF3_PASSWORD or prompt)
   --rsa-private-key-path PEM --authorized-users-path FILE  Require client login
   --time-skew-threshold N  Allowed authentication clock difference (default 10 s)
+  --use-pkcs1-padding  Unsupported legacy mode. RSA login requires OAEP.
   -1, --one-off       Serve one test, then exit
   --server-max-duration N  Maximum requested session seconds
   --server-bitrate-limit RATE[/SECONDS]  Aggregate cap and optional average
@@ -28,26 +29,35 @@ iperf3-compatible mode (TCP by default)
   -p, --port N        Server port
   -B, --bind HOST     Local address or hostname
   --bind-dev NAME     Bind sockets to a Linux network interface
-  -4, -6              Select IPv4 or IPv6
+  --cport N           First local client data port
+  --connect-timeout N  Connection timeout in ms
+  --rcv-timeout N     Data inactivity timeout in ms
+  --snd-timeout N     TCP user timeout in ms
+  -4, --version4      Select IPv4
+  -6, --version6      Select IPv6
   -u, --udp           UDP data streams, default 1 Mbit/s per stream
   --gsro              Linux UDP segmentation and receive offload (-u)
+  --udp-counters-64bit  Use 64-bit UDP sequence numbers
+  --dont-fragment     Disable IP fragmentation for UDP
+  --repeating-payload  Fill synthetic blocks with repeated decimal digits
   --sctp              SCTP data associations, --nstreams N outbound streams
   -X, --xbind HOST    Local SCTP data address, repeat for multihoming
   -m, --mptcp         Linux Multipath TCP data connections
   -L, --flowlabel N   IPv6 flow label, 1..0xfffff
   -A, --affinity N[,M] Pin local data tasks to CPU N, remote tasks to CPU M
+  --fq-rate RATE      Linux socket pacing in bits/s
   --pacing-timer US   Round paced send deadlines up to this interval in us
   -P, --parallel N    1 to 128 streams per direction
-  --bidir, -R         Simultaneous bidirectional or reverse-only
+  --bidir, -R, --reverse  Bidirectional or reverse-only traffic
                       Bulk TCP sizes the task pool automatically.
                       Set BLOOD_THREADS to override the runtime width.
-  -t, --time N        Seconds (default 10), exclusive with -n and -k
+  -t, --time N        0..86400 seconds (default 10, zero runs until stopped)
   -n, --bytes N       Target bytes per direction
   -k, --blockcount N  Target blocks per direction
   -l, --length N      Block or datagram bytes (TCP 128K, UDP auto, SCTP 64K)
   -b, --bitrate N     Bits/s per stream, optional /burst, zero for unlimited
                       Also --bandwidth. Compact flags such as -4uRJ -P2 work.
-  -O, --omit N        Warm-up seconds excluded from results
+  -O, --omit N        Exclude 0..600 warm-up seconds
   --latency-load      Probe idle, loaded and recovery RTT, jitter and loss
                       Timed tests between BloodyiPerf peers, UDP on same port
   --latency-graph SVG Save a new SVG overlay (implies --latency-load)
@@ -105,11 +115,13 @@ BloodyiPerf diagnostics (use a persistent BloodyiPerf server or --local)
 
 Reporting and socket options
   -i, --interval N    Reporting seconds (0 disables periodic reports)
-  -J, --json          Per-stream JSON report, or --json-stream for live events
+  -J, --json          iperf3 JSON report, or --json-stream for live events
+  --json-extended     Include BloodyiPerf parameters and endpoint metrics
   --json-stream-full-output  Also write the full report after the end event
   --get-server-output Include the server's text summary or JSON report
   --extra-data TEXT   Store metadata in the JSON report
   --logfile PATH      Append output to a file
+  --forceflush        Reports are already written immediately
   --timestamps[=FMT]  Prefix text with UTC time, e.g. --timestamps=%F_%T
   --cntl-ka[=IDLE/INTERVAL/COUNT]  Control TCP keepalive, times in seconds
   -f, --format UNIT   k/m/g/t for bits/s or K/M/G/T for bytes/s
@@ -117,7 +129,8 @@ Reporting and socket options
   -Z, --zerocopy      Request sendfile even outside bulk TCP worker tests
   --copy-tx           Use ordinary TCP sends for synthetic data
   --skip-rx-copy      Discard received TCP payload with MSG_TRUNC
-  -C, --congestion A  Select a Linux TCP congestion control algorithm
+  -C, --congestion A  Select Linux TCP congestion control (also --linux-congestion)
+  --no-fq-socket-pacing  Clear --fq-rate (deprecated)
   -w, --window N      Set send and receive socket buffers
   -N, --no-delay      Disable Nagle's algorithm
   -M, --set-mss N     Request TCP maximum segment size
@@ -129,7 +142,7 @@ Reporting and socket options
 See man bloodyiperf and man bloodyiperf-monitor for options and examples.
 
 Original BloodyiPerf protocol (UDP by default)
-  bloodyiperf [loopback] [options]
+  bloodyiperf loopback [options]
   bloodyiperf listen [IP:PORT] [--tcp]
   bloodyiperf send IP:PORT [options]
 
@@ -284,13 +297,28 @@ pub fn main() -> u8 {
         try {
             let args = std.os.args()
             if modern_invocation(args) {
-                let config = parse_config(args)?
+                let config = parse_config(args) catch {
+                    Usage { message } => { parameter_error(message); return 1 }
+                }
                 if !config.info.is_empty() { std.sys.Stdio.write_out("${config.info}\n")? }
                 else if config.daemon && !config.daemon_child { launch_daemon(args)? }
                 else {
                     provide { PoolStartup } { prepare_pool(config) }
-                    run_iperf(config) catch {
-                        err => { debug_event(config, 1, "test failed"); fail err }
+                    if config.deprecated_pacing {
+                        let warning = "Warning:  --no-fq-socket-pacing is deprecated"
+                        if config.json || config.lines { std.sys.Stdio.eprintln(warning) }
+                        else { std.sys.Stdio.write_out("$warning\n")? }
+                    }
+                    return run_iperf(config) catch {
+                        err => {
+                            // Startup may have failed during path validation.
+                            // Never write the diagnostic to an unverified log.
+                            if !config.daemon_child {
+                                config.logfile = ""
+                                report_error(config, err)?
+                            }
+                            return 1
+                        }
                     }
                 }
             } else if args.contains("-v") || args.contains("--version") {

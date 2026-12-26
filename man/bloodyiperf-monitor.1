@@ -1,4 +1,4 @@
-.TH BLOODYIPERF\-MONITOR 1 "2026-12-26" "BloodyiPerf 1.9.0" "User Commands"
+.TH BLOODYIPERF\-MONITOR 1 "2026-12-26" "BloodyiPerf 1.10.0" "User Commands"
 .SH NAME
 bloodyiperf\-monitor \- capture Linux resource use during a BloodyiPerf loopback test
 .SH SYNOPSIS
@@ -55,6 +55,10 @@ device when testing disk writes.
 Pass workload options such as
 .BR \-t ", " \-O ", " \-P ", " \-\-bidir ", " \-b " and " \-u .
 The sampler supplies the endpoint roles, address, port and JSON flag.
+It checks the binary's help before sampling and requests
+.B \-\-json\-extended
+when available. Inspect saved JSON for host names, addresses and
+session cookies before sharing.
 Allow several seconds for sampling and keep the whole session well below
 the 120-second child process timeout.
 .SH OUTPUT FILES

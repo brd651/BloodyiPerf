@@ -6,7 +6,7 @@ priv fn transport_name(p: Parameters) -> str {
 
 priv fn cpu_number(s: str) -> i64 fails { Usage } {
     let n = std.num.parse_u64(s) ?? 1024
-    if n >= 1024 { fail Usage { message: "CPU index must be 0..1023" } }
+    if n >= 1024 { fail Usage { message: "unable to set CPU affinity: " } }
     n.to_i64()
 }
 

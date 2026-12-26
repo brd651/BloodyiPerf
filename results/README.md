@@ -6,12 +6,13 @@ Run new benchmarks only on the latest BloodyiPerf build. For version
 comparisons, use the archived results below for earlier builds and iperf3.
 
 The repository includes reports, dashboards, summaries and BloodyiPerf
-measurement JSON. Raw iperf3 JSON can include the host name. Those files,
+measurement JSON. Raw iperf3 and BloodyiPerf 1.10.0 JSON can include host names and session cookies. Those files,
 per-run server logs and individual resource traces stay on the benchmark
 host, apart from the [disk activity example](2026-12-24/raw/bloodyiperf-tcp4-3.csv).
 
 | Report | Coverage | Data |
 | --- | --- | --- |
+| [1.10.0 interoperability](2026-12-26-counts/REPORT.md) | Byte and block targets, standard JSON, server policy and CLI exit codes in both roles | [Blood regression tests](../iperf/parity_tests.blood) · [Live suite](../iperf/live_tests.blood) |
 | [1.9.0 live interoperability](2026-12-26-interop/REPORT.md) | iperf3 3.22.2 in both roles, RSA TCP and UDP, plain TCP, rejected logins and daemon tests | [Case results](2026-12-26-interop/summary.csv) |
 | [1.8.0 JSON compatibility](2026-12-26-compatibility/REPORT.md) | Eight streams each way over TCP and UDP with saved iperf3 reports | [Dashboard](2026-12-26-compatibility/dashboard.html) · [Resources](2026-12-26-compatibility/summary.csv) |
 | [BloodyiPerf 1.7.1](2026-12-25-grouped-tcp/REPORT.md) | TCP retransmissions at 64 and 128 streams each way, 32 controlled trials on one instrumented build, 76 packaged trials and 21 diagnostics | [Dashboard](2026-12-25-grouped-tcp/dashboard/dashboard.html) · [TCP scaling](2026-12-25-grouped-tcp/dashboard/scaling.html) · [Controls](2026-12-25-grouped-tcp/study.csv) · [Resource CSV](2026-12-25-grouped-tcp/resources/summary.csv) · [Extended CSV](2026-12-25-grouped-tcp/resources/extended/summary.csv) |

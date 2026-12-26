@@ -6,6 +6,9 @@ namespace bloodyiperf
 priv const PARAM_EXCHANGE: u8 = 9
 priv const DIAGNOSTICS_READY: u8 = 89
 priv const BUFFERS_READY: u8 = 92
+// Only a client that explicitly requests this extension can receive
+// the marker. Upstream servers ignore the optional parameter.
+priv const UDP_COUNT_END: u8 = 93
 priv const CREATE_STREAMS: u8 = 10
 priv const TEST_START: u8 = 1
 priv const TEST_RUNNING: u8 = 2
@@ -128,6 +131,7 @@ priv fn wire_parameters(c: Config, token: str) -> str {
     if p.monitor_sockets { out.push(",\"monitor_sockets\":true") }
     if p.timeline_ms > 0 { out.push(",\"timeline_ms\":${p.timeline_ms}") }
     if p.live_tcp { out.push(",\"live_tcp\":true") }
+    if p.udp_count_end { out.push(",\"udp_count_end\":true") }
     if p.drain_udp { out.push(",\"drain_udp\":true") }
     if p.strict_udp { out.push(",\"strict_udp\":true") }
     if p.sequence { out.push(",\"sequence\":true") }
@@ -183,14 +187,23 @@ priv fn negotiate(c: Config, body: str) -> Parameters fails { std.sys.IoError } 
     p
 }
 
-priv fn ip_client(request: Config, addr: std.sys.SocketAddr, token: str) -> Measurement
+priv fn ip_client(mut c: Config, addr: std.sys.SocketAddr, token: str) -> Measurement
     needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
-    let c = request.clone()
+    if c.infer_file_size {
+        let source = std.sys.Fs.lstat(c.file)?
+        if source.kind != .File || source.len == 0 || source.len > 1000000000000000 {
+            fail std.sys.io(.Invalid, "source must be a nonempty file")
+        }
+        c.params.time = 0
+        c.params.num = source.len
+    }
     if c.params.flowlabel != 0 && !addr.is_v6() { fail std.sys.io(.Invalid, "IPv6 flow label") }
     debug_event(c, 3, "connecting to server")
     let dial_start = std.sys.Clock.now()
-    let ctrl = open_connection(c, addr, false, 0, false, 0)?
+    let ctrl = open_connection(c, addr, false, 0, false, 0) catch {
+        err => fail std.sys.io(err.kind, "connect to server")
+    }
     let dial_ns = std.sys.Clock.now() - dial_start
     defer std.sys.Net.close_quiet(move ctrl)
     if c.auto_udp {
@@ -203,7 +216,10 @@ priv fn ip_client(request: Config, addr: std.sys.SocketAddr, token: str) -> Meas
     let nonce = std.Uuid.v4() catch { e => fail std.sys.io_of(e.code, "cookie") }
     control_keepalive(ctrl, c)?
     let cookie = std.bytes.Bytes.new()
-    cookie.push_str(nonce.text())
+    c.cookie = nonce.text()
+    c.connected_ns = std.sys.Clock.wall().ns
+    if c.params.tcp { c.control_mss = std.os.get_option(ctrl, std.os.IPPROTO_TCP, 2) ?? 0 }
+    cookie.push_str(c.cookie)
     cookie.push_byte(0)
     std.sys.Net.send(ctrl, cookie)?
     expect(ctrl, mut input, PARAM_EXCHANGE)?
@@ -277,6 +293,9 @@ priv fn ip_client(request: Config, addr: std.sys.SocketAddr, token: str) -> Meas
     debug_event(c, 3, "client transfer started")
     let measurement = measure(ctrl, mut input, fds.view_linear(), c, c.params, true, probes.view_linear(), tag)?
     debug_event(c, 4, "client transfer ended, exchanging results")
+    if c.params.tcp && !c.params.reverse && count_target(c.params) > 0 {
+        settle_upload(fds.view_linear(), c.params)
+    }
     if !c.params.latency_load && !c.params.drain_udp { state(ctrl, TEST_END)? }
     if c.params.live_tcp && active_side(c.params, false) {
         loop {
@@ -284,6 +303,11 @@ priv fn ip_client(request: Config, addr: std.sys.SocketAddr, token: str) -> Meas
             if code == EXCHANGE_RESULTS { break }
             read_live(ctrl, mut input, code, c)?
         }
+    } else if c.params.udp_count_end {
+        // The last datagram can arrive before the control marker.
+        let code = control_state(ctrl, mut input)?
+        if code == UDP_COUNT_END { expect(ctrl, mut input, EXCHANGE_RESULTS)? }
+        else if code != EXCHANGE_RESULTS { fail std.sys.io(.Invalid, "unexpected UDP result state") }
     } else { expect(ctrl, mut input, EXCHANGE_RESULTS)? }
     json_write(ctrl, std.json.encode(measurement.local))?
     let frame = read_results(ctrl, mut input, c.params, c.params.get_server_output == 1)?
@@ -407,7 +431,9 @@ priv fn ip_server(c: Config, mut auth: Verifier, local: [std.os.Fd], mut listene
     state(ctrl, TEST_START)?
     debug_event(c, 3, "server transfer started")
     state(ctrl, TEST_RUNNING)?
-    let measurement = measure(ctrl, mut input, fds.view_linear(), c, p, false, probes.view_linear(), tag) catch {
+    let session = c.clone()
+    session.cookie = std.bytes.to_str(cookie.view_of()[0..36]) ?? ""
+    let measurement = measure(ctrl, mut input, fds.view_linear(), session, p, false, probes.view_linear(), tag) catch {
         err => {
             if err.path == "server bitrate limit" || err.path == "server file byte limit" { rejection(ctrl, err) }
             fail err

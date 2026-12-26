@@ -75,7 +75,7 @@ test "latency probes run through a bidirectional test with reporting intervals d
     provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "-P", "2", "--bidir", "--latency-load", "-J", "-i", "0", "-t", "1"])?
-            run_iperf(c)?
+            assert run_iperf(c)? == 0
             let m = std.json.decode<Measurement>(std.sys.Stdio.Capture.stdout_text()?)?
             assert m.intervals.is_empty() && m.local.streams.len() == 4
             if m.latency_load is .Some(r) {

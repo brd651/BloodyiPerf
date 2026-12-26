@@ -139,7 +139,7 @@ test "bidirectional discovery confirms a real pair and emits an offline graph" {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "--discover-capacity", "--bidir", "-P", "2", "-t", "1",
                 "--capacity-start", "10M", "--capacity-max", "10M", "--capacity-steps", "1", "-J"])?
-            run_iperf(c)?
+            assert run_iperf(c)? == 0
             let r = std.json.decode<CapacityReport>(std.sys.Stdio.Capture.stdout_text()?)?
             assert r.trials.len() == 2 && r.reference_trial == 1 && r.confirmation_trial == 2
             assert r.upload.status == "ceiling reached" && r.download.status == "ceiling reached"

@@ -5,8 +5,9 @@
 /dist/
 *.o
 
-# Keep host-identifying iperf3 output and per-run system logs local.
+# Raw JSON can include host names and session cookies from either peer.
 /results/**/iperf3-*.json
+/results/**/bloodyiperf-*.json
 /results/**/*.server.txt
 /results/**/iperf3-*.csv
 /results/**/bloodyiperf-*.csv

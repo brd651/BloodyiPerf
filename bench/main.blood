@@ -1,6 +1,6 @@
 namespace monitor
 
-priv const MONITOR_VERSION: str = "BloodyiPerf Monitor 1.9.0"
+priv const MONITOR_VERSION: str = "BloodyiPerf Monitor 1.10.0"
 priv const MONITOR_HELP: str = """
 bloodyiperf-monitor BINARY OUTPUT_PREFIX INTERFACE DISK [client options]
 bloodyiperf-monitor --summary CLK_TCK OMIT_SECONDS PREFIX [PREFIX...]
@@ -118,6 +118,12 @@ priv fn capture(mut server: std.sys.IoChild, mut client: std.sys.IoChild, nic: s
 priv fn bench(args: Vec<str>) needs { std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio }
     fails { std.sys.IoError } {
     let dest = args[1]
+    // Detect the optional schema before sampling. This also supports
+    // versioned binaries, earlier releases and upstream iperf3.
+    let help = std.sys.command(args[0])
+    help.args = ["--help"]
+    help.timeout_ns = 5 * 1000000000
+    let extended = std.sys.Process.run_status(help)?.stdout.contains("--json-extended")
     // Stay below the default Linux ephemeral range. Large duplex trials
     // can leave hundreds of client ports in TIME_WAIT between captures.
     let port = "${23000 + std.sys.Process.pid() % 9000}"
@@ -126,6 +132,7 @@ priv fn bench(args: Vec<str>) needs { std.sys.Process, std.sys.Clock, std.sys.Fs
         errdefer std.sys.IoChild.abort(move server)
         std.sys.Clock.sleep(std.time.millis(150))
         let params: Vec<str> = ["-c", "127.0.0.1", "-p", port.clone(), "-J"]
+        if extended { params.push("--json-extended") }
         for i in 4..args.len() { params.push(args[i].clone()) }
         let (csv, client) = {
             let client = launch(args[0], params)?
