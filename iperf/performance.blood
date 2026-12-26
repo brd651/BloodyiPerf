@@ -1,0 +1,56 @@
+namespace bloodyiperf
+
+priv fn transport_name(p: Parameters) -> str {
+    if p.sctp { "SCTP" } else if p.mptcp { "MPTCP" } else if p.udp { "UDP" } else { "TCP" }
+}
+
+priv fn cpu_number(s: str) -> i64 fails { Usage } {
+    let n = std.num.parse_u64(s) ?? 1024
+    if n >= 1024 { fail Usage { message: "CPU index must be 0..1023" } }
+    n.to_i64()
+}
+
+priv fn endpoint_cpu(c: Config, p: Parameters, client: bool) -> i64 {
+    if !client && p.server_affinity >= 0 { p.server_affinity } else { c.affinity }
+}
+
+// Affinity is a Linux thread property. Save and restore the mask on every
+// carrier doing transfer work so a persistent server cannot leak a pin into
+// another test. A peer request can only narrow the current allowed set.
+priv fn pin_cpu(cpu: i64) -> std.os.SockValue needs { SocketFlags } fails { std.sys.IoError } {
+    let old = std.os.SockValue { bytes: [0u8; 128] }
+    if cpu < 0 { return old }
+    let _ = SocketFlags.affinity_get(0, 128, mut old) catch {
+        e => fail std.sys.io_of(e.code, "sched_getaffinity")
+    }
+    let i = cpu.to_u64() / 8
+    let bit = 1u8 << (cpu.to_u64() % 8).to_u8()
+    if i >= 128 || (old.bytes[i] & bit) == 0 { fail std.sys.io(.Denied, "CPU $cpu outside allowed affinity") }
+    let one = std.os.SockValue { bytes: [0u8; 128] }
+    one.bytes[i] = bit
+    set_cpu_mask(one)?
+    old
+}
+
+priv fn set_cpu_mask(mask: std.os.SockValue) needs { SocketFlags } fails { std.sys.IoError } {
+    let _ = SocketFlags.affinity_set(0, 128, mask) catch { e => fail std.sys.io_of(e.code, "sched_setaffinity") }
+}
+
+priv fn unpin_cpu(cpu: i64, old: std.os.SockValue) needs { SocketFlags } fails { std.sys.IoError } {
+    if cpu >= 0 { set_cpu_mask(old)? }
+}
+
+// The connected control socket supplies a conservative payload estimate.
+// A timed UDP diagnostic may deliberately choose a different packet size.
+priv fn udp_size(mss: i32) -> u64 {
+    if mss >= 16 && mss <= 65507 { mss.to_u64() } else { 1460 }
+}
+
+// Round a cumulative byte deadline up to the next pacing tick. Using the
+// transfer origin avoids accumulating a rounding error on every send.
+priv fn pacing_deadline(bytes: u64, rate: u64, timer_us: u64) -> u64 {
+    let due = std.num.min(bytes.to_f64() * 8e9 / rate.to_f64(), 1e16).to_u64()
+    if timer_us == 0 { return due }
+    let tick = timer_us * 1000
+    ((due + tick - 1) / tick) * tick
+}

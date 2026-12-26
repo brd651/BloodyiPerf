@@ -25,12 +25,12 @@ mkdir -p "$dir"/{man,packaging}
 install -m 755 bloodyiperf "$dir/$bundle"
 install -m 755 bench/monitor "$dir/bloodyiperf-monitor-$version"
 install -m 755 install.sh uninstall.sh "$dir/"
-install -m 644 packaging/common.sh "$dir/packaging/"
+install -m 644 packaging/common.sh packaging/OPENSSL-LICENSE.txt "$dir/packaging/"
 install -m 644 man/{bloodyiperf,bloodyiperf-monitor}.1 "$dir/man/"
 install -m 644 INSTALL.md "$dir/"
 printf '%s\n' "$version" > "$dir/VERSION"
 (cd "$dir" && sha256sum -- VERSION "$bundle" "bloodyiperf-monitor-$version" \
-    install.sh uninstall.sh packaging/common.sh man/*.1 INSTALL.md > SHA256SUMS)
+    install.sh uninstall.sh packaging/common.sh packaging/OPENSSL-LICENSE.txt man/*.1 INSTALL.md > SHA256SUMS)
 # Give archive entries the release date unless the builder supplies an epoch.
 release_date=$(awk -F '"' 'NR == 1 {print $2}' man/bloodyiperf.1)
 epoch=${SOURCE_DATE_EPOCH:-$(date -u -d "$release_date" +%s)}

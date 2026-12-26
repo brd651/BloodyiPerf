@@ -12,3 +12,14 @@
 /results/**/bloodyiperf-*.csv
 # This example is linked from the original disk utilization report.
 !/results/2026-12-24/raw/bloodyiperf-tcp4-3.csv
+
+# Synchronized benchmark write targets contain no report data.
+/results/**/sink.bin
+
+
+# Local credentials and runtime files from the RSA daemon example.
+private.pem
+public.pem
+users.csv
+server.pid
+server.log

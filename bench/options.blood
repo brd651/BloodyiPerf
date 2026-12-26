@@ -1,0 +1,78 @@
+namespace monitor
+
+// Additional opt-in tests use a separate directory so the 55-session
+// baseline and its historical comparison stay reproducible on older hosts.
+priv fn option_row(dir: str, lines: [str], name: str, group: str, label: str, n: u64, mut report: BenchReport)
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let samples: Vec<Vec<f64>> = []
+    let udp = group == "UDP"
+    let sctp = group == "SCTP"
+    let gsro = if name == "gsro" { 1u64 } else { 0u64 }
+    for i in 1..4 {
+        let prefix = "bloodyiperf-$name-$i"
+        let s = lookup_sample(lines,prefix)?
+        let data = std.json.decode<BenchRun>(read("$dir/$prefix.json")?) catch {
+            _ => fail std.sys.io(.Invalid,"invalid $prefix.json")
+        }
+        let p = data.start
+        if report.version.is_empty() { report.version = p.client_version.clone() }
+        let expected_timer = if udp && n == 1 { 250u64 } else { 0u64 }
+        let expected_rate = if !udp { 0u64 } else if n == 128 { 781250u64 } else { 1000000000u64 }
+        let size = if udp { 1200u64 } else if sctp { 16384u64 } else { 131072u64 }
+        if p.client_version != report.version || p.parallel != n || p.sctp != sctp || p.udp != udp ||
+            p.mptcp || p.gso != gsro || p.gro != gsro || !p.bidirectional || p.reverse || p.copy_tx ||
+            p.bandwidth != expected_rate || p.len != size || p.pacing_timer != expected_timer ||
+            p.time != 5 || p.omit != 1 || data.local.streams.len() != 2*n || data.peer.streams.len() != 2*n {
+            fail std.sys.io(.Invalid,"unexpected configuration for $prefix")
+        }
+        let active = 0u64
+        let sent = 0u64
+        let received = 0u64
+        for j in 0..(2*n) {
+            let a = data.local.streams[j]
+            let b = data.peer.streams[j]
+            if a.bytes > 0 && b.bytes > 0 { active += 1 }
+            sent += a.gso_batches + b.gso_batches
+            received += a.gro_batches + b.gro_batches
+        }
+        if active != 2*n { fail std.sys.io(.Invalid,"inactive data socket in $prefix") }
+        s.push(active.to_f64())
+        s.push(sent.to_f64())
+        s.push(received.to_f64())
+        let end = data.end
+        s.push(if udp { std.num.max(end.sum_received.lost_percent,end.sum_received_bidir_reverse.lost_percent) }
+            else { end.sum_sent.retransmits.to_f64() + end.sum_sent_bidir_reverse.retransmits.to_f64() })
+        samples.push(move s)
+    }
+    let row = BenchRow { group: group.clone(), label: label.clone(), status: "Median of 3" }
+    let names = ["Aggregate (Gbit/s)", "Combined CPU (%)", "Peak combined RSS (MiB)", "Active data sockets",
+        "Upload (Mbit/s)", "Download (Mbit/s)", "NIC RX (Mbit/s)", "NIC TX (Mbit/s)", "Disk busy (%)",
+        "Disk read (MiB/s)", "Disk write (MiB/s)", "GSO batches", "GRO batches"]
+    let columns = [0u64,7u64,8u64,22u64,3u64,4u64,14u64,15u64,19u64,17u64,18u64,23u64,24u64]
+    for j in 0..names.len() {
+        if j >= 11 && !udp { continue }
+        row.metrics.push(BenchMetric { name: names[j].clone(), value: middle(samples,columns[j]) })
+    }
+    if !sctp {
+        row.metrics.push(BenchMetric { name: if udp { "Worst direction loss (%)" } else { "Retransmits" }, value: middle(samples,25) })
+    }
+    report.rows.push(row)
+}
+
+priv fn option_report(dir: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let csv = read("$dir/summary.csv")?
+    if !csv.starts_with(SUMMARY) { fail std.sys.io(.Invalid,"unexpected benchmark summary header") }
+    let date = std.time.format_rfc3339(std.sys.Fs.stat("$dir/bloodyiperf-duplex32-1.json")?.modified)
+    let r = BenchReport { feature: "Performance options", protocol: "TCP, UDP and SCTP", started: date[0..10].clone() }
+    let lines = csv.lines()
+    for n in [32u64,64u64,128u64] { option_row(dir,lines,"duplex$n","TCP","Both $n",n,mut r)? }
+    option_row(dir,lines,"udp128","UDP","UDP 128",128,mut r)?
+    option_row(dir,lines,"paced","UDP","Paced",1,mut r)?
+    option_row(dir,lines,"gsro","UDP","GSRO",1,mut r)?
+    option_row(dir,lines,"sctp2","SCTP","SCTP 2",2,mut r)?
+    r.notes.push("All tests are bidirectional. Each point is the median of three five-second trials after one second of warm-up. Active sockets transferred payload at both ends.")
+    r.notes.push("TCP uses 32, 64 or 128 streams each way. UDP 128 targets 100 Mbit/s per direction. SCTP uses two associations each way.")
+    r.notes.push("Compare Paced and GSRO at 1 Gbit/s per direction, 1200 bytes and a 250 µs pacing timer. Batches count operations with multiple packets including warm-up. Select UDP and Combined CPU to compare costs.")
+    r.notes.push("One logical CPU is 100%. NIC and disk activity include other users of the guest. Traffic stayed on IPv4 loopback.")
+    std.sys.Stdio.write_out("${std.json.encode(r)}\n")?
+}

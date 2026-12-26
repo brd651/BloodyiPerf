@@ -1,9 +1,10 @@
-.TH BLOODYIPERF 1 "2026-12-25" "BloodyiPerf 1.6.0" "User Commands"
+.TH BLOODYIPERF 1 "2026-12-26" "BloodyiPerf 1.9.0" "User Commands"
 .SH NAME
-bloodyiperf \- measure TCP and UDP throughput, loss and latency
+bloodyiperf \- measure network throughput, loss and latency
 .SH SYNOPSIS
 .B bloodyiperf \-s
 .RB [ \-1 ]
+.RB [ \-D ]
 .RB [ \-B " address" ]
 .RI [ options ]
 .br
@@ -44,7 +45,11 @@ Use BloodyiPerf at both ends for diagnostics, and leave the server running
 for tests with multiple trials.
 The original protocol described below uses different commands and defaults.
 .PP
-Pass each option and its argument as separate words.
+In iperf3 mode, short flags can be grouped. The first option that takes
+a value consumes the rest of the argument, as in
+.BR "\-4uRJ \-P2" .
+Long options accept
+.BR \-\-name=value .
 Rate suffixes K, M, G and T use powers of 1000.
 Size suffixes use powers of 1024.
 .SH EXAMPLES
@@ -87,12 +92,20 @@ Exit after one server session.
 .TP
 .BR \-c ", " \-\-client " " \fIhost\fR
 Connect to a server by address or name.
+Append %DEVICE to the host or bind address to select an interface.
+All interface settings must agree.
+.TP
+.BR \-I ", " \-\-pidfile " " \fIpath\fR
+Write the running process ID (the child in daemon mode) to a new file
+in a trusted directory.
+Normal exit removes it after checking its identity.
+Abrupt termination can leave a stale file.
 .TP
 .B \-\-local
 Run a client and server on a private loopback port.
 .TP
 .BR \-p ", " \-\-port " " \fIport\fR
-Use this port for TCP control and TCP or UDP data. Default 5201.
+Use this port for TCP control and the selected data transport. Default 5201.
 .TP
 .BR \-B ", " \-\-bind " " \fIaddress\fR
 Bind to a local address or hostname.
@@ -108,13 +121,89 @@ Use IPv4.
 .TP
 .BR \-6 ", " \-\-version6
 Use IPv6.
+.SH AUTHENTICATION AND DAEMON MODE
+.TP
+.BR \-D ", " \-\-daemon
+Start a server in a separate session with no controlling terminal.
+The parent waits up to ten seconds for startup, including the listener,
+credentials and requested log and PID files.
+The working directory is unchanged. Use
+.B \-\-logfile
+for output and
+.B \-I
+to track the daemon. SIGTERM or SIGINT stops the daemon when idle
+or after the active session. A one-off daemon exits after one session.
+.TP
+.BI \-\-username " name"
+Client username. Use together with
+.BR \-\-rsa\-public\-key\-path .
+The password comes from IPERF3_PASSWORD or a terminal prompt without echo.
+Use a nonempty password without whitespace that fits the RSA key.
+.TP
+.BI \-\-rsa\-public\-key\-path " pem"
+Read the trusted public key for the server. Credentials use RSA-OAEP.
+.TP
+.BI \-\-rsa\-private\-key\-path " pem"
+Read an unencrypted server private key. Supply
+.B \-\-authorized\-users\-path
+as well to require client login before stream creation.
+Use regular PEM files and 2048 to 8192 bit RSA keys.
+.TP
+.BI \-\-authorized\-users\-path " file"
+Read up to 4096 unique accounts at startup. Each line contains the username,
+a comma and the hex SHA-256 digest of the literal string {username}password.
+Blank lines and lines beginning with # are ignored.
+Restart the server to load changes. Use both client and server options for
+authenticated
+.BR \-\-local .
+.TP
+.BI \-\-time\-skew\-threshold " seconds"
+Server clock tolerance, 1 to 86400 seconds in either direction (default 10).
+Repeated tokens are rejected while valid in the running server.
+.TP
+.BR \-d ", " \-\-debug [= \fIlevel\fR ]
+Cumulative diagnostic verbosity from 0 (off) to 4 (full).
+Level 1 reports errors, 2 adds warnings, 3 adds session events and 4 adds
+protocol and stream details. Without a value the flag selects 4.
+Use the long form with an equals sign to select a level.
+Foreground diagnostics go to standard error. Daemons write diagnostics
+only to a text log file. JSON reports remain separate.
 .SH TRAFFIC OPTIONS
 .TP
 .BR \-u ", " \-\-udp
 Use UDP data streams. Control still uses TCP.
 .TP
+.B \-\-gsro
+Enable Linux UDP segmentation and receive offload on throughput tests.
+Each packet in a batch carries its own timestamp and sequence number.
+At low rates, a send may carry a single packet. Unsupported socket
+options cause a test error.
+.TP
+.B \-\-sctp
+Use one-to-one Linux SCTP data associations with a TCP control channel.
+Allow SCTP traffic on the server port.
+.TP
+.BR \-X ", " \-\-xbind " " \fIhost\fR
+Bind SCTP data sockets to this local address or hostname.
+Repeat for multihoming in the same address family.
+The first address sets the port for all addresses in the association.
+Configure each endpoint separately.
+.B \-B
+still selects the control address.
+.TP
+.BI \-\-nstreams " n"
+Request 1 to 65535 outbound streams per SCTP association.
+Use
+.B \-P
+to create parallel associations.
+.TP
+.BR \-m ", " \-\-mptcp
+Use Linux Multipath TCP data sockets. Both peers need MPTCP.
+The test rejects TCP fallback. The kernel controls subflow creation.
+SCTP, MPTCP and UDP offload apply to throughput tests only.
+.TP
 .BR \-P ", " \-\-parallel " " \fIn\fR
-Use 1 to 32 streams per direction. Default 1.
+Use 1 to 128 data sockets per direction. Default 1.
 .TP
 .BR \-R ", " \-\-reverse
 Send data from server to client only.
@@ -136,13 +225,18 @@ Target this many aggregate blocks per direction.
 .TP
 .BR \-l ", " \-\-length " " \fIbytes\fR
 Set the TCP block size (default 128 KiB, maximum 1 MiB)
-or UDP payload (default 1200, maximum 65507).
+or the SCTP message size (default 64 KiB).
+Ordinary UDP tests use the control connection TCP MSS when available
+or 1460 bytes otherwise. Maximum UDP payload is 65507 bytes.
+Diagnostic modes have their own defaults.
 .TP
 .BR \-O ", " \-\-omit " " \fIseconds\fR
 Exclude 0 to 60 warm-up seconds from results.
 .TP
 .BR \-b ", " \-\-bitrate " " \fIrate\fR[\fI/burst\fR]
 Target bits/s per stream per direction with an optional burst length.
+.B \-\-bandwidth
+is an alias.
 TCP defaults to unlimited and UDP to 1 Mbit/s. Zero disables pacing.
 .TP
 .BI \-\-fq\-rate " rate"
@@ -156,7 +250,22 @@ Use 64-bit sequence numbers. This requires at least 16 UDP payload bytes.
 .TP
 .B \-\-dont\-fragment
 Prohibit source fragmentation for UDP.
+.TP
+.BI \-\-pacing\-timer " microseconds"
+Round scheduled sends up to a tick boundary relative to the transfer
+start. The default of zero uses the original per-send deadlines.
+This affects paced traffic only.
 .SH SOCKET OPTIONS
+.TP
+.BR \-A ", " \-\-affinity " " \fIcpu[,server_cpu]\fR
+Pin transfer tasks to an allowed logical CPU (0 to 1023).
+A client may specify a second index to request server affinity.
+An explicit server pin takes precedence and conflicting requests fail.
+The original thread masks are restored after the transfer.
+.TP
+.BR \-L ", " \-\-flowlabel " " \fIn\fR
+Select IPv6 and request a flow label from 1 to 0xfffff.
+Use decimal or hexadecimal with a 0x prefix.
 .TP
 .BR \-w ", " \-\-window " " \fIbytes\fR
 Request send and receive socket buffers. Kernel limits can change actual sizes.
@@ -168,7 +277,7 @@ Choose a TCP congestion control algorithm.
 Disable Nagle's algorithm.
 .TP
 .BR \-M ", " \-\-set\-mss " " \fIbytes\fR
-Request a TCP maximum segment size.
+Request a TCP maximum segment size or SCTP maximum fragment size.
 .TP
 .BR \-S ", " \-\-tos " " \fIn\fR
 Set the IP traffic class.
@@ -176,8 +285,11 @@ Set the IP traffic class.
 .BI \-\-dscp " code"
 Set a numeric or symbolic DSCP.
 .TP
-.B \-\-cntl\-ka
-Use TCP keepalive on the control connection with system defaults.
+.BR \-\-cntl\-ka [=IDLE/INTERVAL/COUNT]
+Enable keepalive on the TCP control socket.
+Specify idle and probe interval in seconds (1 to 32767) and count (1 to 127).
+Empty components retain the system defaults.
+If all three are supplied, idle must exceed interval times count.
 .TP
 .BI \-\-connect\-timeout " ms"
 Set connection timeout in milliseconds. Default 5000.
@@ -216,10 +328,13 @@ Limit the wait for the next session.
 Limit requested session duration including warm-up.
 A configured limit rejects count-only tests.
 .TP
-.BI \-\-server\-bitrate\-limit " rate"
+.BR \-\-server\-bitrate\-limit " " \fIrate\fR[/\fIseconds\fR]
 Require an explicit rate within the aggregate limit in bits/s.
 The server charges payload across both directions, including warm-up,
 with a burst allowance and 5% refill tolerance.
+Supply 0.1 to 60 seconds for an additional rolling average limit.
+This check uses elapsed time over complete windows and includes warm-up.
+Allow headroom for packet boundaries.
 .TP
 .BI \-\-server\-max\-file\-bytes " bytes"
 Limit receiver file writes with
@@ -234,12 +349,19 @@ Report every 0.1 to 60 seconds. Default 1. Zero disables intervals.
 Use k, m, g or t for bits/s, and K, M, G or T for bytes/s.
 .TP
 .BR \-J ", " \-\-json
-Write a JSON report.
+Write a JSON report with connected sockets, test settings, per-stream
+and directional interval results, endpoint totals and CPU use.
+Warm-up intervals have omitted set to true.
+TCP sender samples use microseconds for RTT and bytes for window sizes.
+UDP receiver samples include loss and jitter in milliseconds.
+Saved reports retain up to 32768 socket samples and 40000 intervals.
+The corresponding truncation flags are streams_truncated and intervals_truncated.
 .TP
 .B \-\-json\-stream
 Emit live JSON events for throughput tests.
 .B \-\-json\-stream\-full\-output
-includes the complete final document.
+also writes the complete document after the end event.
+Live intervals include every socket.
 .TP
 .BR \-T ", " \-\-title " " \fItext\fR
 Label output.
@@ -251,10 +373,17 @@ Include user metadata.
 Append output to this file.
 .TP
 .B \-\-get\-server\-output
-Include the remote server's text summary.
+Include the server's text summary or its JSON report in client output.
+The server output event precedes the end event in streaming mode.
+The server can omit interval history to fit a 4 MiB control frame.
 .TP
-.BR \-\-timestamps ", " \-V ", " \-\-verbose
-Request timestamps or verbose startup details.
+.BR \-\-timestamps [=FORMAT]
+Prefix text lines with UTC time. The default is RFC 3339.
+Supported format directives are %Y %y %m %d %H %M %S %R %T %F
+%a %A %b %B %s %z %Z and %%.
+.TP
+.BR \-V ", " \-\-verbose
+Request verbose startup details.
 .TP
 .B \-\-forceflush
 Accepted for compatibility. Interval output is already immediate.
@@ -285,7 +414,7 @@ for the loss and retransmitted byte percentages, P95 RTT increase and
 probe jitter in milliseconds, respectively.
 .TP
 .BR \-\-optimize\-streams ", " \-\-stream\-sweep " " \fIlist\fR
-Try 1 through 32 streams or a comma-separated subset.
+Try 1 through 32 streams by default or select up to 32 distinct counts from 1 to 128.
 Choose the lowest CPU usage among complete trials reaching 95% of peak.
 .TP
 .BR \-\-optimize\-buffers ", " \-\-window\-sweep " " \fIlist\fR
@@ -375,6 +504,9 @@ The default maximum drop is 10%.
 .BI \-\-dashboard " file,file,..."
 Combine individual saved reports offline. Requires
 .BR \-\-graph .
+The dashboard also reads complete iperf3 client JSON reports
+with separate sender and receiver totals.
+History requires BloodyiPerf reports so it can check test settings.
 Omit client and server options for dashboard and history commands.
 .SH ORIGINAL PROTOCOL
 The bare command runs a UDP loopback test.
@@ -396,14 +528,24 @@ These commands use a separate wire protocol from
 .BR \-s " and " \-c .
 .SH ENVIRONMENT
 .TP
+.B IPERF3_PASSWORD
+Optional password for a client using RSA authentication.
+Without this variable, each new authenticated connection prompts on the terminal.
+.TP
 .B BLOOD_THREADS
-Override automatic task pool sizing. Insufficient slots can cause a
-fallback to the event loop.
+Override automatic task pool sizing. Timed unpaced TCP tests use at most
+64 workers per endpoint, each serving up to four sockets. Duplex workers
+send or receive exclusively. Above 64 streams each way, the default
+aligned Linux loopback path requests a 512 KiB send buffer and a 256 KiB
+receive wake threshold. Explicit socket settings override automatic tuning.
+Insufficient slots can cause a fallback to the event loop.
 .SH EXIT STATUS
 0 on success, 1 on a runtime error or failed diagnostic,
 2 for incorrect arguments. A failed diagnostic can still write its report.
 .SH NOTES
-The listener has no authentication. Restrict access to authorized peers.
+The default listener accepts unauthenticated clients. RSA login authenticates
+clients only. The control session and test data are not encrypted.
+The original protocol has no authentication. Restrict access to authorized peers.
 Unpaced tests can saturate a link. The application starts no background
 service during installation.
 .SH SEE ALSO

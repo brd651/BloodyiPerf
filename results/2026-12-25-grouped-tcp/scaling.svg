@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 438" width="1080" height="438" role="img" aria-labelledby="title desc">
+<title id="title">Duplex TCP at high stream counts</title>
+<desc id="desc">IPv4 loopback. Median results for BloodyiPerf 1.7.1, BloodyiPerf 1.7.0. Duplex 32, Gbit/s 508.55, 498.82, retransmits 29, 155. Duplex 64, Gbit/s 509.52, 493.66, retransmits 299, 5297. Duplex 128, Gbit/s 504.33, 482.51, retransmits 676, 14016.</desc>
+<rect x="0" y="0" width="1080" height="438" rx="16" fill="#f7f9fc"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="30" y="42" font-size="26" fill="#14283e" font-weight="700" text-anchor="start">Duplex TCP at high stream counts</text>
+<text x="30" y="69" font-size="17" fill="#41566f" font-weight="400" text-anchor="start">TCP streams per direction on IPv4 loopback</text>
+<rect x="585" y="31" width="15" height="15" rx="3" fill="#b31742"/>
+<text x="609" y="45" font-size="17" fill="#14283e" font-weight="600" text-anchor="start">BloodyiPerf 1.7.1</text>
+<text x="609" y="67" font-size="14" fill="#41566f" font-weight="400" text-anchor="start">New trials</text>
+<rect x="830" y="31" width="15" height="15" rx="3" fill="#546b87"/>
+<text x="854" y="45" font-size="17" fill="#14283e" font-weight="600" text-anchor="start">BloodyiPerf 1.7.0</text>
+<text x="854" y="67" font-size="14" fill="#41566f" font-weight="400" text-anchor="start">Saved trials</text>
+<rect x="30" y="88" width="1020" height="1" rx="0" fill="#bfcfe0"/>
+<text x="30" y="120" font-size="16" fill="#41566f" font-weight="600" text-anchor="start">Streams</text>
+<text x="151" y="120" font-size="17" fill="#14283e" font-weight="700" text-anchor="start">Received Gbit/s</text>
+<text x="603" y="120" font-size="17" fill="#14283e" font-weight="700" text-anchor="start">Sender retransmissions</text>
+<rect x="151" y="154" width="1" height="208" rx="0" fill="#d4dee9"/>
+<text x="151" y="146" font-size="13" fill="#41566f" font-weight="500" text-anchor="middle">0</text>
+<rect x="301" y="154" width="1" height="208" rx="0" fill="#d4dee9"/>
+<text x="301" y="146" font-size="13" fill="#41566f" font-weight="500" text-anchor="middle">275</text>
+<rect x="451" y="154" width="1" height="208" rx="0" fill="#d4dee9"/>
+<text x="451" y="146" font-size="13" fill="#41566f" font-weight="500" text-anchor="middle">550</text>
+<rect x="603" y="154" width="1" height="208" rx="0" fill="#d4dee9"/>
+<text x="603" y="146" font-size="13" fill="#41566f" font-weight="500" text-anchor="middle">0</text>
+<rect x="753" y="154" width="1" height="208" rx="0" fill="#d4dee9"/>
+<text x="753" y="146" font-size="13" fill="#41566f" font-weight="500" text-anchor="middle">7,500</text>
+<rect x="903" y="154" width="1" height="208" rx="0" fill="#d4dee9"/>
+<text x="903" y="146" font-size="13" fill="#41566f" font-weight="500" text-anchor="middle">15,000</text>
+<text x="30" y="193" font-size="24" fill="#14283e" font-weight="700" text-anchor="start">32</text>
+<rect x="151" y="163" width="277.39" height="16" rx="2" fill="#b31742"/>
+<text x="435.39" y="176" font-size="15" fill="#b31742" font-weight="700" text-anchor="start">508.55</text>
+<rect x="151" y="188" width="272.09" height="16" rx="2" fill="#546b87"/>
+<text x="430.09" y="201" font-size="15" fill="#546b87" font-weight="700" text-anchor="start">498.82</text>
+<text x="563" y="191" font-size="17" fill="#41566f" font-weight="600" text-anchor="end">+2.0%</text>
+<rect x="603" y="163" width="0.58" height="16" rx="2" fill="#b31742"/>
+<text x="610.58" y="176" font-size="15" fill="#b31742" font-weight="700" text-anchor="start">29</text>
+<rect x="603" y="188" width="3.1" height="16" rx="2" fill="#546b87"/>
+<text x="613.1" y="201" font-size="15" fill="#546b87" font-weight="700" text-anchor="start">155</text>
+<text x="1048" y="191" font-size="17" fill="#41566f" font-weight="600" text-anchor="end">-81.3%</text>
+<text x="30" y="265" font-size="24" fill="#14283e" font-weight="700" text-anchor="start">64</text>
+<rect x="151" y="235" width="277.92" height="16" rx="2" fill="#b31742"/>
+<text x="435.92" y="248" font-size="15" fill="#b31742" font-weight="700" text-anchor="start">509.52</text>
+<rect x="151" y="260" width="269.27" height="16" rx="2" fill="#546b87"/>
+<text x="427.27" y="273" font-size="15" fill="#546b87" font-weight="700" text-anchor="start">493.66</text>
+<text x="563" y="263" font-size="17" fill="#41566f" font-weight="600" text-anchor="end">+3.2%</text>
+<rect x="603" y="235" width="5.98" height="16" rx="2" fill="#b31742"/>
+<text x="615.98" y="248" font-size="15" fill="#b31742" font-weight="700" text-anchor="start">299</text>
+<rect x="603" y="260" width="105.94" height="16" rx="2" fill="#546b87"/>
+<text x="715.94" y="273" font-size="15" fill="#546b87" font-weight="700" text-anchor="start">5,297</text>
+<text x="1048" y="263" font-size="17" fill="#41566f" font-weight="600" text-anchor="end">-94.4%</text>
+<text x="30" y="337" font-size="24" fill="#14283e" font-weight="700" text-anchor="start">128</text>
+<rect x="151" y="307" width="275.09" height="16" rx="2" fill="#b31742"/>
+<text x="433.09" y="320" font-size="15" fill="#b31742" font-weight="700" text-anchor="start">504.33</text>
+<rect x="151" y="332" width="263.19" height="16" rx="2" fill="#546b87"/>
+<text x="421.19" y="345" font-size="15" fill="#546b87" font-weight="700" text-anchor="start">482.51</text>
+<text x="563" y="335" font-size="17" fill="#41566f" font-weight="600" text-anchor="end">+4.5%</text>
+<rect x="603" y="307" width="13.52" height="16" rx="2" fill="#b31742"/>
+<text x="623.52" y="320" font-size="15" fill="#b31742" font-weight="700" text-anchor="start">676</text>
+<rect x="603" y="332" width="280.32" height="16" rx="2" fill="#546b87"/>
+<text x="890.32" y="345" font-size="15" fill="#546b87" font-weight="700" text-anchor="start">14,016</text>
+<text x="1048" y="335" font-size="17" fill="#41566f" font-weight="600" text-anchor="end">-95.2%</text>
+<rect x="30" y="374" width="1020" height="1" rx="0" fill="#bfcfe0"/>
+<text x="30" y="399" font-size="16" fill="#41566f" font-weight="400" text-anchor="start">Medians of three 5 s trials after a 1 s warm-up. Each trial sums both directions.</text>
+<text x="30" y="422" font-size="15" fill="#41566f" font-weight="400" text-anchor="start">Changes compare 1.7.1 with saved 1.7.0 results. Both ran in the same WSL2 guest at different times.</text>
+</g>
+</svg>

@@ -1,7 +1,16 @@
 Package {
     name: "bloodyiperf"
-    version: "1.6.0"
-    ffi: Ffi { symbols: ["setsockopt", "getsockopt", "recv", "memfd_create", "sendfile", "execve", "recvmsg", "memset"] }
+    version: "1.9.0"
+    ffi: Ffi {
+        symbols: [
+            "setsockopt", "getsockopt", "recv", "memfd_create", "sendfile", "execve", "recvmsg", "memset", "sched_getaffinity", "sched_setaffinity", "dup2",
+            "BIO_new_mem_buf", "BIO_free", "PEM_read_bio_PUBKEY", "PEM_read_bio_PrivateKey",
+            "EVP_PKEY_is_a", "EVP_PKEY_get_bits", "EVP_PKEY_get_size", "EVP_PKEY_free",
+            "EVP_PKEY_CTX_new", "EVP_PKEY_CTX_free", "EVP_PKEY_CTX_set_rsa_padding",
+            "EVP_PKEY_encrypt_init", "EVP_PKEY_decrypt_init", "EVP_PKEY_encrypt", "EVP_PKEY_decrypt", "ERR_clear_error"
+        ]
+        linux: Link { libs: ["crypto"] }
+    }
     toolchain: "0.0.22"
     entry: "bloodyiperf.main"
 }

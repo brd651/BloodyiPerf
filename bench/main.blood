@@ -1,11 +1,13 @@
 namespace monitor
 
-priv const MONITOR_VERSION: str = "BloodyiPerf Monitor 1.6.0"
+priv const MONITOR_VERSION: str = "BloodyiPerf Monitor 1.9.0"
 priv const MONITOR_HELP: str = """
 bloodyiperf-monitor BINARY OUTPUT_PREFIX INTERFACE DISK [client options]
 bloodyiperf-monitor --summary CLK_TCK OMIT_SECONDS PREFIX [PREFIX...]
 bloodyiperf-monitor --report RUN_DIRECTORY
-bloodyiperf-monitor --compare EARLIER_DIRECTORY [EARLIER_DIRECTORY...] CURRENT_DIRECTORY
+bloodyiperf-monitor --options-report DIRECTORY
+bloodyiperf-monitor --compare [TRIALS.csv] [EARLIER_DIRECTORY...] CURRENT_DIRECTORY
+bloodyiperf-monitor --compare-streams EARLIER_DIRECTORY [EARLIER_DIRECTORY...] CURRENT_DIRECTORY
 bloodyiperf-monitor --version | --help
 
 Capture an IPv4 loopback test or summarize saved results.
@@ -116,7 +118,9 @@ priv fn capture(mut server: std.sys.IoChild, mut client: std.sys.IoChild, nic: s
 priv fn bench(args: Vec<str>) needs { std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio }
     fails { std.sys.IoError } {
     let dest = args[1]
-    let port = "${43000 + std.sys.Process.pid() % 10000}"
+    // Stay below the default Linux ephemeral range. Large duplex trials
+    // can leave hundreds of client ports in TIME_WAIT between captures.
+    let port = "${23000 + std.sys.Process.pid() % 9000}"
     let (server, end, csv) = {
         let server = launch(args[0], ["-s", "-1", "-B", "127.0.0.1", "-p", port.clone(), "-i", "0"])?
         errdefer std.sys.IoChild.abort(move server)
@@ -159,8 +163,14 @@ pub fn main() -> u8 {
             }
             return 0
         }
-        if args.len() > 0 && args[0] == "--compare" {
-            compare_tcp(args[1..args.len()]) catch {
+        if args.len() > 0 && (args[0] == "--compare" || args[0] == "--compare-streams") {
+            compare_tcp(args[1..args.len()],args[0] == "--compare-streams") catch {
+                e => { std.sys.Stdio.eprintln("monitor (${e.path}): ${e.kind.message()}"); return 1 }
+            }
+            return 0
+        }
+        if args.len() == 2 && args[0] == "--options-report" {
+            option_report(args[1]) catch {
                 e => { std.sys.Stdio.eprintln("monitor (${e.path}): ${e.kind.message()}"); return 1 }
             }
             return 0

@@ -1,0 +1,119 @@
+namespace bloodyiperf
+
+// Only split an argument when the parser expects a flag. In particular,
+// a title or path starting with a dash must survive as one value.
+priv fn option_token(arg: str, mut pos: u64) -> (str, Option<str>) fails { Usage } {
+    if arg.starts_with("--") {
+        for i in 2..arg.len() {
+            if arg.byte(i) == '=' { return (arg[0..i].clone(), .Some(arg[i + 1..arg.len()].clone())) }
+        }
+        return (arg.clone(), .None)
+    }
+    if !arg.starts_with("-") || pos >= arg.len() || arg.byte(pos) >= 128 {
+        fail Usage { message: "invalid option '$arg'" }
+    }
+    let flag = "-${arg[pos..pos + 1]}"
+    pos += 1
+    if pos == arg.len() { pos = 1; return (flag, .None) }
+    match flag {
+        "-1" | "-4" | "-6" | "-J" | "-N" | "-R" | "-V" | "-Z" |
+        "-s" | "-u" | "-m" | "-h" | "-v" | "-D" | "-d" => (flag, .None),
+        _ => {
+            let value = arg[pos..arg.len()].clone()
+            pos = 1
+            (flag, .Some(value))
+        }
+    }
+}
+
+priv fn modern_invocation(args: Vec<str>) -> bool {
+    for arg in args {
+        let pos = 1u64
+        loop {
+            let (flag, _) = option_token(arg, mut pos) catch { Usage { .. } => break }
+            match flag {
+                "-s" | "--server" | "-c" | "--client" | "--local" | "--mesh" | "--dashboard" |
+                "--history" => return true,
+                // Standalone help and version flags also work after the
+                // original protocol's positional commands.
+                "-h" | "-v" if arg.len() > 2 => return true,
+                _ => {}
+            }
+            if pos == 1 { break }
+        }
+    }
+    false
+}
+
+priv fn select_device(mut c: Config, name: str) fails { Usage } {
+    if name.is_empty() || name.len() > 15 || name.contains("%") ||
+        (!c.device.is_empty() && name != c.device) {
+        fail Usage { message: "specify one interface name (1..15 bytes)" }
+    }
+    c.device = name.clone()
+}
+
+priv fn endpoint_name(mut c: Config, name: str) -> str fails { Usage } {
+    let parts = name.split("%")
+    if parts.is_empty() || parts.len() > 2 || parts[0].is_empty() { fail Usage { message: "expected HOST or HOST%DEVICE" } }
+    if parts.len() == 2 { select_device(mut c, parts[1])? }
+    parts[0].clone()
+}
+
+priv fn keepalive_options(value: str) -> [u64; 3] fails { Usage } {
+    let parts = value.split("/")
+    let values = [0u64; 3]
+    if parts.len() > 3 { fail Usage { message: "use --cntl-ka[=IDLE/INTERVAL/COUNT]" } }
+    for i in 0..parts.len() {
+        if parts[i].is_empty() { continue }
+        values[i] = quantity(parts[i], 1)?
+        if values[i] == 0 || values[i] > (if i == 2 { 127u64 } else { 32767u64 }) {
+            fail Usage { message: "invalid keepalive time (1..32767 s) or count (1..127)" }
+        }
+    }
+    if values[0] > 0 && values[0] <= values[1] * values[2] {
+        fail Usage { message: "keepalive idle must exceed interval times count" }
+    }
+    values
+}
+
+// Use the same UTC clock for the text prefix and the JSON test timestamp.
+// Reject unsupported directives rather than silently mislabelling time.
+priv fn timestamp_text(t: std.time.Timestamp, format: str) -> str fails { Usage } {
+    let iso = std.time.format_rfc3339(t)
+    if format.is_empty() { return iso }
+    if format.len() > 256 { fail Usage { message: "timestamp format exceeds 256 bytes" } }
+    let date = std.time.utc(t).date
+    let out = ""
+    let directive = false
+    for ch: u32 in format.chars() {
+        if !directive {
+            if ch == '%' { directive = true } else { out.push_scalar(ch) }
+            continue
+        }
+        directive = false
+        match ch {
+            '%' => out.push("%"),
+            'Y' => out.push(iso[0..4]),
+            'y' => out.push(iso[2..4]),
+            'm' => out.push(iso[5..7]),
+            'd' => out.push(iso[8..10]),
+            'H' => out.push(iso[11..13]),
+            'M' => out.push(iso[14..16]),
+            'S' => out.push(iso[17..19]),
+            'R' => out.push(iso[11..16]),
+            'T' => out.push(iso[11..19]),
+            'F' => out.push(iso[0..10]),
+            'a' => out.push(std.time.weekday_short(std.time.weekday(date))),
+            'A' => out.push(std.time.weekday_long(std.time.weekday(date))),
+            'b' => out.push(std.time.month_short(date.month)),
+            'B' => out.push(std.time.month_long(date.month)),
+            's' => out.push("${t.ns / 1000000000}"),
+            'z' => out.push("+0000"),
+            'Z' => out.push("UTC"),
+            _ => fail Usage { message: "unsupported timestamp directive in '$format'" }
+        }
+    }
+    if directive { fail Usage { message: "incomplete timestamp directive" } }
+    out
+}

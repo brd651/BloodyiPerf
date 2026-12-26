@@ -141,7 +141,7 @@ priv fn capacity_side(m: Measurement, up: bool, target: u64) -> CapacitySide {
         for i in 0..stream_count(m.start) {
             if upload(m.start, i) != up { continue }
             let s = if up { m.local.streams[i] } else { m.peer.streams[i] }
-            if s.retransmitted_bytes < 0 || s.retransmitted_bytes > std.i64.MAX / 64 || s.retransmits < 0 {
+            if s.retransmitted_bytes < 0 || s.retransmitted_bytes > std.i64.MAX / (MAX_PARALLEL * 2).to_i64() || s.retransmits < 0 {
                 return side
             }
             bytes += s.retransmitted_bytes

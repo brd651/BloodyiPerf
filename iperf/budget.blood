@@ -5,6 +5,8 @@ namespace bloodyiperf
 // A paced stream can issue its first block immediately. Allow that burst or
 // 100 ms of credit, whichever is larger, with no accumulation beyond it.
 @derive(Copy)
+priv struct RateMark { time: u64, bytes: u64 }
+
 priv struct TransferBudget {
     rate: f64 = 0.0,
     capacity: f64 = 0.0,
@@ -12,17 +14,52 @@ priv struct TransferBudget {
     last: u64 = 0,
     file_limit: u64 = 0,
     written: u64 = 0,
+    marks: Vec<RateMark> = [],
+    slot: u64 = 0,
+    total: u64 = 0,
+    step: u64 = 0,
+    next: u64 = 0,
+    limit: f64 = 0.0,
 }
 
 priv fn transfer_budget(c: Config, p: Parameters, client: bool, start: u64) -> TransferBudget {
     if client { return TransferBudget {} }
     let capacity = std.num.max(c.max_rate / 80, stream_count(p) * p.len).to_f64()
-    TransferBudget { rate: c.max_rate.to_f64() * 1.05 / 8e9, capacity, available: capacity,
+    let budget = TransferBudget { rate: c.max_rate.to_f64() * 1.05 / 8e9, capacity, available: capacity,
         last: start, file_limit: c.max_file_bytes }
+    if c.rate_window > 0 && c.max_rate > 0 {
+        // At most 600 checkpoints for 60 s at the minimum 0.1 s interval.
+        // Keep the average independent of warm-up resets and -i 0.
+        let tick = if c.interval > 0 { c.interval } else { SECOND }
+        let count = (c.rate_window + tick - 1) / tick
+        budget.step = (c.rate_window + count - 1) / count
+        budget.next = start + budget.step
+        budget.limit = c.max_rate.to_f64() / 8e9
+        budget.marks = Vec.filled<RateMark>(count, RateMark { time: start, bytes: 0 })
+    }
+    budget
+}
+
+// Compare the actual elapsed time across a complete window. The ordinary
+// per-operation budget still guards bursts and incomplete windows.
+priv fn check_average(mut b: TransferBudget, now: u64) fails { std.sys.IoError } {
+    if b.next == 0 || now < b.next { return }
+    let old = b.marks[b.slot]
+    let duration = now - old.time
+    if duration >= b.step * b.marks.len() && (b.total - old.bytes).to_f64() > duration.to_f64() * b.limit {
+        fail std.sys.io(.Denied, "server bitrate limit")
+    }
+    b.marks[b.slot] = RateMark { time: now, bytes: b.total }
+    b.slot = (b.slot + 1) % b.marks.len()
+    b.next = now + b.step
 }
 
 priv fn charge(mut b: TransferBudget, n: u64, now: u64) fails { std.sys.IoError } {
     if b.rate == 0.0 { return }
+    if b.next != 0 {
+        check_average(mut b, now)?
+        b.total += n
+    }
     let credit = b.available + (now - b.last).to_f64() * b.rate
     b.available = std.num.min(credit, b.capacity) - n.to_f64()
     b.last = now

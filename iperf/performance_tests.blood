@@ -1,0 +1,210 @@
+namespace bloodyiperf
+
+test "128 streams per direction share a bounded pool and a complete set of counters" {
+    let c = parse_config(["--local","--bidir","-P","128","--cport","65280"])?
+    let p = negotiate(Config {}, parameters_json(c))?
+    assert stream_count(p) == 256 && startup_slots(c) == 132
+    assert worker_count(p) == 64 && worker_count(Parameters { parallel: 8 }) == 8
+    assert (try parse_config(["--local","--bidir","-P","128","--cport","65281"])).is_err()
+    assert (try negotiate(Config {}, "{\"tcp\":true,\"parallel\":129}")).is_err()
+    let sweep = parse_config(["--local","--stream-sweep","16,64,128"])?
+    assert sweep.params.parallel == 128 && worker_count(sweep.params) == 64
+    let r = Results {}
+    for i in 0..256 { r.streams.push(Sample { id: wire_id(i), bytes: 500 }) }
+    validate_streams(r, p)?
+    r.streams[255].bytes = std.u64.MAX / 128
+    assert (try validate_streams(r,p)).is_err()
+}
+
+test "transport options survive parameter exchange without selecting TCP implicitly" {
+    let s = parse_config(["--local","--sctp","--nstreams","4","-P","2","--bidir","-N"])?
+    let p = negotiate(Config {}, parameters_json(s))?
+    assert transport_name(p) == "SCTP" && !p.tcp && !p.udp && p.len == 65536 && p.nstreams == 4
+    assert startup_slots(s) == 0
+    let m = parse_config(["-c","localhost","-m","-L","0x12345","-A","1,2","--pacing-timer","500"])?
+    let q = negotiate(Config {}, parameters_json(m))?
+    assert m.family == 6 && q.flowlabel == 74565 && q.pacing_timer == 500
+    assert m.affinity == 1 && q.server_affinity == 2 && !local_bulk(q)
+    assert q.tcp && q.mptcp && transport_name(q) == "MPTCP"
+    assert (try negotiate(Config { server: true, affinity: 3 },parameters_json(m))).is_err()
+    let plain = parameters_json(Config {})
+    for key in ["sctp","mptcp","server_affinity","pacing_timer","flowlabel","gso","gro"] { assert !plain.contains(key) }
+}
+
+test "invalid transport combinations and untrusted socket settings are rejected" {
+    assert (try parse_config(["--local","--sctp","-u"])).is_err()
+    assert (try parse_config(["--local","--sctp","-m"])).is_err()
+    assert (try parse_config(["--local","--sctp","--skip-rx-copy"])).is_err()
+    assert (try parse_config(["--local","--sctp","--nstreams","65536"])).is_err()
+    assert (try parse_config(["--local","--nstreams","2"])).is_err()
+    assert (try parse_config(["--local","--mptcp","-u"])).is_err()
+    assert (try parse_config(["--local","--gsro"])).is_err()
+    assert (try parse_config(["--local","-4","-L","1"])).is_err()
+    assert (try parse_config(["--local","-L","0x100000"])).is_err()
+    assert (try parse_config(["--local","-A","1024"])).is_err()
+    assert (try parse_config(["-s","-A","1,2"])).is_err()
+    assert (try parse_config(["--local","--pacing-timer","2147483648"])).is_err()
+    for json in ["{\"tcp\":true,\"server_affinity\":1024}", "{\"tcp\":true,\"flowlabel\":1048576}",
+        "{\"udp\":true,\"len\":1200,\"gso\":1,\"gso_dg_size\":1200,\"gso_bf_size\":65536}",
+        "{\"udp\":true,\"len\":4,\"gro\":1}", "{\"tcp\":true,\"gro\":1}",
+        "{\"sctp\":true,\"zerocopy\":1}", "{\"tcp\":true,\"pacing_timer\":2147483648}"] {
+        assert (try negotiate(Config {},json)).is_err()
+    }
+}
+
+test "UDP sizing uses TCP MSS only on ordinary implicit-length transfers" {
+    assert udp_size(1448) == 1448 && udp_size(65507) == 65507
+    for mss in [-1i32,0,15,65508] { assert udp_size(mss) == 1460 }
+    let c = parse_config(["--local","-u"])?
+    let fixed = parse_config(["--local","-u","-l","900"])?
+    let cap = parse_config(["--local","-u","--discover-capacity"])?
+    assert c.auto_udp && !fixed.auto_udp && fixed.params.len == 900
+    assert !cap.auto_udp && cap.params.len == 1200
+}
+
+test "pacing uses transfer-relative deadlines and GSO respects count and burst limits" {
+    assert pacing_deadline(100,8000000,0) == 100000
+    assert pacing_deadline(100,8000000,500) == 500000
+    assert pacing_deadline(500,8000000,500) == 500000
+    assert pacing_deadline(501,8000000,500) == 1000000
+    let c = parse_config(["--local","-u","--gsro","-b","80M","-l","1200","-k","10"])?
+    let p = negotiate(Config {}, parameters_json(c))?
+    assert p.gso == 1 && p.gro == 1 && p.gso_dg_size == 1200 && p.gso_bf_size == 64800
+    assert batch_packets(p,80000000) == 8 && batch_packets(p,0) == 54
+    assert batch_offset(p,8,9600,9600) == 7200
+    p.burst = 5
+    assert batch_packets(p,80000000) == 5 && batch_offset(p,4,4800,6000) == 4800
+}
+
+test "GRO rejects oversized ordinary datagrams, malformed headers and truncation" {
+    let control = [0u8; 24]
+    assert gro_segments(control[0..0],0,1200,1200) == 1
+    assert gro_segments(control[0..0],0,2400,1200) == 0
+    control[0] = 20
+    control[8] = 17
+    control[12] = 104
+    std.bytes.store_u16_le_slice(mut control,16,1200)
+    assert gro_segments(control,0,2400,1200) == 2
+    assert gro_segments(control,32,2400,1200) == 0 && gro_segments(control,8,2400,1200) == 0
+    assert gro_segments(control,0,2400,600) == 0 && gro_segments(control,0,2399,1200) == 0
+    control[0] = 25
+    assert gro_segments(control,0,2400,1200) == 0
+}
+
+test "flow labels encode the IPv6 destination and network order label" {
+    let (sa, _) = std.os.sockaddr_encode(std.sys.SocketAddr.localhost_v6(5201))
+    let request = label_request(sa,0xabcde)
+    assert request.bytes[15] == 1 && std.bytes.load_u32_be(request.bytes,16) == 0xabcde
+    assert request.bytes[21] == 255 && request.bytes[22] == 1
+}
+
+test "loopback GSRO preserves 64-bit per-datagram counts in both directions" {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let c = parse_config(["--local","-u","--gsro","--bidir","--udp-counters-64bit",
+            "-l","512","-b","32M","--pacing-timer","1000","-t","1","-i","0"])?
+        let m = client_session(c,std.sys.SocketAddr.localhost(0))?
+        assert m.local.streams[0].gso_batches > 0 && m.peer.streams[1].gso_batches > 0
+        for side in [m.local,m.peer] {
+            for stream in side.streams {
+                assert stream.bytes > 0 && stream.bytes % 512 == 0
+                if stream.gso_batches > 0 { assert stream.packets * 512 == stream.bytes }
+                else { assert stream.jitter_pairs + 1 == stream.bytes / 512 }
+            }
+        }
+    }
+}
+
+test "affinity pins only an allowed CPU and restores the complete mask" {
+    provide { SocketFlags } {
+        let old = std.os.SockValue { bytes: [0u8; 128] }
+        let _ = SocketFlags.affinity_get(0,128,mut old)?
+        let cpu = 0u64
+        while cpu < 1024 && (old.bytes[cpu/8] & (1u8 << (cpu%8).to_u8())) == 0 { cpu += 1 }
+        assert cpu < 1024
+        let saved = pin_cpu(cpu.to_i64())?
+        let current = std.os.SockValue { bytes: [0u8; 128] }
+        let _ = SocketFlags.affinity_get(0,128,mut current)?
+        unpin_cpu(cpu.to_i64(),saved)?
+        let restored = std.os.SockValue { bytes: [0u8; 128] }
+        let _ = SocketFlags.affinity_get(0,128,mut restored)?
+        assert std.bytes.eq(old.bytes,restored.bytes)
+        for i in 0..128 {
+            assert current.bytes[i] == (if i == cpu/8 { 1u8 << (cpu%8).to_u8() } else { 0u8 })
+        }
+    }
+}
+
+test "available Linux SCTP and MPTCP sockets transfer payload in both directions" {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        for flag in ["--sctp","--mptcp"] {
+            let c = parse_config(["--local",flag.clone(),"--bidir","-l","4K","-t","1","-i","0"])?
+            // Probe independently. Skip only a kernel reporting no protocol.
+            let proto: i32 = if c.params.sctp { 132 } else { 262 }
+            let fd = std.os.Libc.socket(std.os.AF_INET,std.os.SOCK_STREAM,proto) catch {
+                err => {
+                    if err.code == 93 || err.code == 92 || err.code == 22 { continue }
+                    fail err
+                }
+            }
+            std.os.close(std.os.from_raw(fd))?
+            let m = client_session(c,std.sys.SocketAddr.localhost(0))?
+            assert transport_name(m.start) == transport_name(c.params)
+            for s in m.peer.streams { assert s.bytes > 0 }
+            for s in m.local.streams { assert s.bytes > 0 }
+        }
+    }
+}
+
+test "worker groups cover every socket exactly once and keep the directions separate" {
+    for n in 1..(MAX_PARALLEL + 1) {
+        for p in [Parameters { parallel: n }, Parameters { parallel: n, reverse: true },
+                  Parameters { parallel: n, bidirectional: true }] {
+            let seen = Vec.filled<bool>(stream_count(p), false)
+            for slot in 0..worker_count(p) {
+                let group = worker_group(p,slot)
+                assert group.first < group.end && group.end <= seen.len() && group.stride > 0
+                let i = group.first
+                let count = 0u64
+                while i < group.end {
+                    assert !seen[i] && upload(p,i) == upload(p,group.first)
+                    seen[i] = true
+                    count += 1
+                    i += group.stride
+                }
+                assert count <= 4
+                if stream_count(p) <= MAX_WORKERS { assert count == 1 && group.first == slot }
+            }
+            for covered in seen { assert covered }
+        }
+    }
+}
+
+test "uneven duplex groups keep both ends active and report the loopback queue settings" {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let c = parse_config(["--local","--bidir","-P","65","-t","1","-i","0"])?
+        let m = client_session(c,std.sys.SocketAddr.localhost(0))?
+        for side in [m.local,m.peer] {
+            assert side.streams.len() == 130
+            for s in side.streams { assert s.bytes > 0 }
+            if std.os.linux() && std.tasks.Tasks.width() >= 132 {
+                assert side.stream_workers == 64 && side.send_buffer_request_bytes == 524288
+                assert side.receive_lowat_bytes == 262144 && side.receive_buffer_request_bytes == 3145728
+                assert side.notsent_lowat_bytes == 32768 && side.send_chunk_bytes == LOCAL_CHUNK
+            } else {
+                assert side.send_buffer_request_bytes == 0 && side.receive_buffer_request_bytes == 0
+            }
+        }
+    }
+}
+
+test "128 bidirectional TCP streams make progress across all worker groups" {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let c = parse_config(["--local","--bidir","-P","128","-l","16K","-t","2","-i","0"])?
+        let m = client_session(c,std.sys.SocketAddr.localhost(0))?
+        for result in [m.local,m.peer] {
+            assert result.streams.len() == 256
+            if std.tasks.Tasks.width() >= 132 { assert result.stream_workers == 64 }
+            for s in result.streams { assert s.bytes > 0 }
+        }
+    }
+}

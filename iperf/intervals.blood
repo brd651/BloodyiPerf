@@ -1,0 +1,129 @@
+namespace bloodyiperf
+
+// Cap retained per-socket history. Live events always contain every socket.
+// Direction totals continue even when a long run exceeds the history budget.
+priv const MAX_INTERVAL_STREAMS: u64 = 32768
+// A count-only run can outlast the maximum timed test (3600 + 60 s).
+priv const MAX_INTERVALS: u64 = 40000
+
+@derive(std.Json, Copy)
+priv struct TcpRange {
+    samples: u64 = 0,
+    sum_rtt: u64 = 0,
+    min_rtt: u64 = 0,
+    max_rtt: u64 = 0,
+    max_snd_cwnd: u64 = 0,
+    max_snd_wnd: u64 = 0,
+}
+
+priv fn note_tcp(mut local: Sample, reading: Sample) {
+    if reading.snd_mss == 0 { return }
+    let r = local.tcp_range ?? TcpRange {}
+    if r.samples == 0 || reading.rtt_us < r.min_rtt { r.min_rtt = reading.rtt_us }
+    r.samples += 1
+    r.sum_rtt += reading.rtt_us
+    r.max_rtt = std.num.max(r.max_rtt, reading.rtt_us)
+    r.max_snd_cwnd = std.num.max(r.max_snd_cwnd, reading.snd_cwnd)
+    r.max_snd_wnd = std.num.max(r.max_snd_wnd, reading.snd_wnd)
+    local.tcp_range = .Some(r)
+}
+
+@derive(std.Json)
+priv struct IntervalRate {
+    @std.Json(omit_empty) socket: Option<i32> = .None,
+    start: f64,
+    end: f64,
+    seconds: f64,
+    bytes: u64 = 0,
+    bits_per_second: f64 = 0.0,
+    sender: bool,
+    omitted: bool = false,
+    @std.Json(omit_empty) retransmits: Option<i64> = .None,
+    @std.Json(omit_empty) snd_cwnd: Option<u64> = .None,
+    @std.Json(omit_empty) snd_wnd: Option<u64> = .None,
+    @std.Json(omit_empty) rtt: Option<u64> = .None,
+    @std.Json(omit_empty) rttvar: Option<u64> = .None,
+    @std.Json(omit_empty) pmtu: Option<u64> = .None,
+    @std.Json(omit_empty) packets: Option<u64> = .None,
+    @std.Json(omit_empty) lost_packets: Option<u64> = .None,
+    @std.Json(omit_empty) lost_percent: Option<f64> = .None,
+    @std.Json(omit_empty) jitter_ms: Option<f64> = .None,
+}
+
+priv fn packet_loss(lost: u64, packets: u64) -> f64 {
+    if packets == 0 { 0.0 } else { 100.0 * lost.to_f64() / packets.to_f64() }
+}
+
+@derive(Copy)
+priv struct PreviousSample {
+    bytes: u64 = 0,
+    retransmits: i64 = 0,
+    packets: u64 = 0,
+    errors: u64 = 0,
+}
+
+priv fn stream_intervals(mut frame: Interval, mut m: Measurement, fds: [std.os.Fd], flows: [Flow],
+    mut previous: Vec<PreviousSample>, client: bool, final_sample: bool, warm: bool)
+    needs { SocketFlags } fails { std.sys.IoError } {
+    let p = m.start
+    let seconds = frame.end - frame.start
+    let group = IntervalRate { start: frame.start, end: frame.end, seconds, sender: false }
+    for i in 0..fds.len() {
+        let up = upload(p, i)
+        let sender = up == client
+        if i % p.parallel == 0 { group = IntervalRate { start: frame.start, end: frame.end, seconds, sender, omitted: warm } }
+        let s = m.local.streams[i]
+        let prev = previous[i]
+        let row = IntervalRate { start: frame.start, end: frame.end, seconds, sender, omitted: warm,
+            socket: .Some(fds[i].borrow().raw_fd()), bytes: s.bytes - prev.bytes }
+        row.bits_per_second = row.bytes.to_f64() * 8.0 / seconds
+        group.bytes += row.bytes
+        previous[i].bytes = s.bytes
+        if p.tcp && sender {
+            // Reuse the final TCP_INFO snapshot so the deltas and end agree.
+            let reading = if final_sample { s.clone() } else { Sample {} }
+            if !final_sample {
+                tcp_info(fds[i], true, mut reading)
+                exclude_warmup(mut reading, flows[i])
+            }
+            if !warm { note_tcp(mut m.local.streams[i], reading) }
+            let delta = tcp_delta(reading.retransmits, prev.retransmits)
+            previous[i].retransmits = reading.retransmits
+            let so_far = group.retransmits ?? 0
+            group.retransmits = .Some(if delta < 0 || so_far < 0 { -1 } else { so_far + delta })
+            row.retransmits = .Some(delta)
+            if reading.snd_mss > 0 {
+                row.snd_cwnd = .Some(reading.snd_cwnd)
+                row.snd_wnd = .Some(reading.snd_wnd)
+                row.pmtu = .Some(reading.pmtu)
+                row.rtt = .Some(reading.rtt_us)
+                row.rttvar = .Some(reading.rttvar_us)
+            }
+        } else if p.udp {
+            if s.packets > std.u64.MAX / (2 * MAX_PARALLEL) { fail std.sys.io(.Invalid, "UDP packet count") }
+            let packets = s.packets - s.omitted_packets
+            let n = packets - prev.packets
+            previous[i].packets = packets
+            row.packets = .Some(n)
+            group.packets = .Some((group.packets ?? 0) + n)
+            if !sender {
+                // A late datagram can reduce the cumulative loss counter.
+                let errors = s.errors - s.omitted_errors
+                let lost = if errors > prev.errors { errors - prev.errors } else { 0 }
+                previous[i].errors = errors
+                row.lost_packets = .Some(lost)
+                row.lost_percent = .Some(packet_loss(lost, n))
+                row.jitter_ms = .Some(s.jitter * 1000.0)
+                group.lost_packets = .Some((group.lost_packets ?? 0) + lost)
+                group.jitter_ms = .Some((group.jitter_ms ?? 0.0) + s.jitter * 1000.0 / p.parallel.to_f64())
+            }
+        }
+        frame.streams.push(row)
+        if (i + 1) % p.parallel == 0 {
+            group.bits_per_second = group.bytes.to_f64() * 8.0 / seconds
+            if p.udp && !sender { group.lost_percent = .Some(packet_loss(group.lost_packets ?? 0, group.packets ?? 0)) }
+            if p.bidirectional && !up { frame.sum_bidir_reverse = .Some(group.clone()) }
+            else { frame.sum = .Some(group.clone()) }
+        }
+    }
+}

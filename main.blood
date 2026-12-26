@@ -1,6 +1,6 @@
 namespace bloodyiperf
 
-priv const PRODUCT_VERSION: str = "BloodyiPerf 1.6.0"
+priv const PRODUCT_VERSION: str = "BloodyiPerf 1.9.0"
 
 priv const HELP: str = """
 BloodyiPerf measures UDP packet loss and UDP or TCP payload throughput.
@@ -11,27 +11,42 @@ iperf3-compatible mode (TCP by default)
   bloodyiperf --local [options]
 
   -s, --server        Listen for iperf3 control connections (default port 5201)
+  -D, --daemon        Detach server after startup (use --logfile and -I)
+  -d, --debug[=N]     Diagnostic level 0..4, default 4 if no value given
+  --username NAME --rsa-public-key-path PEM  Client login (IPERF3_PASSWORD or prompt)
+  --rsa-private-key-path PEM --authorized-users-path FILE  Require client login
+  --time-skew-threshold N  Allowed authentication clock difference (default 10 s)
   -1, --one-off       Serve one test, then exit
   --server-max-duration N  Maximum requested session seconds
-  --server-bitrate-limit N Aggregate data rate cap including warm-up
+  --server-bitrate-limit RATE[/SECONDS]  Aggregate cap and optional average
   --server-max-file-bytes N  Receiver file limit with -s -F (default 1G)
   --idle-timeout N    Seconds between sessions
   -c, --client HOST   Connect to a BloodyiPerf or iperf3 server
+                      Use -c HOST%DEVICE or -B ADDRESS%DEVICE to bind a device
+  -I, --pidfile PATH  Create a new PID file and remove it on normal exit
   --local             Run both endpoints on loopback
   -p, --port N        Server port
   -B, --bind HOST     Local address or hostname
   --bind-dev NAME     Bind sockets to a Linux network interface
   -4, -6              Select IPv4 or IPv6
   -u, --udp           UDP data streams, default 1 Mbit/s per stream
-  -P, --parallel N    1 to 32 streams per direction
+  --gsro              Linux UDP segmentation and receive offload (-u)
+  --sctp              SCTP data associations, --nstreams N outbound streams
+  -X, --xbind HOST    Local SCTP data address, repeat for multihoming
+  -m, --mptcp         Linux Multipath TCP data connections
+  -L, --flowlabel N   IPv6 flow label, 1..0xfffff
+  -A, --affinity N[,M] Pin local data tasks to CPU N, remote tasks to CPU M
+  --pacing-timer US   Round paced send deadlines up to this interval in us
+  -P, --parallel N    1 to 128 streams per direction
   --bidir, -R         Simultaneous bidirectional or reverse-only
                       Bulk TCP sizes the task pool automatically.
                       Set BLOOD_THREADS to override the runtime width.
   -t, --time N        Seconds (default 10), exclusive with -n and -k
   -n, --bytes N       Target bytes per direction
   -k, --blockcount N  Target blocks per direction
-  -l, --length N      Block or datagram bytes (TCP 128K, UDP 1200)
+  -l, --length N      Block or datagram bytes (TCP 128K, UDP auto, SCTP 64K)
   -b, --bitrate N     Bits/s per stream, optional /burst, zero for unlimited
+                      Also --bandwidth. Compact flags such as -4uRJ -P2 work.
   -O, --omit N        Warm-up seconds excluded from results
   --latency-load      Probe idle, loaded and recovery RTT, jitter and loss
                       Timed tests between BloodyiPerf peers, UDP on same port
@@ -90,7 +105,13 @@ BloodyiPerf diagnostics (use a persistent BloodyiPerf server or --local)
 
 Reporting and socket options
   -i, --interval N    Reporting seconds (0 disables periodic reports)
-  -J, --json          JSON summary, or --json-stream for live events
+  -J, --json          Per-stream JSON report, or --json-stream for live events
+  --json-stream-full-output  Also write the full report after the end event
+  --get-server-output Include the server's text summary or JSON report
+  --extra-data TEXT   Store metadata in the JSON report
+  --logfile PATH      Append output to a file
+  --timestamps[=FMT]  Prefix text with UTC time, e.g. --timestamps=%F_%T
+  --cntl-ka[=IDLE/INTERVAL/COUNT]  Control TCP keepalive, times in seconds
   -f, --format UNIT   k/m/g/t for bits/s or K/M/G/T for bytes/s
   -F, --file PATH     Single TCP file source or new receiver file
   -Z, --zerocopy      Request sendfile even outside bulk TCP worker tests
@@ -259,18 +280,21 @@ priv fn run(opts: Options)
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         try {
             let args = std.os.args()
-            if args.contains("-v") || args.contains("--version") {
-                std.sys.Stdio.write_out("$PRODUCT_VERSION\n")?
-            } else if args.contains("--help") || args.contains("-h") {
-                std.sys.Stdio.write_out("$HELP\n")?
-            } else if args.contains("-s") || args.contains("--server") || args.contains("-c") ||
-                args.contains("--client") || args.contains("--mesh") || args.contains("--dashboard") || args.contains("--history") || args.contains("--local") {
+            if modern_invocation(args) {
                 let config = parse_config(args)?
-                provide { PoolStartup } { prepare_pool(config) }
-                run_iperf(config)?
+                if !config.info.is_empty() { std.sys.Stdio.write_out("${config.info}\n")? }
+                else if config.daemon && !config.daemon_child { launch_daemon(args)? }
+                else {
+                    provide { PoolStartup } { prepare_pool(config) }
+                    run_iperf(config) catch {
+                        err => { debug_event(config, 1, "test failed"); fail err }
+                    }
+                }
+            } else if args.contains("-v") || args.contains("--version") {
+                std.sys.Stdio.write_out("$PRODUCT_VERSION\n")?
             } else {
                 run(parse(args)?)?
             }

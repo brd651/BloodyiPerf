@@ -27,12 +27,14 @@ priv struct BenchReport {
 
 @derive(std.Json)
 priv struct BenchStart {
+    sctp: bool = false, mptcp: bool = false, gso: u64 = 0, gro: u64 = 0, pacing_timer: u64 = 0,
     client_version: str, time: u64, omit: u64, udp: bool, bidirectional: bool,
     parallel: u64, copy_tx: bool, reverse: bool,
     len: u64, bandwidth: u64, window: u64, MSS: u64, skip_rx_copy: u64, congestion: str,
 }
 @derive(std.Json, Copy)
 priv struct SocketCounters {
+    bytes: u64 = 0, gso_batches: u64 = 0, gro_batches: u64 = 0, rtt_us: u64 = 0,
     retransmits: i64 = -1, retransmitted_bytes: i64 = -1,
     dsack_dups: i64 = -1, out_of_order_segments: i64 = -1,
 }
@@ -84,14 +86,15 @@ priv fn benchmark_row(dir: str, lines: [str], mode: str, name: str, mut report: 
     let udp = name.starts_with("udp")
     let network_known = true
     for i in 1..(count + 1) {
-        let prefix = "$mode/bloodyiperf-$name-$i"
+        let prefix = if mode == "extended" { "bloodyiperf-$name-$i" } else { "$mode/bloodyiperf-$name-$i" }
         let s = lookup_sample(lines, prefix)?
         let body = read("$dir/$prefix.json")?
         let data = std.json.decode<BenchRun>(body) catch { _ => fail std.sys.io(.Invalid, "$prefix.json") }
         if report.version.is_empty() { report.version = data.start.client_version.clone() }
         let kind = if udp { "udp" } else if data.start.bidirectional { "duplex" } else { "tcp" }
         let workload = if data.start.reverse { "file" } else { "$kind${data.start.parallel}" }
-        if workload != name || data.start.copy_tx != (mode == "control") ||
+        if data.start.sctp || data.start.mptcp || data.start.gso != 0 || data.start.gro != 0 ||
+            workload != name || data.start.copy_tx != (mode == "control") ||
             report.version != data.start.client_version || data.start.time != 5 || data.start.omit != 1 ||
             data.start.udp != udp || data.start.bidirectional != (udp || name.starts_with("duplex")) {
             fail std.sys.io(.Invalid, "mixed benchmark settings or versions in $prefix")
@@ -107,7 +110,7 @@ priv fn benchmark_row(dir: str, lines: [str], mode: str, name: str, mut report: 
             let b = if data.start.bidirectional { end.sum_sent_bidir_reverse.retransmits } else { 0i64 }
             if a < 0 || b < 0 { network_known = false }
             s.push(a.to_f64() + b.to_f64())
-            if report.feature == "TCP comparison" {
+            if report.feature == "TCP comparison" || mode == "extended" {
                 comparison_sample(data,mut s)?
             }
         }
@@ -117,9 +120,13 @@ priv fn benchmark_row(dir: str, lines: [str], mode: str, name: str, mut report: 
     let status = if count == 3 { "Median of 3" } else { "Single run" }
     let label = std.text.replace(std.text.replace(name,"duplex","Both "), "tcp","Up ")
     let row = BenchRow { label: std.text.replace(label,"udp","UDP "), group, status }
-    if report.feature == "TCP comparison" {
+    if report.feature == "TCP comparison" || mode == "extended" {
         row.group = report.version.clone()
         comparison_metrics(samples,mut row)
+        if mode == "extended" {
+            row.metrics.push(BenchMetric { name: "Retransmits per TiB sent", value: middle(samples,27) })
+            row.metrics.push(BenchMetric { name: "Mean final RTT (µs)", value: middle(samples,28) })
+        }
         report.rows.push(row)
         return
     }

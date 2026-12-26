@@ -1,66 +1,91 @@
 # BloodyiPerf
 
-BloodyiPerf is a Linux TCP and UDP throughput tester written in [Blood](https://github.com/anomalyco/blood).
+BloodyiPerf is a Linux throughput tester for TCP, UDP, SCTP and MPTCP written in [Blood](https://github.com/anomalyco/blood).
 It supports parallel streams, simultaneous traffic in both directions and offline diagnostic reports.
 
-[Download 1.6.0 for Linux x86-64](https://github.com/brd651/BloodyiPerf/releases/tag/v1.6.0) ·
+[Published Linux releases](https://github.com/brd651/BloodyiPerf/releases) ·
 [Install](INSTALL.md) · [Quick start](#quick-start) · [Tester manual](man/bloodyiperf.1) ·
 [Monitor manual](man/bloodyiperf-monitor.1)
 
-## BloodyiPerf 1.6.0 vs iperf3 3.22.2
+**In 1.9.0**, [RSA authentication, daemon mode and debug levels](#rsa-authentication-daemon-mode-and-debug-levels)
+join the iperf3 command set. The [live interoperability report](results/2026-12-26-interop/REPORT.md)
+covers both client and server roles against iperf3 3.22.2.
 
-At **16 TCP streams each way** (32 data connections), median combined
-throughput reached **403.06 Gbit/s** for BloodyiPerf and **169.84 Gbit/s** for iperf3.
-At eight streams each way, BloodyiPerf delivered **362.82 Gbit/s** and
-iperf3 delivered **225.25 Gbit/s**.
+**In 1.8.0**, [CLI and JSON compatibility](#cli-and-json-compatibility-in-180)
+adds compact flags, per-socket interval measurements, structured server
+reports and SCTP multihoming. The [offline import example](results/2026-12-26-compatibility/dashboard.html)
+opens BloodyiPerf and saved iperf3 JSON in the same dashboard. The
+performance comparisons below use the recorded 1.7.1 runs.
 
-Each bar shows the median of three five-second trials on IPv4 loopback in
-one Linux WSL2 guest. **Background CPU load was higher during the new
-iperf3 runs.** The programs ran in separate sessions, so the ratios reflect
-both the software and the conditions on this host. Physical link speeds can differ.
+## TCP at 32, 64 and 128 streams
 
-![Median TCP throughput in Gbit/s, BloodyiPerf versus iperf3. 1 one way 42.50 vs 30.21. 4 one way 150.19 vs 86.10. 8 one way 227.40 vs 117.09. 16 one way 344.40 vs 210.63. 4 each way 256.76 vs 127.99. 8 each way 362.82 vs 225.25. 16 each way 403.06 vs 169.84.](results/2026-12-25-iperf3-comparison/throughput.svg)
+With 64 and 128 streams each way, **BloodyiPerf 1.7.1** reduced median
+TCP retransmissions by **94.4% and 95.2%**. Combined receiver throughput
+rose **3.2% and 4.5%**. The [worker study](results/2026-12-25-grouped-tcp/dashboard/study.html)
+shows the effects of separating senders from receivers and, above 64
+streams each way, limiting queued data on Linux loopback.
 
-The chart compares default TCP send paths. BloodyiPerf used `sendfile` and
-[loopback tuning](#bulk-tcp-and-pacing). iperf3 used ordinary sends. With
-`--copy-tx`, BloodyiPerf used ordinary sends and disabled its loopback
-tuning. It reached **394.90 Gbit/s** with 16 streams each way.
+![Median TCP throughput and retransmissions at 32, 64 and 128 streams per direction](results/2026-12-25-grouped-tcp/scaling.svg)
 
-| Workload | BloodyiPerf CPU cores | iperf3 CPU cores | BloodyiPerf peak RSS | iperf3 peak RSS |
-| --- | ---: | ---: | ---: | ---: |
-| TCP, 1 stream | 1.51 | 1.59 | 4.36 MiB | 5.58 MiB |
-| TCP, 4 streams | 6.01 | 6.30 | 4.90 MiB | 6.40 MiB |
-| TCP, 8 streams | 11.63 | 12.28 | 5.59 MiB | 7.41 MiB |
-| TCP, 16 streams | 19.65 | 16.27 | 6.94 MiB | 9.68 MiB |
-| TCP, 4 each way | 11.53 | 12.42 | 5.58 MiB | 7.52 MiB |
-| TCP, 8 each way | 19.00 | 16.25 | 6.94 MiB | 9.66 MiB |
-| TCP, 16 each way | 23.21 | 19.81 | 9.70 MiB | 14.00 MiB |
-| UDP, 2 each way | 0.52 | 0.98 | 3.89 MiB | 5.50 MiB |
-| UDP, 8 each way | 0.20 | 1.13 | 3.90 MiB | 5.77 MiB |
-| UDP, 16 each way | 0.17 | 1.12 | 3.90 MiB | 6.33 MiB |
+| Duplex streams each way | 1.7.0 Gbit/s | 1.7.1 Gbit/s | Rate change | 1.7.0 retransmits | 1.7.1 retransmits | Count change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 | 498.82 | 508.55 | +2.0% | 155 | 29 | -81.3% |
+| 64 | 493.66 | 509.52 | +3.2% | 5,297 | 299 | -94.4% |
+| 128 | 482.51 | 504.33 | +4.5% | 14,016 | 676 | -95.2% |
 
-The table combines client and server measurements. Peak resident memory
-excludes kernel socket buffers. At 16 streams each way, BloodyiPerf used
-more CPU and less resident memory than iperf3. Across the 12 default TCP
-runs at 8 and 16 streams, BloodyiPerf reported 286 retransmissions and
-iperf3 reported 1,150. The two tools transferred different amounts of data.
+The [interactive comparison](results/2026-12-25-grouped-tcp/dashboard/scaling.html)
+includes all nine 1.7.1 trials and the saved 1.7.0 measurements.
+Both builds used the same WSL2 guest at different times. At 64 and 128
+streams each way, combined peak RSS fell about 34% and combined CPU
+rose by less than half a core. These loopback results use three
+five-second trials per workload after one second of warm-up.
 
-Both tools sustained about 100 Mbit/s each way on paced UDP at 8 and 16
-streams. Neither reported missing datagrams in those tests.
+## BloodyiPerf 1.7.1 vs iperf3 3.22.2
 
-We added [18 iperf3 trials at 8 and 16 streams](results/2026-12-25-iperf3-comparison/iperf3.csv)
-to the [saved 1.6.0 results](results/2026-12-25-iperf3-comparison/summary.csv)
-and the [earlier iperf3 baseline](results/2026-12-24/REPORT.md).
-[See the method, ordinary-send tests and all 81 trials](results/2026-12-25-iperf3-comparison/REPORT.md).
+With **16 TCP streams each way**, BloodyiPerf 1.7.1 delivered a median
+**475.13 Gbit/s** combined on IPv4 loopback. The saved medians were
+457.62 Gbit/s for 1.7.0 and 169.84 Gbit/s for iperf3.
 
-## Earlier benchmarks and diagnostics
+![Median receiver throughput on WSL2 loopback through 16 streams per direction. The table below gives the medians.](results/2026-12-25-grouped-tcp/throughput.svg)
 
-Explore the [1.5.1 dashboard](results/2026-12-24-tcp-recovery/dashboard.html)
-or [read the investigation](results/2026-12-24-tcp-recovery/REPORT.md).
-The dashboard combines a [TCP version comparison](results/2026-12-24-tcp-recovery/comparison.html),
-a [55-run resource benchmark](results/2026-12-24-tcp-recovery/benchmarks.html),
+Each rate is the median of three five-second trials after one second of
+warm-up. Duplex sums both receiver rates within a trial. The columns for
+CPU and peak RSS combine both processes. RSS excludes kernel socket memory.
+
+| TCP streams per direction | 1.7.1 Gbit/s | 1.7.0 Gbit/s | iperf3 Gbit/s | 1.7.1 cores | iperf3 cores | 1.7.1 MiB | iperf3 MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Forward 1 | 43.62 | 44.38 | 30.21 | 1.49 | 1.59 | 4.37 | 5.58 |
+| Forward 4 | 158.72 | 154.08 | 86.10 | 6.14 | 6.30 | 4.93 | 6.40 |
+| Forward 8 | 261.30 | 244.04 | 117.09 | 11.82 | 12.28 | 5.66 | 7.41 |
+| Forward 16 | 374.46 | 357.79 | 210.63 | 20.11 | 16.27 | 7.08 | 9.68 |
+| Duplex 4 | 266.76 | 250.17 | 127.99 | 11.95 | 12.42 | 5.66 | 7.52 |
+| Duplex 8 | 392.57 | 368.64 | 225.25 | 20.14 | 16.25 | 7.06 | 9.66 |
+| Duplex 16 | 475.13 | 457.62 | 169.84 | 23.89 | 19.81 | 9.92 | 14.00 |
+
+**Only BloodyiPerf 1.7.1 ran for this update.** The
+[1.7.0 tests](results/2026-12-25-performance/REPORT.md) and
+[iperf3 reference](results/2026-12-25-iperf3-comparison/REPORT.md) ran at
+different times in the same WSL2 guest. Host load varied, particularly
+during the 8- and 16-stream iperf3 tests. These results measure the
+local network stack. Physical link performance can differ.
+
+BloodyiPerf used `sendfile` and [loopback tuning](#bulk-tcp-and-pacing).
+The suite includes `--copy-tx` controls with ordinary sends, as used by
+iperf3. Across 12 default TCP trials at 8 and 16 streams, 1.7.1 recorded
+19 retransmissions, 1.7.0 recorded 50 and iperf3 recorded 1,150.
+Transfer volumes differed.
+
+## Benchmarks and diagnostics
+
+Open the [1.7.1 offline dashboard](results/2026-12-25-grouped-tcp/dashboard/dashboard.html)
+or [read the report](results/2026-12-25-grouped-tcp/REPORT.md).
+The dashboard combines the [worker study](results/2026-12-25-grouped-tcp/dashboard/study.html),
+[TCP scaling](results/2026-12-25-grouped-tcp/dashboard/scaling.html),
+a [TCP comparison](results/2026-12-25-grouped-tcp/dashboard/comparison.html),
+the [55-session resource suite](results/2026-12-25-grouped-tcp/dashboard/benchmarks.html),
+[performance options](results/2026-12-25-grouped-tcp/dashboard/options.html),
 [ten tuning and validation tests](TUNING.md) and
-[eleven network diagnostics](DIAGNOSTICS.md). It runs offline.
+[eleven network diagnostics](DIAGNOSTICS.md). Download the HTML and open it locally.
 
 [Automatic capacity discovery](#capacity-discovery) also has an offline
 interactive report. Each trial uses
@@ -73,7 +98,7 @@ TCP diagnostics, task pool tests and saved iperf3 measurements.
 
 ## Install
 
-From the extracted 1.6.0 release, run `./install.sh --user`. From this
+From an extracted 1.9.0 package, run `./install.sh --user`. From this
 source tree, run `make install PREFIX="$HOME/.local"` with the
 [build tools](#build-and-test) installed. Then try the installed commands.
 
@@ -85,7 +110,7 @@ man 1 bloodyiperf
 man 1 bloodyiperf-monitor
 ```
 
-Use `bloodyiperf-1.6.0` and `bloodyiperf-monitor-1.6.0` to select this
+Use `bloodyiperf-1.9.0` and `bloodyiperf-monitor-1.9.0` to select this
 release explicitly. Run `./uninstall.sh --user` from the archive or this
 source tree to remove it. The [installation guide](INSTALL.md) covers
 checksums, system-wide installs, custom prefixes, upgrades and removal.
@@ -114,7 +139,7 @@ separate processes or machines, use `-s` and `-c`.
 
 ## Network diagnostics
 
-Use a persistent BloodyiPerf 1.6.0 server for remote diagnostics. Give each
+Use a persistent BloodyiPerf 1.9.0 server for remote diagnostics. Give each
 `--graph` a new filename. The HTML file contains the data and runs offline.
 
 ```sh
@@ -139,10 +164,12 @@ BloodyiPerf peers.
 
 ## iperf3 protocol
 
-Run only on trusted networks where you have permission to test. The server
-has no authentication. Replace the example address with the server's IP.
-Allow TCP port 5201 for control and TCP data, plus UDP on the same port
-for UDP data. Either end can be upstream iperf3 for the tested modes below.
+Run only on trusted networks where you have permission to test. By default the server
+accepts unauthenticated sessions. To require a login, configure
+[RSA authentication](#rsa-authentication-daemon-mode-and-debug-levels).
+Replace the example address with the server's IP.
+Allow TCP port 5201 for control and TCP data, plus UDP or SCTP on the same port
+when testing those transports. Either end can be upstream iperf3 for the tested modes below.
 
 ```sh
 # Server, one session
@@ -160,20 +187,20 @@ client. TCP is the default in this mode.
 | Area | Supported options and behavior |
 | --- | --- |
 | Endpoints | `-s`, `-1`, `-c HOST`, `-p PORT`, `-B ADDRESS`, `--bind-dev NAME`, `--cport PORT` (increments per data socket), `-4`, `-6` |
-| Direction | Forward by default, `-R` reverse or `--bidir` simultaneous. `-P 1..32` streams per direction for TCP and UDP |
+| Direction | Forward by default, `-R` reverse or `--bidir` simultaneous. `-P 1..128` data sockets per direction |
 | Latency under load | `--latency-load` for timed tests between BloodyiPerf 0.8.0+ peers. `--latency-graph PATH` also creates a standalone SVG |
 | Capacity | `--discover-capacity` searches for a confirmed rate. `--capacity-graph PATH` also writes an interactive HTML report |
 | End condition | Exactly one of `-t` seconds (default 10, up to 3600), `-n` bytes or `-k` blocks. `-O 0..60` adds excluded warm-up seconds |
-| Payload | `-l` bytes, TCP default 128 KiB up to 1 MiB, UDP default 1200 up to 65507. `--repeating-payload` uses zeroes |
+| Payload | `-l` bytes, TCP default 128 KiB up to 1 MiB, UDP auto-sized up to 65507, SCTP default 64 KiB. `--repeating-payload` uses zeroes |
 | Pacing | `-b RATE[/BURST]` per stream in bits/s. TCP defaults to unlimited, UDP to 1 Mbit/s. Zero disables pacing. `--fq-rate` requests Linux socket pacing |
 | UDP | `-u`, `--udp-counters-64bit`, `--dont-fragment` for IPv4 and IPv6. Reports loss and smoothed jitter |
-| TCP | `-C ALGORITHM`, `-N`, `-M MSS`, `-Z` sendfile, `--copy-tx` ordinary sends, `--skip-rx-copy` via Linux MSG_TRUNC. Sender retransmits and final TCP_INFO for local senders in JSON |
-| Socket options | `-w` send and receive buffer sizes, `-S` TOS, `--dscp` numeric or symbolic, `--cntl-ka` control TCP keepalive with system defaults |
+| TCP | `-C ALGORITHM`, `-N`, `-M MSS`, `-Z` sendfile, `--copy-tx` ordinary sends, `--skip-rx-copy` via Linux MSG_TRUNC. Per-interval and final TCP_INFO for local senders in JSON |
+| Socket options | `-w` send and receive buffer sizes, `-S` TOS, `--dscp` numeric or symbolic, `--cntl-ka[=IDLE/INTERVAL/COUNT]` control TCP keepalive |
 | Timeouts | `--connect-timeout` (5000 ms), `--rcv-timeout` (120000 ms of data inactivity), `--snd-timeout` (TCP user timeout in ms). Individual control frames have a 5 s timeout |
-| Server limits | `--idle-timeout` seconds between sessions, `--server-max-duration` seconds including warm-up, `--server-bitrate-limit` aggregate bits/s, `--server-max-file-bytes` with `-s -F` (default 1 GiB) |
-| Output | `-i` seconds (default 1, range 0.1–60, 0 disables intervals), `-f kmgtKMGT` one unit, `-V`, `-T`, `--timestamps`, `--logfile` append, `--get-server-output` text, `--extra-data`, `-J`, `--json-stream`, `--json-stream-full-output`. Interval output is written immediately, so `--forceflush` is accepted |
+| Server limits | `--idle-timeout` seconds between sessions, `--server-max-duration` seconds including warm-up, `--server-bitrate-limit RATE[/SECONDS]` aggregate bits/s, `--server-max-file-bytes` with `-s -F` (default 1 GiB) |
+| Output | `-i` seconds (default 1, range 0.1–60, 0 disables intervals), `-f kmgtKMGT` one unit, `-V`, `-T`, `--timestamps[=FORMAT]`, `--logfile` append, `--get-server-output` text or JSON, `--extra-data`, `-J`, `--json-stream`, `--json-stream-full-output`. Interval output is written immediately, so `--forceflush` is accepted |
 
-Use separate flag and value arguments. Rates take integer decimal K/M/G/T
+Rates take integer decimal K/M/G/T
 suffixes. Sizes take integer binary K/M/G/T suffixes. `-n` and `-k` are
 aggregate targets per direction. The client checks for at least the requested
 quantity and counts a block as `-l` bytes. Buffers and in-flight data can
@@ -187,10 +214,209 @@ checks use [per-stream duplicate tracking](HARDENING.md). The original protocol 
 packets. CPU percentages are per process, with 100% per logical CPU. A
 `--local` run shares process CPU between endpoints.
 
+### RSA authentication, daemon mode and debug levels
+
+BloodyiPerf 1.9.0 supports [iperf3 authentication](https://software.es.net/iperf/invoking.html)
+with RSA-OAEP. Either role can use iperf3 built with OpenSSL. Check for
+`authentication` in `iperf3 --version`. Our [live tests](results/2026-12-26-interop/REPORT.md)
+cover TCP and UDP in both roles, including reverse and simultaneous traffic.
+
+**Create a test account.** In a new private server directory, run these
+Bash commands once. Use a unique password without whitespace. The users
+file contains one `username,hex_digest` line per account. The digest is
+the SHA-256 of `{username}password`, with literal braces and no newline.
+Keep the file private and use a dedicated test password.
+
+```bash
+umask 077
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out private.pem
+openssl pkey -in private.pem -pubout -out public.pem
+read -r -s -p 'New password for tester: ' password
+printf '\n'
+digest=$(printf '{tester}%s' "$password" | openssl dgst -sha256 -r | cut -d' ' -f1)
+unset password
+printf 'tester,%s\n' "$digest" > users.csv
+unset digest
+```
+
+**Start the server.** Use a trusted copy of `public.pem` on the client.
+Keep `private.pem` and `users.csv` on the server. These examples use the
+installed binary and loopback. For separate hosts, change both addresses.
+
+```sh
+bloodyiperf -s -B 127.0.0.1 -D -I server.pid --logfile server.log --debug=3 \
+  --rsa-private-key-path private.pem --authorized-users-path users.csv
+bloodyiperf -c 127.0.0.1 -P 2 --bidir -t 2 -J \
+  --username tester --rsa-public-key-path public.pem
+```
+
+The client prompts without echoing the password. For unattended runs,
+supply `IPERF3_PASSWORD` through the process environment. Multi-trial
+diagnostics request a password per connection if the variable is unset.
+With `--local`, supply both client and server options together.
+
+- Supply both server files to require a login before any data streams
+  open. The server reads the files at startup. Restart after changing
+  them. Use regular files, unencrypted PEM keys of 2048–8192 bits and
+  unique usernames without whitespace, commas, `#` or braces.
+- Keep clocks synchronized. `--time-skew-threshold N` allows a difference
+  of up to N seconds in either direction (default 10, range 1–86400).
+  Credentials must fit the selected RSA key. The server remembers up to
+  4096 live token fingerprints in memory and rejects repeats and overflow.
+- Authentication covers the client login. It does not authenticate the
+  server, encrypt measurement traffic or protect the full control session.
+  Use an authorized network. Legacy `--use-pkcs1-padding` is unsupported.
+- `-D` or `--daemon` starts the server in a separate session, retaining the
+  working directory. The command returns success after the listener, keys,
+  requested log and PID file are ready. For startup errors, run in the
+  foreground for details. `-1` exits after one session. To stop a persistent
+  daemon, verify the PID in `server.pid` and send it SIGTERM. The daemon
+  finishes any active session before removing its PID file on clean exit.
+- `-d` and `--debug` enable level 4. `--debug=N` is cumulative. Level 0
+  disables tracing, 1 reports errors, 2 adds warnings, 3 adds session
+  events and 4 adds protocol, direction and stream details. Foreground
+  diagnostics go to stderr. A daemon records them only in a text
+  `--logfile`. JSON and JSON streams stay separate from diagnostics.
+
+### CLI and JSON compatibility in 1.8.0
+
+Combine short switches and attach values in iperf3 mode. The first option
+that takes a value consumes the rest of its argument. Long options accept
+`--name=value`. The older `loopback`, `listen` and `send` commands keep their
+original syntax.
+
+```sh
+# One local process, two simultaneous directions, four streams each way
+./bloodyiperf --local -4JP4 --bidir -t3 -O1 -i0.5 --get-server-output > run.json
+jq '.intervals[] | select(.sum.omitted == false) | [.sum.bits_per_second, .sum_bidir_reverse.bits_per_second]' run.json
+
+# Two terminals, using the loopback interface
+./bloodyiperf -4s1J -B127.0.0.1%lo --server-bitrate-limit=50M/2
+./bloodyiperf -4uRJc127.0.0.1%lo -P2 --bandwidth=10M -l1200 -t5 --get-server-output
+```
+
+- `-c HOST%DEVICE` and `-B ADDRESS%DEVICE` also select the Linux interface.
+  All interface settings must agree. `--bandwidth` is an alias for `-b`.
+- `--cntl-ka` enables TCP control keepalive. With `--cntl-ka=60/5/3`, the
+  idle time is 60 seconds, the probe interval is 5 seconds and the count is 3.
+  Leave a component blank to keep its system default. An explicit idle time
+  must exceed the interval times the count when all three are given.
+- `--timestamps` uses RFC 3339 UTC for text. For a custom prefix, try
+  `--timestamps='[%F %T %Z]'`. Supported UTC directives are `%Y %y %m %d`,
+  `%H %M %S %R %T %F`, `%a %A %b %B`, `%s %z %Z` and `%%`. JSON stays unprefixed.
+- `-X HOST` or `--xbind HOST` adds a local SCTP data address. Repeat it
+  for multihoming, using addresses of the same family. Set each endpoint's
+  list locally. With `-X`, `-B` still selects the control bind address.
+  The first data address allocates the port shared by the rest.
+- `-I PATH` or `--pidfile PATH` creates a new PID file for a foreground
+  process or the detached server. Use a private directory. Normal exit removes the file after an
+  identity check. Abrupt termination can leave a stale file.
+- `--server-bitrate-limit=50M/2` checks an additional two-second rolling
+  average across both directions, including warm-up. The optional window
+  accepts 0.1 to 60 seconds. Sampling uses the server's reporting cadence
+  or one second with `-i 0`, shortened to divide the window evenly. Allow
+  headroom for packet boundaries. The original burst budget remains active.
+
+**Reading the JSON.** `start.connected` lists actual sockets and both
+addresses and ports. `start.test_start` records the effective protocol, block
+size, stream count, limits, direction and rate. `start.timestamp` records UTC. Socket buffer values come from the first
+data socket. For TCP, the report includes the control MSS and the active
+congestion algorithms when available.
+The existing `start.parallel`, `local.streams`, `peer.streams` and aggregate
+interval fields remain available to the monitor and dashboard.
+
+Each interval has `streams`, `sum` and, in duplex tests, `sum_bidir_reverse`.
+Match sockets to `start.connected`. The `sender` flag describes the local
+role. Ignore intervals with `omitted: true` when totaling measured bytes.
+TCP sender samples include retransmission deltas, RTT and RTT variation in
+microseconds, window sizes in bytes and path MTU. UDP reports datagram
+counts and receiver jitter and loss. A late datagram can correct the
+final loss estimate. `end.streams` contains TCP or SCTP sender and receiver
+results, or a UDP result. `end.cpu_utilization_percent` splits local and
+remote CPU into user and system time.
+
+`--json-stream` emits one JSON event per line. Combining it with
+`--json-stream-full-output` now writes a separate full document **after**
+the `end` event. `--get-server-output` returns `server_output_json` from a
+JSON server, or `server_output_text` from a text server. In streaming mode
+the requested server event precedes `end`. A server report that would exceed
+the 4 MiB result frame omits interval history and sets `intervals_truncated`.
+
+Use `-i 0` to skip intervals. For long runs a saved report retains up to
+32,768 per-socket interval records, including warm-up. Later intervals keep
+their direction totals and set `streams_truncated`. Live interval events
+continue to include every socket. A count-only run can exceed the maximum
+timed duration. Saved reports stop retaining intervals at 40,000 and set
+`intervals_truncated` while the test continues.
+
+**Open saved reports together.** The dashboard reads complete iperf3
+client JSON with `start.test_start`, `end.sum_sent`, `end.sum_received`
+and any corresponding reverse totals. It leaves upstream host information
+and session cookies out of the chart. Use the [example dashboard](results/2026-12-26-compatibility/dashboard.html)
+or supply your own saved files.
+
+```sh
+./bloodyiperf --dashboard run.json,iperf3.json --graph comparison.html
+```
+
+### Performance options introduced in 1.7.0
+
+Use these options with `-c HOST` or `--local`. A remote BloodyiPerf server
+picks up the requested data transport from the TCP control connection.
+Both peers need kernel support for the selected option.
+
+```sh
+./bloodyiperf --local -P 128 --bidir -t 5 -V
+./bloodyiperf --local -u -b 1G -l 1200 --gsro --pacing-timer 250 -t 5 -J
+./bloodyiperf --local -6 -L 0x12345 -A 0,1 -t 3
+./bloodyiperf --local --sctp -P 2 --nstreams 4 --bidir -N -t 3
+./bloodyiperf --local --mptcp -t 3
+```
+
+- **UDP size.** Ordinary UDP tests with no `-l` use the connected TCP
+  control socket's MSS, falling back to 1460 bytes. Check `start.len` in
+  JSON. This estimate assumes similar routing for control and data.
+  Use `--discover-mtu` to probe delivery, or `-l 1200` to repeat the old
+  default. Capacity tests and diagnostics keep their own packet sizes.
+- **UDP offload.** `-u --gsro` requests Linux UDP segmentation on senders
+  and receive coalescing on receivers. A send groups up to 64 datagrams
+  within 65507 bytes, subject to the rate and burst limit. Sequence
+  numbers and byte counts are per datagram. Each batch shares a timestamp,
+  which affects jitter. Check each stream's `gso_batches` and `gro_batches`
+  for multi-packet calls including warm-up. Low rates or large packets can
+  yield zero batches even with offload enabled.
+- **Pacing.** `--pacing-timer US` rounds cumulative `-b` send deadlines up to
+  a tick relative to the start of the transfer. Zero or omission keeps exact
+  deadlines. Larger intervals can increase burstiness. With offload, the
+  default grouping window is 1 ms. Explicit burst sizes still limit a group.
+- **CPU affinity.** `-A N` pins transfer tasks to a logical CPU allowed by
+  the current thread mask. `-A N,M` requests CPU M at the other endpoint.
+  In local mode a single index applies to both ends. A server started with
+  `-A` rejects a conflicting request. Each thread restores its prior mask
+  on return. Choose indices available on the respective hosts, from 0 to
+  1023. The result records each endpoint's `affinity`, with -1 for unpinned.
+- **IPv6.** `-L` or `--flowlabel` selects IPv6 and requests a label from
+  1 to 0xfffff on data connections. Decimal and hexadecimal are accepted.
+  The TCP control connection and diagnostic probes keep their defaults.
+- **SCTP.** `--sctp` opens one Linux one-to-one association per data socket
+  on the server port. Allow TCP control and SCTP data. `--nstreams N`
+  requests up to 65535 outbound streams inside an association. Payload uses
+  its default stream. Use `-P` for concurrent associations. The default
+  message size is 64 KiB. SCTP runs on the nonblocking event loop and
+  reports retransmissions as unavailable.
+- **Multipath TCP.** `-m` or `--mptcp` requests Linux MPTCP for data sockets.
+  The kernel manages addresses and subflows. The test checks MPTCP_INFO
+  and rejects fallback to ordinary TCP. One connected socket can still use
+  just one path. A persistent server reopens its TCP listener after the test.
+
+SCTP, MPTCP and UDP offload are available for throughput tests. Run the
+specialized diagnostic modes separately. These options use Linux socket
+APIs from Blood. No upstream iperf3 executable or library is required.
+
 ### Capacity discovery
 
 Run a **persistent server** on a trusted test network. Use BloodyiPerf
-1.6.0 on both ends, with TCP and UDP open on the server port. UDP capacity
+1.9.0 on both ends, with TCP and UDP open on the server port. UDP capacity
 tests require a payload of at least 16 bytes for strict delivery tracking.
 Each trial uses a new session, so leave off the server's `-1` flag.
 The sweep can saturate the path. Set a suitable ceiling before testing.
@@ -370,13 +596,13 @@ and `rtt_ms` (-1 for loss). Negative RTT statistics and `recovery_ms`
 indicate unavailable measurements. Check `has_comparison` before using
 the signed `bufferbloat_ms` and `p95_increase_ms`. With `--json-stream`,
 the client emits a `latency_load` event before `end`. With
-`--json-stream-full-output`, the report is in the full end document.
+`--json-stream-full-output`, the report is in the document after `end`.
 `-i 0` suppresses periodic throughput output and leaves probes enabled.
 
 ### Bulk TCP and pacing
 
-Timed TCP tests with no `-b` limit and no `-F` use a worker for each
-stream when the task pool has enough slots. On Linux these receivers normally request
+Timed TCP tests with no `-b` limit and no `-F` use up to 64 workers per
+endpoint when the pool has enough slots. On Linux these receivers normally request
 a wake-up after four blocks, capped at 512 KiB, unless `-w` or `--fq-rate`
 is set. Each read still takes at most `-l` bytes. Workers retry after a
 2 ms poll timeout so smaller transfers continue to make progress. Batching
@@ -394,19 +620,20 @@ On Linux loopback, bulk TCP workers tune the queues for synthetic
 blocks of at least 128 KiB divisible by 2 KiB. The client requests a 2 KiB
 effective MSS, accounting for TCP timestamps. Each endpoint verifies the
 peer address and negotiated MSS on every stream before applying the limits.
-Since 1.5.1, receive batching counts all data sockets on the endpoint.
-An eight-stream duplex test has 16 data sockets. A sixteen-stream duplex
-test has 32. Sender limits still use the number of streams per direction.
+Receive batching counts all data sockets on the endpoint. An eight-stream
+duplex test has 16 data sockets. A sixteen-stream duplex test has 32.
 The following requests are per data socket, in KiB.
 
 | Data sockets | Receive wake-up | Receive buffer request |
 | --- | ---: | ---: |
 | 1–16 | 768 | 2,048 |
-| 17–64 | 512 | 3,072 |
+| 17–128 | 512 | 3,072 |
+| 130–256 (duplex) | 256 | 3,072 |
 
 | Streams per direction | Send buffer request | `TCP_NOTSENT_LOWAT` |
 | --- | ---: | ---: |
 | 4–7 | 768 | 16 |
+| 65–128 (duplex) | 512 | 32 |
 | All others | 1,024 | 32 |
 
 Batching reduces how often waiting readers wake. With more than 16 sockets,
@@ -445,14 +672,25 @@ File transfers, paced tests, byte or block targets, UDP and smaller pools
 use a nonblocking event loop. Paced senders wake on their scheduled deadlines
 and register for socket write readiness only when a send would block.
 
-### Running 8 and 16 streams
+### Scaling up to 128 streams
 
 `-P` counts streams per direction. With `--bidir`, 8 means 16 data sockets
 and 16 means 32. From 0.5.0, BloodyiPerf sizes the Linux task pool
 automatically for timed, unpaced, synthetic TCP tests in iperf3-compatible
 mode. The client keeps the default width when it is sufficient. Each endpoint
-needs one slot per data socket plus two for coordination. A `--local` test
-shares a pool between both endpoints and needs twice as many slots.
+uses one worker per socket through 64 sockets and two coordination slots.
+Above 64 sockets, the same workers serve up to four sockets each in round-robin
+order. A `--local` test shares a pool between both endpoints and needs twice
+as many slots.
+
+From 1.7.1 each duplex worker handles just one direction. At 64 streams
+each way, each worker serves two senders or two receivers. At 128 it
+serves four. A writable socket can no longer keep a receive worker
+running before its batch is ready. On eligible loopback sessions with
+more than two sockets per worker, a lower receive threshold wakes readers
+earlier and a smaller send buffer limits queued data. The
+[controlled trials](results/2026-12-25-grouped-tcp/REPORT.md#what-caused-the-increase)
+show why the buffer changes start above 64 streams each way.
 
 | TCP mode | Data sockets | Minimum slots per endpoint | Minimum slots for `--local` |
 | --- | ---: | ---: | ---: |
@@ -461,6 +699,8 @@ shares a pool between both endpoints and needs twice as many slots.
 | 16 forward | 16 | 18 | 36 |
 | 16 each way | 32 | 34 | 68 |
 | 32 each way | 64 | 66 | 132 |
+| 64 each way | 128 | 66 | 132 |
+| 128 each way | 256 | 66 | 132 |
 
 For two local terminals, start the server first.
 
@@ -468,6 +708,10 @@ For two local terminals, start the server first.
 ./bloodyiperf -s -1 -B 127.0.0.1
 ./bloodyiperf -c 127.0.0.1 -P 16 --bidir -t 5 -O 1
 ```
+
+At 128 streams each way, allow space for all 256 data descriptors plus
+control sockets and pollers at each endpoint. Local mode shares the
+process descriptor limit.
 
 A standalone server learns the stream count during negotiation. It allows
 enough capacity for the largest valid session (66 slots) and starts only
@@ -514,28 +758,30 @@ the event loop.
 The comparison targets [iperf3 3.22.2](https://github.com/esnet/iperf/releases/tag/3.22.2)
 and its [CLI](https://software.es.net/iperf/invoking.html). This is a subset.
 The [original report](results/2026-12-24/REPORT.md) lists the interoperability
-cases exercised in both roles on 0.2.0. Subsequent benchmarks used only BloodyiPerf.
+cases exercised in both roles on 0.2.0. The 1.8.0 tests used BloodyiPerf
+peers and saved upstream output. See the [1.9.0 live tests](results/2026-12-26-interop/REPORT.md)
+for the exact mix of transports, directions and authentication outcomes.
 
-- No SCTP, MPTCP, RSA authentication, UDP GSO/GRO, IPv6 flow labels, CPU
-  pinning, daemon/PID files or upstream debug levels. Linux is the tested OS.
+- Linux x86-64 is the tested platform. SCTP multihoming depends on kernel support.
+  RSA login uses OAEP only. Debug verbosity follows iperf3's levels, with
+  BloodyiPerf messages and separate diagnostic output.
 - Latency probes and capacity discovery are BloodyiPerf extensions.
   Upstream iperf3 cannot negotiate them. Ordinary sessions omit them.
-- No custom timestamp or keepalive formats, pacing-timer compatibility,
-  automatic UDP MTU sizing, combined short flags or `HOST%DEVICE` syntax.
-  Use `--bind-dev` separately. Unsupported wire extensions may be ignored.
-- Output and error messages differ. JSON has `start`, aggregate `intervals`,
-  `local.streams`, `peer.streams`, `end.sum_sent`, `end.sum_received` and,
-  with bidirectional traffic, `end.sum_{sent,received}_bidir_reverse`.
-  TCP RTT, RTT variation, send MSS and congestion window are final snapshots,
-  without upstream's per-interval stream statistics. Server output retrieval
-  supports text. No promise of compatibility with upstream JSON consumers.
+- Default pacing, UDP batching, text formatting and errors can differ.
+  Custom timestamps support the documented UTC subset. The client decodes
+  busy, termination and server-error states. The server sends selected
+  iperf3 error codes for rejected parameters and policy limits.
+- JSON includes BloodyiPerf extensions. Upstream-specific metadata such
+  as the cookie and system description may be absent. Sender statistics
+  depend on the kernel and on what the peer sampled. Check downstream
+  consumers against a sample report before switching.
 - The server handles one session at a time. A duration cap rejects count-only
   runs. The bitrate cap requires an explicit rate, checks the requested sum
   and charges each data operation against one aggregate budget, including
   warm-up and the final partial interval. Refill includes 5% tolerance.
   Burst credit is 100 ms at the cap or one block per socket, whichever
   is larger. This bounds measured payload. It cannot shape upstream traffic.
-  Custom averaging windows and upstream control error codes are unsupported.
+  An optional averaging window adds a check on top of this budget.
 - For an upstream client using `-n` or `-k`, keep a positive interval. With
   `-i 0` two such sessions exceeded the 6 s test timeout. Both finished with
   `-i 0.1`. Counts may overshoot substantially with reverse traffic.
@@ -573,17 +819,25 @@ on `tmpfs` will measure memory-backed file I/O.
 ```sh
 make build monitor
 sh bench/run-streams.sh results/repeat-streams eth0 sdd
+# Optional high stream counts, UDP offload and SCTP
+sh bench/run-extended.sh results/repeat-streams eth0 sdd
 sh bench/run-diagnostics.sh results/repeat-dashboard results/repeat-streams \
-  results/2026-12-24-queues results/2026-12-24-hardening/resources
+  results/2026-12-25-iperf3-comparison/trials.csv \
+  results/2026-12-25-iperf3-comparison results/2026-12-25-performance/resources
 ```
 
 The diagnostic script reads the measured data with `./bench/monitor --report`
 and runs all 21 diagnostics on loopback, including a controlled pause of
-its own failover receiver. The optional last two paths supply saved results
+its own failover receiver. The optional final paths supply saved results
 for the TCP comparison. The [comparison tool](bench/compare.blood) reads
-those files offline. Omit both paths to skip the comparison tab.
-Open `results/repeat-dashboard/dashboard.html`. Each script needs a fresh
-output directory.
+those files offline. Omit the archive paths to skip version comparisons.
+Open `results/repeat-dashboard/dashboard.html`. Use a new directory for
+each suite. The [optional 21-session suite](bench/run-extended.sh) adds
+`extended/` to the standard suite and requires Linux SCTP and UDP offload.
+The dashboard uses `./bench/monitor --options-report` to check the
+configurations and summarize active sockets, host usage and UDP batch
+counts. When the current suite and an archive both have extended results,
+`--compare-streams` adds a TCP scaling tab for 32, 64 and 128 streams each way.
 
 The suite unsets `BLOOD_THREADS` for the main runs and ordinary-send controls.
 It captures three repetitions at each TCP stream count and tests UDP at
@@ -719,10 +973,12 @@ prevent report creation. Invalid arguments return 2.
 ## Build and test
 
 The tester and [resource sampler](bench/main.blood) are Blood programs.
-BloodyiPerf uses Blood's standard library and Linux socket calls through
-Blood's FFI, including `getsockopt`, `setsockopt`, `recv`, `memfd_create`,
-`sendfile`, `recvmsg`, `memset` and `execve`. It has no C source,
-libiperf dependency or iperf3 subprocess.
+The tester and monitor are written in Blood. The tester uses Blood's
+standard library and calls Linux APIs and [OpenSSL 3 libcrypto](https://docs.openssl.org/3.0/man3/EVP_PKEY_encrypt/)
+through Blood's FFI. OpenSSL performs PEM parsing and RSA-OAEP. The tester
+has no C shim, libiperf dependency or iperf3 subprocess. Install the
+OpenSSL development package (`libssl-dev` on Ubuntu) for native builds
+and tests. Temporary regression fixtures use the `openssl` CLI.
 
 The package pins [Blood 0.0.22](https://github.com/anomalyco/blood/releases/tag/v0.0.22)
 and uses Linux system calls. For a fresh checkout, install Blood and
@@ -730,36 +986,34 @@ Clang 16+ using the [upstream instructions](https://github.com/anomalyco/blood#g
 The Makefile uses project-local tools under `.tools/` when available and otherwise
 uses the tools on your path.
 
-On x86-64 Linux, `make build` selects the static, size-optimized Blood
-build when the musl development files are available. It checks
+On x86-64 Linux, `make build` selects a static build when the musl
+sysroot contains both `libc.a` and a compatible `libcrypto.a`. It checks
 `BLOOD_MUSL_SYSROOT`, the project-local `.tools/musl` and the system
 `/usr/lib/x86_64-linux-musl`. The fallback is the native release build.
-Use `make optimized` to require the static build used since the 0.3.0 benchmark,
-or `make native` to use the host libc. On Ubuntu, install `musl-dev` or
-extract the package locally with the following commands from the project root.
-
-```sh
-mkdir -p .tools
-(cd .tools && apt-get download musl-dev)
-dpkg-deb -x .tools/musl-dev_*_amd64.deb .tools/musl
-make optimized
-```
+Use `make optimized` to require static linking or `make native` for
+the host libc. See the [static build instructions](INSTALL.md#static-linux-build).
 
 ```sh
 make build
 make monitor
 make check
 make test
+# Optional live tests with an authentication-enabled iperf3
+make test-interop IPERF3=/path/to/iperf3
 make release
 make test-install
 ```
 
-`make release` writes versioned executables, a self-contained archive and
+The live target uses `IPERF3`, a project-local
+`.tools/iperf3-openssl/iperf3` if present, or `iperf3` on PATH. The tests
+require Linux loopback and access to `/proc/net/tcp`.
+
+`make release` writes versioned executables, an installation archive and
 SHA-256 checksums to `dist/`. `make test-install` builds a release and checks
 the archive, commands, manuals, upgrades and removal in temporary directories.
 It needs the Linux [installer dependencies](INSTALL.md), GNU tar, man-db and groff.
 
 With a system toolchain you can also run `blood build -o bloodyiperf`,
-`blood check`, `blood lint` and `blood test --engine native` directly.
+`blood check`, `blood lint` and `blood test --engine native --skip-tag interop` directly.
 The integration tests require local TCP and UDP sockets and Linux's loopback interface. For offline tests
 only, run `blood test main_tests.blood protocol_tests.blood tcp_protocol_tests.blood`.

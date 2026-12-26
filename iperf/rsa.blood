@@ -1,0 +1,68 @@
+namespace bloodyiperf
+
+// OpenSSL 3 handles PEM and the entire RSA operation. The opaque handles
+// below are pointers on our 64-bit Linux target. No OpenSSL structs cross
+// the ABI. The PEM reader borrows its input only until BIO_free.
+shareable extern service Rsa {
+    fn memory(@ptr input: [u8], size: i32) -> u64 = "BIO_new_mem_buf";
+    fn release_bio(bio: u64) -> i32 = "BIO_free";
+    fn public_key(bio: u64, dest: u64, callback: u64, userdata: u64) -> u64 = "PEM_read_bio_PUBKEY";
+    fn private_key(bio: u64, dest: u64, callback: u64, password: std.ffi.CStr) -> u64 = "PEM_read_bio_PrivateKey";
+    fn is_type(key: u64, name: std.ffi.CStr) -> i32 = "EVP_PKEY_is_a";
+    fn bits(key: u64) -> i32 = "EVP_PKEY_get_bits";
+    fn size(key: u64) -> i32 = "EVP_PKEY_get_size";
+    fn release_key(key: u64) = "EVP_PKEY_free";
+    fn context(key: u64, engine: u64) -> u64 = "EVP_PKEY_CTX_new";
+    fn release_context(ctx: u64) = "EVP_PKEY_CTX_free";
+    fn padding(ctx: u64, mode: i32) -> i32 = "EVP_PKEY_CTX_set_rsa_padding";
+    fn encrypt_init(ctx: u64) -> i32 = "EVP_PKEY_encrypt_init";
+    fn decrypt_init(ctx: u64) -> i32 = "EVP_PKEY_decrypt_init";
+    fn encrypt(ctx: u64, @ptr mut output: [u8], mut size: u64, input: [u8]) -> i32 = "EVP_PKEY_encrypt";
+    fn decrypt(ctx: u64, @ptr mut output: [u8], mut size: u64, input: [u8]) -> i32 = "EVP_PKEY_decrypt";
+    fn clear_errors() = "ERR_clear_error";
+}
+
+priv fn read_rsa(path: str, private_key: bool) -> u64 needs { std.sys.Fs, Rsa } fails { std.sys.IoError } {
+    let pem = std.sys.Fs.read_regular_bounded_nofollow(path, 65536)?
+    defer pem.zeroize()
+    if pem.is_empty() { fail std.sys.io(.Invalid, "empty RSA key") }
+    defer Rsa.clear_errors()
+    let bio = Rsa.memory(pem.view_of(), pem.len().to_i32())
+    if bio == 0 { fail std.sys.io(.Invalid, "RSA key input") }
+    defer { let _ = Rsa.release_bio(bio) }
+    // A non-null empty passphrase prevents interactive callbacks in a server.
+    let key = if private_key { Rsa.private_key(bio, 0, 0, c"") } else { Rsa.public_key(bio, 0, 0, 0) }
+    if key == 0 { fail std.sys.io(.Invalid, "expected an unencrypted PEM key") }
+    if Rsa.is_type(key, c"RSA") != 1 || Rsa.bits(key) < 2048 || Rsa.bits(key) > 8192 {
+        Rsa.release_key(key)
+        fail std.sys.io(.Invalid, "expected a 2048..8192 bit RSA key")
+    }
+    key
+}
+
+priv fn close_rsa(key: u64) needs { Rsa } {
+    if key != 0 { Rsa.release_key(key) }
+}
+
+priv fn rsa_oaep(key: u64, data: [u8], encrypt: bool) -> Vec<u8> needs { Rsa } fails { std.sys.IoError } {
+    if key == 0 { fail std.sys.io(.Invalid, "missing RSA key") }
+    defer Rsa.clear_errors()
+    let bytes = Rsa.size(key)
+    if bytes < 256 || bytes > 1024 { fail std.sys.io(.Invalid, "RSA key size") }
+    let size = bytes.to_u64()
+    // Match iperf3's OpenSSL OAEP defaults. Never fall back to legacy padding.
+    if encrypt && data.len() > size - 42 { fail std.sys.io(.Invalid, "credentials too long for RSA key") }
+    if !encrypt && data.len() != size { fail std.sys.io(.Denied, "authentication") }
+    let ctx = Rsa.context(key, 0)
+    if ctx == 0 { fail std.sys.io(.Invalid, "RSA context") }
+    defer Rsa.release_context(ctx)
+    let ready = if encrypt { Rsa.encrypt_init(ctx) } else { Rsa.decrypt_init(ctx) }
+    if ready <= 0 || Rsa.padding(ctx, 4) <= 0 { fail std.sys.io(.Invalid, "RSA OAEP") }
+    let out = Vec.filled<u8>(size, 0)
+    errdefer out.zeroize()
+    let rc = if encrypt { Rsa.encrypt(ctx, mut out, mut size, data) }
+        else { Rsa.decrypt(ctx, mut out, mut size, data) }
+    if rc != 1 || size == 0 || size > out.len() { fail std.sys.io(.Denied, "authentication") }
+    out.truncate_zeroize(size)
+    out
+}

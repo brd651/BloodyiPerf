@@ -1,0 +1,199 @@
+namespace bloodyiperf
+
+// Only make test-interop invokes the external peers. Use private fixtures,
+// IPv4 loopback, ephemeral ports and bounded child lifetimes throughout.
+priv fn test_port() -> str needs { std.sys.Net } fails { std.sys.IoError } {
+    let fd = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+    defer std.sys.Net.close_quiet(move fd)
+    "${std.sys.Net.local_port(fd)?}"
+}
+
+// Probing with connect() would consume the one-off session. Wait for the
+// loopback LISTEN entry, or the actual peer to exit, with a fixed deadline.
+priv fn await_listener(mut peer: std.sys.IoChild, port: str) needs { std.sys.Fs, std.sys.Clock }
+    fails { std.sys.IoError, std.Malformed } {
+    let deadline = std.sys.Clock.now() + 3 * SECOND
+    while std.sys.Clock.now() < deadline {
+        for row in std.sys.Fs.read_text("/proc/net/tcp")?.lines() {
+            let fields = std.text.split_whitespace(row)
+            if fields.len() < 4 || fields[3] != "0A" || !fields[1].starts_with("0100007F:") { continue }
+            let address = fields[1]
+            let number = std.num.parse_u64_radix(address[9..address.len()], 16) ?? 0
+            if "$number" == port { return }
+        }
+        if peer.wait_within(10000000)?.is_some() { fail std.sys.io(.Invalid, "interop server startup") }
+    }
+    fail std.sys.io(.TimedOut, "interop listener")
+}
+
+priv fn await_pid_removal(path: str) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let deadline = std.sys.Clock.now() + 2 * SECOND
+    while std.sys.Fs.exists(path)? {
+        if std.sys.Clock.now() >= deadline { fail std.sys.io(.TimedOut, "daemon PID cleanup") }
+        std.sys.Clock.sleep(std.time.millis(10))
+    }
+}
+
+priv fn test_server(binary: str, dir: str, port: str, auth: bool) -> std.sys.Command {
+    let cmd = std.sys.command(binary)
+    cmd.args = ["-s","-1","-B","127.0.0.1","-p",port.clone()]
+    if auth {
+        for arg in ["--rsa-private-key-path","$dir/key","--authorized-users-path","$dir/users"] {
+            cmd.args.push(arg.clone())
+        }
+    }
+    cmd.timeout_ns = 8 * SECOND
+    cmd
+}
+
+priv fn test_client(binary: str, dir: str, port: str, login: str) -> std.sys.Command {
+    let cmd = std.sys.command(binary)
+    cmd.args = ["-c","127.0.0.1","-p",port.clone(),"-t","1","-P","2","-b","8M"]
+    if login != "missing" && login != "plain" {
+        cmd.args.push("--username")
+        cmd.args.push("demo")
+        cmd.args.push("--rsa-public-key-path")
+        cmd.args.push("$dir/pub")
+    }
+    let password = if login == "wrong" { "incorrect" } else { "only-loopback" }
+    cmd.env = .Some(["IPERF3_PASSWORD=$password"])
+    cmd.timeout_ns = 6 * SECOND
+    cmd
+}
+
+priv fn clean_output(text: str) -> bool {
+    !text.contains("only-loopback") && !text.contains("incorrect") && !text.contains("authtoken") &&
+        !text.contains("PRIVATE KEY") && !text.contains("3a01210f0eae") && !text.contains("IPERF3_PASSWORD")
+}
+
+priv fn delivered(text: str, direction: str) -> (u64, u64) fails { std.json.Bad } {
+    let json = std.json.Cursor.new(text)
+    let end = json.field("end")?
+    let first = end.field("sum_received")?.field("bytes")?.as_u64()?
+    let second = if direction == "bidir" { end.field("sum_received_bidir_reverse")?.field("bytes")?.as_u64()? } else { 0u64 }
+    (first, second)
+}
+
+@tag("interop")
+test "live authenticated iperf3 interoperability" {
+    provide { std.sys.Host } {
+        let tester = std.os.env("BLOODYIPERF_TEST_BIN") ?? "./bloodyiperf"
+        let upstream = std.os.env("IPERF3") ?? "iperf3"
+        let version = std.sys.command(upstream)
+        version.args = ["--version"]
+        version.timeout_ns = 5 * SECOND
+        assert std.sys.Process.run(version)?.stdout.contains("authentication")
+        let dir = "/tmp/bloodyiperf-live-${run_id()?}"
+        std.sys.Fs.create_dir_mode(dir, 448)?
+        defer std.sys.Fs.remove_tree(dir)?
+        auth_fixture(dir)?
+        for ours in [true, false] {
+            let role = if ours { "client" } else { "server" }
+            for mode in ["tcp","udp","plain","wrong","missing"] {
+                for direction in ["forward","reverse","bidir"] {
+                    let valid = mode != "wrong" && mode != "missing"
+                    if mode == "plain" && direction != "bidir" { continue }
+                    if !valid && direction != "forward" { continue }
+                    let port = test_port()?
+                    let server = test_server(if ours { upstream } else { tester }, dir, port, mode != "plain")
+                    let client = test_client(if ours { tester } else { upstream }, dir, port, mode)
+                    if ours { client.args.push("--debug=4") } else { server.args.push("--debug=4") }
+                    if valid {
+                        client.args.push("-J")
+                        server.args.push("-J")
+                        client.args.push("--get-server-output")
+                    }
+                    if direction == "bidir" { client.args.push("--bidir") }
+                    if direction == "reverse" { client.args.push("-R") }
+                    if mode == "udp" { client.args.push("-u"); client.args.push("-l1200") }
+                    let (peer, result) = {
+                        let peer = std.sys.spawn_io(server, std.sys.SpawnOptions.piped())?
+                        errdefer std.sys.IoChild.abort(move peer)
+                        await_listener(mut peer, port)?
+                        let result = std.sys.Process.run_status(client)?
+                        (move peer, move result)
+                    }
+                    let listener = std.sys.IoChild.close(move peer)?
+                    let label = "BloodyiPerf $role $mode $direction"
+                    assert !result.timed_out && !listener.timed_out
+                    assert clean_output(result.stdout) && clean_output(result.stderr)
+                    assert clean_output(listener.stdout) && clean_output(listener.stderr)
+                    if !valid {
+                        assert result.status != .Code(0)
+                        if ours { assert result.stderr.contains("authentication") || result.stderr.contains("authorization") }
+                        else {
+                            assert result.stderr.contains("authorization failed")
+                            assert listener.stderr.contains("[debug 1] client authentication failed")
+                        }
+                        std.sys.Stdio.eprintln("$label rejected")
+                        continue
+                    }
+                    assert result.status == .Code(0) && listener.status == .Code(0)
+                    let trace = if ours { result.stderr } else { listener.stderr }
+                    assert trace.contains("[debug 4]") && !trace.contains("demo")
+                    let _ = std.json.Cursor.new(result.stdout).field("server_output_json")?.field("end")?
+                    let (first, second) = delivered(result.stdout, direction)?
+                    assert first > 0 && (direction != "bidir" || second > 0)
+                    for text in [result.stdout.clone(), listener.stdout.clone()] {
+                        let settings = std.json.Cursor.new(text).field("start")?.field("test_start")?
+                        assert settings.field("num_streams")?.as_u64()? == 2
+                        assert settings.field("protocol")?.as_str()? == (if mode == "udp" { "UDP" } else { "TCP" })
+                        assert (settings.field("reverse")?.as_u64()? == 1) == (direction == "reverse")
+                        assert (settings.field("bidir")?.as_u64()? == 1) == (direction == "bidir")
+                    }
+                    std.sys.Stdio.eprintln("$label received $first $second bytes")
+                }
+            }
+        }
+    }
+}
+
+@tag("interop")
+test "live daemon waits for readiness, enforces login, reports collisions and cleans its PID file" {
+    provide { std.sys.Host } {
+        let tester = std.os.env("BLOODYIPERF_TEST_BIN") ?? "./bloodyiperf"
+        let dir = "/tmp/bloodyiperf-daemon-${run_id()?}"
+        std.sys.Fs.create_dir_mode(dir, 448)?
+        defer std.sys.Fs.remove_tree(dir)?
+        auth_fixture(dir)?
+        let port = test_port()?
+        let cmd = test_server(tester, dir, port, true)
+        for arg in ["-D","--idle-timeout","5","--debug=4","--logfile","$dir/log","-I","$dir/pid"] {
+            cmd.args.push(arg.clone())
+        }
+        let started = std.sys.Process.run_status(cmd)?
+        assert started.status == .Code(0) && started.stdout.is_empty() && started.stderr.is_empty()
+        let pid = std.sys.Fs.read_text("$dir/pid")?.trim()
+        let stat = std.sys.Fs.read_text("/proc/$pid/stat")?.split(" ")
+        assert stat[0] == pid && stat[5] == pid && stat[6] == "0"
+        assert std.sys.Process.run_status(cmd)?.status != .Code(0)
+        cmd.args[cmd.args.len() - 1] = "$dir/other"
+        assert std.sys.Process.run_status(cmd)?.status != .Code(0)
+        assert !std.sys.Fs.exists("$dir/other")?
+        let client = test_client(tester, dir, port, "correct")
+        client.args.push("-J")
+        let result = std.sys.Process.run(client)?
+        let (bytes, _) = delivered(result.stdout, "forward")?
+        assert bytes > 0
+        await_pid_removal("$dir/pid")?
+        let log = std.sys.Fs.read_text("$dir/log")?
+        assert clean_output(log) && log.contains("[debug 3] client authenticated") && log.contains("[debug 4] TCP")
+        // Exercise SIGTERM on a second, idle one-off server. Confirm the
+        // process behind the private PID file before sending the signal.
+        assert std.sys.Process.run_status(cmd)?.status == .Code(0)
+        let idle = std.num.parse_u64(std.sys.Fs.read_text("$dir/other")?.trim())?
+        let exe = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str("/proc/$idle/exe"))?
+        assert file_identity(exe)? == file_identity(std.sys.Fs.stat(tester)?)?
+        std.sys.Process.kill(idle, 15)?
+        await_pid_removal("$dir/other")?
+        assert std.sys.Fs.read_text("$dir/log")?.contains("daemon stopping")
+        let bad_log = cmd.clone()
+        std.sys.Fs.link_os(std.path.OsPath.from_str("$dir/users"), std.path.OsPath.from_str("$dir/alias"))?
+        bad_log.args[bad_log.args.len() - 3] = "$dir/alias"
+        assert std.sys.Process.run_status(bad_log)?.status != .Code(0)
+        assert std.sys.Fs.read_text("$dir/users")? == "$TEST_USER\n"
+        std.sys.write_text("$dir/key", "invalid")?
+        assert std.sys.Process.run_status(cmd)?.status != .Code(0)
+        assert !std.sys.Fs.exists("$dir/other")?
+    }
+}

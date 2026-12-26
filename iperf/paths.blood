@@ -6,7 +6,7 @@ priv fn retained_rate(rate: f64, reference: f64) -> f64 {
 }
 
 priv fn duplex_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let t = lab_trial(c)
@@ -43,7 +43,7 @@ priv fn duplex_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport
 }
 
 priv fn family_session(c: Config, v6: bool) -> (Measurement, str)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let t = lab_trial(c)
@@ -56,7 +56,7 @@ priv fn family_session(c: Config, v6: bool) -> (Measurement, str)
 }
 
 priv fn family_trials(c: Config, mut report: LabReport)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
     report.axis = "IP family"
     report.target = if c.local_run { "Loopback" } else { c.host.clone() }

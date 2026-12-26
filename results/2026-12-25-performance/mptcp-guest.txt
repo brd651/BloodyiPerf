@@ -1,0 +1,44 @@
+GUEST
+7.0.0-14-generic
+4f15b81f78318dc73dc7d09ca476d168d9b3a3bbd6b66f33dc6830b73fb963df  /bin/bloodyiperf
+1
+MPTCP  1 stream(s) per direction
+Client -> server
+  [1] 540672 bytes  167.479 Mbit/s received
+  [SUM] 206.062 Mbit/s sent  167.479 Mbit/s received  0 retransmits
+Server -> client
+  [1] 524288 bytes  199.818 Mbit/s received
+  [SUM] 395.860 Mbit/s sent  199.818 Mbit/s received  0 retransmits
+CPU combined 196.363%
+local_status=0
+Listening on 127.0.0.1:5201 for iperf3 clients
+MPTCP  1 stream(s) per direction
+Client -> server
+  [1] 1253376 bytes  9.987 Mbit/s received
+  [SUM] 10.014 Mbit/s sent  9.987 Mbit/s received  0 retransmits
+Server -> client
+  [1] 1253376 bytes  10.014 Mbit/s received
+  [SUM] 10.052 Mbit/s sent  10.014 Mbit/s received  0 retransmits
+CPU local 6.422%  peer 6.521%
+MPTCP  1 stream(s) per direction
+Client -> server
+  [1] 1253376 bytes  9.987 Mbit/s received
+  [SUM] 10.014 Mbit/s sent  9.987 Mbit/s received  0 retransmits
+Server -> client
+  [1] 1253376 bytes  10.014 Mbit/s received
+  [SUM] 10.052 Mbit/s sent  10.014 Mbit/s received  0 retransmits
+CPU local 6.521%  peer 6.422%
+mptcp_status=0
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 1253376 bytes  9.999 Mbit/s received
+  [SUM] 10.014 Mbit/s sent  9.999 Mbit/s received  0 retransmits
+CPU local 4.700%  peer 3.174%
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 1253376 bytes  9.999 Mbit/s received
+  [SUM] 10.014 Mbit/s sent  9.999 Mbit/s received  0 retransmits
+CPU local 3.174%  peer 4.700%
+restored_tcp_status=0
+END_TEST
+[    6.437095] reboot: Power down

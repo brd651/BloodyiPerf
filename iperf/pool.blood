@@ -1,10 +1,33 @@
 namespace bloodyiperf
 
+// Keep a bounded number of concurrent tasks even with 256 data sockets.
+// Every socket is serviced for the entire transfer, never queued behind a
+// task that cannot finish until the coordinator stops all streams.
+priv const MAX_WORKERS: u64 = 64
+
+priv fn worker_count(p: Parameters) -> u64 { std.num.min(MAX_WORKERS, stream_count(p)) }
+
+@derive(Copy)
+priv struct WorkerGroup {
+    first: u64,
+    stride: u64,
+    end: u64,
+}
+
+// Give each half of a duplex test its own workers. A ready writer
+// must not keep waking a reader assigned to the opposite direction.
+priv fn worker_group(p: Parameters, slot: u64) -> WorkerGroup {
+    let width = if p.bidirectional { MAX_WORKERS / 2 } else { MAX_WORKERS }
+    let stride = std.num.min(p.parallel, width)
+    let base = if slot >= stride { p.parallel } else { 0u64 }
+    WorkerGroup { first: base + slot % stride, stride: stride, end: base + p.parallel }
+}
+
 // Two extra slots per endpoint keep the coordinator and the worker group
 // runnable even when every data socket has work. A local test shares one pool.
 priv fn worker_slots(c: Config, p: Parameters) -> u64 {
     if !p.tcp || p.time == 0 || p.bandwidth > 0 || !c.file.is_empty() { return 0 }
-    (stream_count(p) + 2) * (if c.local_run { 2 } else { 1 })
+    (worker_count(p) + 2) * (if c.local_run { 2 } else { 1 })
 }
 
 priv fn startup_slots(c: Config) -> u64 {

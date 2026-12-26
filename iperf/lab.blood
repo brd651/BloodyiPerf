@@ -76,7 +76,7 @@ priv fn lab_defaults(mut c: Config, mut p: Parameters, sized: bool, rated: bool,
     if mode == "Stream optimizer" {
         if c.lab.parallel_set { fail Usage { message: "choose stream counts with --stream-sweep, omit -P" } }
         if c.lab.values.is_empty() {
-            for i in 1..(MAX_PARALLEL + 1) { c.lab.values.push(i) }
+            for i in 1..33 { c.lab.values.push(i) }
         }
         // Reserve the pool for the largest trial once, before opening sockets.
         for count in c.lab.values { p.parallel = std.num.max(p.parallel, count) }
@@ -165,7 +165,7 @@ priv fn lab_defaults(mut c: Config, mut p: Parameters, sized: bool, rated: bool,
         if !sized && p.tcp { p.len = 16384 }
     }
     if mode == "QoS" {
-        if c.lab.names.len() < 2 || c.lab.names.len() > MAX_PARALLEL || c.lab.parallel_set || p.TOS != 0 {
+        if c.lab.names.len() < 2 || c.lab.names.len() > 32 || c.lab.parallel_set || p.TOS != 0 {
             fail Usage { message: "QoS uses one stream per DSCP, specify 2..32 classes without -P or --dscp" }
         }
         p.parallel = c.lab.names.len()
@@ -315,23 +315,27 @@ priv fn resources(mut row: LabRow, cpu: f64, rss: f64) {
 }
 
 priv fn rate_row(m: Measurement, up: bool, label: str) -> LabRow {
+    throughput_row(up, label, totals(m, true, up, false), totals(m, true, up, true),
+        m.start.udp, m.start.len, m.latency_load, m.local.cpu_util_total, m.local.rss_sample_mib)
+}
+
+priv fn throughput_row(up: bool, label: str, rx: Totals, tx: Totals, udp: bool, size: u64,
+    latency: Option<LatencyReport>, cpu: f64, rss: f64) -> LabRow {
     let row = LabRow { group: side_label(up), label: label.clone() }
-    let rx = totals(m, true, up, false)
-    let tx = totals(m, true, up, true)
     metric(mut row, "Received (Mbit/s)", rx.bits_per_second / 1e6)
     metric(mut row, "Sent (Mbit/s)", tx.bits_per_second / 1e6)
-    if m.start.udp {
-        metric(mut row, "Packets/s", rx.bits_per_second / 8.0 / m.start.len.to_f64())
+    if udp {
+        metric(mut row, "Packets/s", rx.bits_per_second / 8.0 / size.to_f64())
         if rx.lost_percent >= 0.0 { metric(mut row, "Loss (%)", rx.lost_percent) }
         if rx.jitter_ms >= 0.0 { metric(mut row, "Jitter (ms)", rx.jitter_ms) }
     } else if tx.retransmits >= 0 { metric(mut row, "Retransmits", tx.retransmits.to_f64()) }
-    if m.latency_load is .Some(l) {
+    if latency is .Some(l) {
         if l.loaded.p95_ms >= 0.0 { metric(mut row, "P95 RTT (ms)", l.loaded.p95_ms) }
         metric(mut row, "Probe loss (%)", l.loaded.loss_percent)
     }
-    resources(mut row, m.local.cpu_util_total, m.local.rss_sample_mib)
-    if m.local.cpu_util_total > 0.0 {
-        metric(mut row, "Mbit/s per CPU core", rx.bits_per_second / 10000.0 / m.local.cpu_util_total)
+    resources(mut row, cpu, rss)
+    if cpu > 0.0 {
+        metric(mut row, "Mbit/s per CPU core", rx.bits_per_second / 10000.0 / cpu)
     }
     row
 }
@@ -356,14 +360,14 @@ priv fn lab_output(c: Config, reports: Vec<LabReport>) needs { std.sys.Stdio, st
 }
 
 priv fn run_lab(c: Config, addr: std.sys.SocketAddr)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if !c.lab.graph.is_empty() && std.sys.Fs.exists(c.lab.graph)? {
         fail std.sys.io(.Exists, "choose a new --graph file")
     }
     if c.lab.mode == "Dashboard" {
-        lab_output(c, load_reports(c.lab.files)?)?
+        lab_output(c, load_reports(c.lab.files, true)?)?
         return
     }
     let report = LabReport {

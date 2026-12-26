@@ -1,0 +1,90 @@
+namespace bloodyiperf
+
+// Linux UDP_SEGMENT and UDP_GRO. Limit sends to 64 segments so the same
+// settings work on kernels predating the increase to 128.
+priv const UDP_SEGMENT: i32 = 103
+priv const UDP_GRO: i32 = 104
+
+priv fn size_offload(mut p: Parameters) {
+    p.gso_dg_size = p.len
+    p.gso_bf_size = std.num.min(64, MAX_SIZE / p.len) * p.len
+    p.gro_bf_size = MAX_SIZE
+}
+
+priv fn valid_offload(p: Parameters) -> bool {
+    if p.gso > 1 || p.gro > 1 || p.gso_bf_size > MAX_SIZE || p.gro_bf_size > MAX_SIZE ||
+        p.gso_dg_size > MAX_SIZE { return false }
+    if p.gso == 0 && p.gro == 0 { return true }
+    if !p.udp || p.len == 0 || p.drain_udp || !p.classes.is_empty() || p.mtu_limit > 0 { return false }
+    p.gso == 0 || (p.gso_dg_size == p.len && p.gso_bf_size >= p.len &&
+        p.gso_bf_size % p.len == 0 && p.gso_bf_size / p.len <= 128)
+}
+
+priv fn enable_offload(fd: std.os.Fd, p: Parameters, writer: bool)
+    needs { std.os.Libc } fails { std.sys.IoError } {
+    if writer && p.gso == 1 { option(fd, 17, UDP_SEGMENT, p.len)? }
+    if !writer && p.gro == 1 { option(fd, 17, UDP_GRO, 1)? }
+}
+
+// Respect explicit burst boundaries, short count tests and low offered
+// rates. At most one pacing tick (default 1 ms) is grouped per syscall.
+priv fn batch_packets(p: Parameters, rate: u64) -> u64 {
+    if p.gso == 0 { return 1 }
+    let packets = std.num.min(64, p.gso_bf_size / p.len)
+    if p.burst != 0 { return std.num.min(p.burst, packets) }
+    if rate == 0 { return packets }
+    let us = if p.pacing_timer == 0 { 1000u64 } else { p.pacing_timer }
+    let per_tick = rate.to_f64() * us.to_f64() / (8e6 * p.len.to_f64())
+    std.num.max(1, std.num.min(packets.to_f64(), per_tick).to_u64())
+}
+
+priv fn batch_offset(p: Parameters, writes: u64, sent: u64, length: u64) -> u64 {
+    let packets = length / p.len
+    if p.burst != 0 { packets = std.num.min(packets, p.burst - writes % p.burst) }
+    let target = if p.num > 0 { p.num } else { p.blockcount * p.len }
+    if target > sent { packets = std.num.min(packets, (target - sent + p.len - 1) / p.len) }
+    length - packets * p.len
+}
+
+// Parse the Linux 64-bit ancillary chain. A large ordinary datagram must
+// never be counted as several good packets just because it divides evenly.
+priv fn gro_segments(control: [u8], flags: u64, bytes: u64, size: u64) -> u64 {
+    if flags & 40 != 0 || bytes == 0 || size == 0 || bytes % size != 0 { return 0 }
+    let offset = 0u64
+    while offset + 16 <= control.len() {
+        let n = std.bytes.load_u64_le(control, offset)
+        if n < 16 || n > control.len() - offset { return 0 }
+        if std.bytes.load_u32_le(control, offset + 8) == 17 && std.bytes.load_u32_le(control, offset + 12) == 104 {
+            if n < 18 || std.bytes.load_u16_le(control, offset + 16).to_u64() != size { return 0 }
+            return bytes / size
+        }
+        offset += ((n + 7) / 8) * 8
+    }
+    if bytes == size { 1 } else { 0 }
+}
+
+priv fn receive_gro(fd: std.os.Fd, mut buf: Vec<u8>, p: Parameters, mut item: Sample,
+    mut flow: Flow, now: u64, mut budget: TransferBudget) -> u64
+    needs { SocketFlags } fails { std.sys.IoError } {
+    let control = [0u8; 64]
+    let iov = [0u8; 16]
+    // A zero-byte memset returns the pointer to the live, writable slice.
+    // All three buffers stay rooted and fixed in size across recvmsg.
+    let ptr = SocketFlags.clear_control(mut buf, 0, 0)
+    std.bytes.store_u64_le_slice(mut iov, 0, ptr)
+    std.bytes.store_u64_le_slice(mut iov, 8, buf.len())
+    let msg = MarkMessage { name: 0, name_len: 0, iov: SocketFlags.clear_control(mut iov, 0, 0),
+        iov_len: 1, control: SocketFlags.clear_control(mut control, 0, 0), capacity: 64, flags: 0 }
+    let got = SocketFlags.peek_mark(fd.borrow().raw_fd(), mut msg, 0) catch {
+        e => fail std.sys.io_of(e.code, "recvmsg UDP_GRO")
+    }
+    let n = got.to_u64()
+    charge(mut budget, n, now)?
+    if msg.capacity > 64 || n > buf.len() { fail std.sys.io(.Invalid, "oversized GRO result") }
+    let segments = gro_segments(control[0..msg.capacity], msg.flags, n, p.len)
+    for i in 0..segments {
+        udp_stats(mut item, mut flow, buf[i*p.len..(i+1)*p.len], now, p.udp_counters_64bit == 1)
+    }
+    if segments > 1 { item.gro_batches += 1 }
+    segments * p.len
+}

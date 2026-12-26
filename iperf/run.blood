@@ -3,36 +3,92 @@ namespace bloodyiperf
 // Re-open both endpoints for every local trial, exactly as separate hosts
 // would. No TCP congestion window or buffered payload crosses a rate change.
 priv fn client_session(c: Config, addr: std.sys.SocketAddr) -> Measurement
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
-    if !c.local_run { return ip_client(c, addr)? }
-    let listener = std.sys.Net.listen(addr, std.sys.ListenOptions {})?
-    defer std.sys.Net.close_quiet(move listener)
-    bind_device(listener, c.device)?
-    let endpoint = addr.with_port(std.sys.Net.local_port(listener)?)
+    let token = client_token(c.auth)?
+    if !c.local_run { return ip_client(c, addr, token)? }
+    let local = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move local)
+    let listener = if c.params.mptcp { transport_listener(addr, c.params, c)? }
+        else { std.sys.Net.listen(addr, std.sys.ListenOptions { backlog: 256 })? }
+    local.push_linear(move listener)
+    bind_device(local.view_linear()[0], c.device)?
+    let endpoint = addr.with_port(std.sys.Net.local_port(local.view_linear()[0])?)
     let deadline = std.sys.Clock.now() + IDLE_NS
-    let (_, client) = all { ip_server(c, listener, endpoint, deadline)?, ip_client(c, endpoint)? }
+    let (_, client) = all { local_server(c, local.view_linear(), endpoint, deadline)?, ip_client(c, endpoint, token)? }
     client
 }
 
-priv fn run_iperf(c: Config)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+priv fn local_server(c: Config, local: [std.os.Fd], addr: std.sys.SocketAddr, deadline: u64)
+    needs { Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
-    if c.file.is_empty() || c.logfile.is_empty() { return run_endpoint(c)? }
+    let owned = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move owned)
+    let auth = verifier(c.auth)?
+    defer close_rsa(auth.key)
+    let _ = ip_server(c, mut auth, local, mut owned, addr, deadline)?
+}
+
+priv fn listen_control(c: Config, bind: std.sys.SocketAddr, mut listeners: Vec<std.os.Fd>)
+    needs { SocketFlags, std.sys.Net } fails { std.sys.IoError } {
+    let listener = std.sys.Net.listen(bind, std.sys.ListenOptions { backlog: 256 })?
+    errdefer std.sys.Net.close_quiet(move listener)
+    bind_device(listener, c.device)?
+    listeners.push_linear(move listener)
+}
+
+// Create the PID file only after automatic worker-pool restarts. Keep
+// the descriptor open so its inode cannot be reused before cleanup.
+priv fn remove_pid(path: str, id: std.sys.FileId) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let current = std.sys.Fs.lstat(path) catch {
+        std.sys.IoError { kind: .NotFound, .. } => return,
+        err => fail err,
+    }
+    if current.kind != .File || file_identity(current)? != id {
+        fail std.sys.io(.Denied, "PID file changed")
+    }
+    std.sys.Fs.remove(path)?
+}
+
+priv fn run_iperf(c: Config)
+    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    check_auth_paths(c)?
+    if c.pidfile.is_empty() { return with_log(c)? }
+    let file = std.sys.Fs.open(c.pidfile, .CreateNew)?
+    defer std.sys.Fs.close_quiet(move file)
+    let id = file_identity(std.sys.Fs.stat_fd(file)?)?
+    defer remove_pid(c.pidfile, id)?
+    for path in [c.file.clone(), c.logfile.clone(), c.lab.graph.clone(), c.latency_graph.clone(), c.capacity_graph.clone()] {
+        if !path.is_empty() && std.sys.Fs.exists(path)? && file_identity(std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))?)? == id {
+            fail std.sys.io(.Denied, "PID file aliases another path")
+        }
+    }
+    std.sys.Fs.write_all(file, "${std.sys.Process.pid()}\n")?
+    with_log(c)?
+}
+
+priv fn with_log(c: Config)
+    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let pin_log = !c.file.is_empty() || c.daemon_child || !c.auth.private_key.is_empty() || !c.auth.public_key.is_empty()
+    if c.logfile.is_empty() || !pin_log { return run_endpoint(c)? }
     // Pin the log identity across all sessions, including the final summary.
-    check_file_paths(c.file, c.logfile)?
+    if !c.file.is_empty() { check_file_paths(c.file, c.logfile)? }
     let log = std.sys.Fs.open(c.logfile, .Append)?
     defer std.sys.Fs.close_quiet(move log)
     let cfg = c.clone()
     cfg.log_id = .Some(file_identity(std.sys.Fs.stat_fd(log)?)?)
-    if std.sys.Fs.exists(c.file)? { check_payload(cfg, std.sys.Fs.stat(c.file)?)? }
+    if !c.file.is_empty() && std.sys.Fs.exists(c.file)? { check_payload(cfg, std.sys.Fs.stat(c.file)?)? }
     run_endpoint(cfg)?
 }
 
 priv fn run_endpoint(c: Config)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if !c.server {
@@ -44,16 +100,38 @@ priv fn run_endpoint(c: Config)
         else { emit(client_session(c, addr)?, c, true)? }
         return
     }
+    let auth = verifier(c.auth)?
+    defer close_rsa(auth.key)
     let bind = server_address(c)?
-    let listener = std.sys.Net.listen(bind, std.sys.ListenOptions {})?
-    defer std.sys.Net.close_quiet(move listener)
-    bind_device(listener, c.device)?
-    let addr = bind.with_port(std.sys.Net.local_port(listener)?)
-    if !c.json && !c.lines { output(c, "Listening on ${addr.text()} for iperf3 clients\n")? }
+    let local = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move local)
+    let listeners = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move listeners)
+    listen_control(c, bind, mut listeners)?
+    let addr = bind.with_port(std.sys.Net.local_port(listeners.view_linear()[0])?)
+    let stops = Vec.new_linear<std.sys.SignalWatcher>()
+    defer close_stops(move stops)
+    if c.daemon_child {
+        stops.push_linear(std.sys.Signals.open([.Term, .Int])?)
+    }
+    if !c.json && !c.lines && (!c.daemon_child || !c.logfile.is_empty()) {
+        output(c, "Listening on ${addr.text()} for iperf3 clients\n")?
+    }
+    if c.daemon_child { daemon_ready()? }
+    if auth.key == 0 { debug_event(c, 2, "server accepts unauthenticated clients") }
+    else { debug_event(c, 3, "RSA authentication required") }
+    debug_event(c, 3, "control listener ready")
     loop {
         let deadline: u64 = if c.idle == 0 { 0 } else { std.sys.Clock.now() + c.idle * SECOND }
-        let result = ip_server(c, listener, addr, deadline) catch {
+        if listeners.len_linear() == 0 { listen_control(c, addr, mut listeners)? }
+        if c.daemon_child && daemon_stopping(listeners.view_linear()[0], stops.view_linear()[0], deadline)? {
+            debug_event(c, 3, "daemon stopping")
+            return
+        }
+        let result = ip_server(c, mut auth, local.view_linear(), mut listeners, addr, deadline) catch {
             err => {
+                if err.path == "authentication" { debug_event(c, 1, "client authentication failed") }
+                else { debug_event(c, 1, "server session failed") }
                 if c.once { fail err }
                 std.sys.Stdio.eprintln("BloodyiPerf (${err.path}): ${err.kind.message()}")
                 continue

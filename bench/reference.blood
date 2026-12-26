@@ -1,0 +1,75 @@
+namespace monitor
+
+// Optional reference input for --compare. Read the published trial table
+// directly. Never open paths from a CSV or run the reference program.
+priv const TRIAL_HEADER: str = "program,workload,trial,streams_per_direction,bidirectional,received_gbps,cpu_cores,peak_rss_mib,gbps_per_core,tcp_retransmits,udp_missing,source,run"
+
+priv fn reference_sample(lines: [str], name: str, count: u64, duplex: bool, trial: u64) -> Vec<f64>
+    fails { std.sys.IoError } {
+    let sample: Vec<f64> = []
+    let prefix = "iperf3 3.22.2,$name,$trial,"
+    for line in lines {
+        if !line.starts_with(prefix) { continue }
+        let f = line.split(",")
+        if f.len() != 13 || f[3] != "$count" || f[4] != (if duplex { "1" } else { "0" }) ||
+            !sample.is_empty() || (f[12] != "raw/iperf3-$name-$trial" &&
+                !(name == "duplex4" && f[12] == "raw/iperf3-duplex-$trial")) {
+            fail std.sys.io(.Invalid,"mismatched or duplicate iperf3 trial $name-$trial")
+        }
+        for i in 5..10 {
+            let v = std.num.parse_f64(f[i]) ?? -1.0
+            if !std.f64.is_finite(v) || v < 0.0 || v > 1e12 { fail std.sys.io(.Invalid,"invalid iperf3 metric") }
+            sample.push(v)
+        }
+        if sample[1] == 0.0 { fail std.sys.io(.Invalid,"missing iperf3 CPU utilization") }
+        sample[1] *= 100.0
+    }
+    if sample.is_empty() { fail std.sys.io(.Invalid,"missing iperf3 trial $name-$trial") }
+    sample
+}
+
+priv fn reference_rows(csv: str, mut report: BenchReport) fails { std.sys.IoError } {
+    let lines = csv.lines()
+    if lines.is_empty() || lines[0] != TRIAL_HEADER { fail std.sys.io(.Invalid,"expected published trials.csv") }
+    for n in [1u64,4u64,8u64,16u64] {
+        for both in [false,true] {
+            if n == 1 && both { continue }
+            let name = if both { "duplex$n" } else { "tcp$n" }
+            let samples: Vec<Vec<f64>> = []
+            let row = BenchRow { group: "iperf3 3.22.2", label: if both { "Both $n" } else { "Up $n" },
+                status: "Archived median of 3" }
+            let total = 0.0
+            for trial in 1..4 {
+                let point = reference_sample(lines, name, n, both, trial)?
+                total += point[4]
+                samples.push(move point)
+            }
+            let names = ["Aggregate (Gbit/s)","Combined CPU (%)","Peak combined RSS (MiB)","Gbit/s per CPU core","Retransmits"]
+            for j in 0..names.len() {
+                row.metrics.push(BenchMetric { name: names[j].clone(), value: middle(samples,j) })
+            }
+            row.metrics.push(BenchMetric { name: "Retransmits · total", value: total })
+            for j in 0..samples.len() {
+                row.metrics.push(BenchMetric { name: "Run ${j+1} (Gbit/s)", value: samples[j][0] })
+                row.metrics.push(BenchMetric { name: "Run ${j+1} retransmits", value: samples[j][4] })
+            }
+            report.rows.push(row)
+        }
+    }
+    report.notes.push("The iperf3 3.22.2 points reuse the published reference trials. Background CPU load differed between sessions. Only BloodyiPerf provides the detailed socket counters.")
+}
+
+test "archived iperf3 points use the correct direction, trial and CPU units" {
+    let row = "iperf3 3.22.2,duplex8,1,8,1,120,10.5,4.0,11.43,9,,ignored,raw/iperf3-duplex8-1"
+    let point = reference_sample([row.clone()],"duplex8",8,true,1)?
+    assert point[0] == 120.0 && point[1] == 1050.0 && point[4] == 9.0
+    assert (try reference_sample([row.clone()],"duplex8",8,false,1)).is_err()
+    assert (try reference_sample([row.clone()],"duplex8",8,true,2)).is_err()
+    assert (try reference_sample([row.clone(),row],"duplex8",8,true,1)).is_err()
+}
+
+test "the original four-way duplex reference used an unnumbered workload name" {
+    let row = "iperf3 3.22.2,duplex4,1,4,1,128,11,4.0,11.63,1,,ignored,raw/iperf3-duplex-1"
+    let point = reference_sample([row],"duplex4",4,true,1)?
+    assert point[0] == 128.0 && point[4] == 1.0
+}

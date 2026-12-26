@@ -1,6 +1,6 @@
 # BloodyiPerf benchmarks
 
-These measurements cover the Linux TCP and UDP tester written in Blood.
+These measurements cover the Linux network tester written in Blood.
 The archived benchmarks used IPv4 loopback in one WSL2 guest. The diagnostic examples since 1.0.0 also use IPv6 loopback.
 Run new benchmarks only on the latest BloodyiPerf build. For version
 comparisons, use the archived results below for earlier builds and iperf3.
@@ -12,6 +12,10 @@ host, apart from the [disk activity example](2026-12-24/raw/bloodyiperf-tcp4-3.c
 
 | Report | Coverage | Data |
 | --- | --- | --- |
+| [1.9.0 live interoperability](2026-12-26-interop/REPORT.md) | iperf3 3.22.2 in both roles, RSA TCP and UDP, plain TCP, rejected logins and daemon tests | [Case results](2026-12-26-interop/summary.csv) |
+| [1.8.0 JSON compatibility](2026-12-26-compatibility/REPORT.md) | Eight streams each way over TCP and UDP with saved iperf3 reports | [Dashboard](2026-12-26-compatibility/dashboard.html) · [Resources](2026-12-26-compatibility/summary.csv) |
+| [BloodyiPerf 1.7.1](2026-12-25-grouped-tcp/REPORT.md) | TCP retransmissions at 64 and 128 streams each way, 32 controlled trials on one instrumented build, 76 packaged trials and 21 diagnostics | [Dashboard](2026-12-25-grouped-tcp/dashboard/dashboard.html) · [TCP scaling](2026-12-25-grouped-tcp/dashboard/scaling.html) · [Controls](2026-12-25-grouped-tcp/study.csv) · [Resource CSV](2026-12-25-grouped-tcp/resources/summary.csv) · [Extended CSV](2026-12-25-grouped-tcp/resources/extended/summary.csv) |
+| [BloodyiPerf 1.7.0](2026-12-25-performance/REPORT.md) | 55 baseline trials, 21 additional trials through 128 streams per direction, UDP offload, SCTP and 21 diagnostics. MPTCP was checked in a separate guest. | [Dashboard](2026-12-25-performance/dashboard/dashboard.html) · [TCP comparison](2026-12-25-performance/throughput.svg) · [Baseline CSV](2026-12-25-performance/resources/summary.csv) · [Additional CSV](2026-12-25-performance/resources/extended/summary.csv) |
 | [BloodyiPerf 1.6.0 vs iperf3 3.22.2](2026-12-25-iperf3-comparison/REPORT.md) | TCP and paced UDP through 16 streams per direction, CPU, memory and retransmissions. 51 BloodyiPerf runs and 30 iperf3 runs | [Chart](2026-12-25-iperf3-comparison/throughput.svg) · [All 81 trials](2026-12-25-iperf3-comparison/trials.csv) · [BloodyiPerf resources](2026-12-25-iperf3-comparison/summary.csv) · [iperf3 at 8 and 16 streams](2026-12-25-iperf3-comparison/iperf3.csv) |
 | [BloodyiPerf 1.5.1](2026-12-24-tcp-recovery/REPORT.md) | TCP receive batching, matched trials, socket memory, 55 resource runs and 21 diagnostics | [Dashboard](2026-12-24-tcp-recovery/dashboard.html) · [TCP comparison](2026-12-24-tcp-recovery/comparison.html) · [Resource CSV](2026-12-24-tcp-recovery/resources/summary.csv) |
 | [BloodyiPerf 1.5.0](2026-12-24-hardening/REPORT.md) | Hardening release, 55 resource runs and all 21 diagnostics | [Dashboard](2026-12-24-hardening/dashboard.html) · [JSON](2026-12-24-hardening/dashboard.json) · [Resource CSV](2026-12-24-hardening/resources/summary.csv) |

@@ -1,0 +1,198 @@
+namespace bloodyiperf
+
+// Only configuration paths and the local username belong to Config.
+// Neither keys, password material nor the wire token belong to Parameters,
+// which is also serialized to reports and diagnostic archives.
+priv struct AuthOptions {
+    username: str = "",
+    public_key: str = "",
+    private_key: str = "",
+    users: str = "",
+    skew: u64 = 10,
+    explicit_skew: bool = false,
+}
+
+priv fn auth_word(s: [u8], username: bool) -> bool {
+    if s.is_empty() || s.len() > (if username { 128u64 } else { 960u64 }) { return false }
+    for b in s {
+        if b <= 32 || b == 127 || (username && (b == ',' || b == '#' || b == '{' || b == '}')) { return false }
+    }
+    true
+}
+
+priv fn check_auth_options(c: Config) fails { Usage } {
+    let a = c.auth
+    let client = !a.username.is_empty() || !a.public_key.is_empty()
+    let server = !a.private_key.is_empty() || !a.users.is_empty() || a.explicit_skew
+    if client && (c.server || a.public_key.is_empty() || !auth_word(a.username, true)) {
+        fail Usage { message: "client authentication requires --username NAME and --rsa-public-key-path PEM" }
+    }
+    if server && ((!c.server && !c.local_run) || a.private_key.is_empty() || a.users.is_empty()) {
+        fail Usage { message: "server authentication requires --rsa-private-key-path PEM and --authorized-users-path FILE" }
+    }
+    if c.local_run && (client || server) && (client != server || c.lab.mode == "Dashboard" ||
+        c.lab.mode == "History" || c.lab.mode == "Mesh") {
+        fail Usage { message: "authenticated --local tests require both client and server credentials" }
+    }
+    if a.skew == 0 || a.skew > 86400 { fail Usage { message: "time skew must be 1..86400 seconds" } }
+}
+
+// Reuse the transfer-file inode and parent-directory checks before opening
+// any output. Never append a log to, or send, a credential file.
+priv fn check_auth_paths(c: Config) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for path in [c.auth.public_key.clone(), c.auth.private_key.clone(), c.auth.users.clone()] {
+        if path.is_empty() { continue }
+        for target in [c.file.clone(), c.logfile.clone(), c.pidfile.clone()] {
+            if target.is_empty() { continue }
+            check_file_paths(path, target) catch {
+                std.sys.IoError { kind: .Denied, .. } => fail std.sys.io(.Denied, "use separate regular files for credentials, transfer, PID and log"),
+                err => fail err,
+            }
+        }
+    }
+}
+
+priv struct Account { name: str, digest: [u8; 32] }
+
+@derive(Copy)
+priv struct RecentToken { digest: [u8; 32], expires: u64 }
+
+priv struct Verifier {
+    key: u64 = 0,
+    accounts: Vec<Account> = [],
+    recent: Vec<RecentToken> = [],
+}
+
+priv fn parse_accounts(text: str) -> Vec<Account> fails { std.sys.IoError } {
+    let accounts: Vec<Account> = []
+    let invalid = "expected username and SHA-256 digest in authorized users file"
+    for line in text.lines() {
+        if line.is_empty() || line.starts_with("#") { continue }
+        let fields = line.split(",")
+        if fields.len() != 2 || !auth_word(fields[0], true) || fields[1].len() != 64 {
+            fail std.sys.io(.Invalid, invalid)
+        }
+        if accounts.len() >= 4096 { fail std.sys.io(.Invalid, "too many authorized users") }
+        let digest = [0u8; 32]
+        if (std.enc.hex_decode(fields[1], mut digest) ?? 0) != 32 { fail std.sys.io(.Invalid, invalid) }
+        for user in accounts {
+            if user.name == fields[0] { fail std.sys.io(.Invalid, "duplicate authorized user") }
+        }
+        accounts.push(Account { name: fields[0].clone(), digest })
+    }
+    if accounts.is_empty() { fail std.sys.io(.Invalid, "no authorized users") }
+    accounts
+}
+
+priv fn verifier(a: AuthOptions) -> Verifier needs { Rsa, std.sys.Fs } fails { std.sys.IoError } {
+    if a.private_key.is_empty() { return Verifier {} }
+    let file = std.sys.Fs.read_regular_bounded_nofollow(a.users, 1048576)?
+    defer file.zeroize()
+    let text = file.to_str() catch { _ => fail std.sys.io(.Invalid, "authorized users file") }
+    defer std.text.zeroize(mut text)
+    let accounts = parse_accounts(text)?
+    Verifier { key: read_rsa(a.private_key, true)?, accounts }
+}
+
+priv fn wall_seconds() -> u64 needs { std.sys.Clock } {
+    (std.sys.Clock.wall().ns / 1000000000).to_u64()
+}
+
+// iperf3's authentication envelope is whitespace-delimited. Build it
+// in a single buffer and wipe it before returning to the control loop.
+priv fn make_token(key: u64, username: str, password: [u8], now: u64) -> str
+    needs { Rsa } fails { std.sys.IoError } {
+    if !auth_word(username, true) || !auth_word(password, false) {
+        fail std.sys.io(.Invalid, "iperf3 credentials must be nonempty and contain no whitespace")
+    }
+    let plain = std.bytes.Bytes.with_capacity(username.len() + password.len() + 64)
+    defer plain.zeroize()
+    plain.push_str("user: ")
+    plain.push_str(username)
+    plain.push_str("\npwd:  ")
+    plain.push_bytes(password)
+    plain.push_str("\nts:   $now")
+    std.enc.base64_str(rsa_oaep(key, plain.view_of(), true)?, .Standard)
+}
+
+priv fn client_token(a: AuthOptions) -> str
+    needs { Rsa, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.sys.Tty } fails { std.sys.IoError } {
+    if a.username.is_empty() { return "" }
+    let key = read_rsa(a.public_key, false)?
+    defer close_rsa(key)
+    let password = match std.sys.Env.var_bytes("IPERF3_PASSWORD") {
+        .Some(value) => value,
+        .None => std.sys.Tty.prompt_no_echo("iperf3 password: ", 960) catch {
+            _ => fail std.sys.io(.Invalid, "use IPERF3_PASSWORD or an interactive terminal")
+        },
+    }
+    defer password.zeroize()
+    make_token(key, a.username, password.view_of(), wall_seconds())?
+}
+
+priv fn credential_time(plain: [u8], users: [Account], now: u64, skew: u64) -> Option<u64> {
+    if !std.bytes.starts_with(plain, "user: ") { return .None }
+    let separator = std.bytes.find(plain, 6, plain.len(), "\npwd:  ")
+    if separator + 7 >= plain.len() { return .None }
+    let stamp = std.bytes.find(plain, separator + 7, plain.len(), "\nts:   ")
+    if stamp + 7 >= plain.len() { return .None }
+    let name = plain[6..separator]
+    let password = plain[separator + 7..stamp]
+    if !auth_word(name, true) || !auth_word(password, false) { return .None }
+    let ts = 0u64
+    if plain.len() - stamp - 7 > 12 { return .None }
+    for b in plain[stamp + 7..plain.len()] {
+        if b < '0' || b > '9' { return .None }
+        ts = ts * 10 + (b - '0').to_u64()
+    }
+    if ts > now + skew || now > ts + skew { return .None }
+    let hash = std.crypto.Sha256.new()
+    hash.update("{")
+    hash.update(name)
+    hash.update("}")
+    hash.update(password)
+    let digest = Vec.filled<u8>(32, 0)
+    defer digest.zeroize()
+    hash.finish_into_wipe(mut digest)
+    let found = false
+    for user in users {
+        let same = std.crypto.ct_eq(user.digest, digest)
+        if same && std.bytes.eq(name, user.name) { found = true }
+    }
+    if found { .Some(ts) } else { .None }
+}
+
+// Retain only fingerprints of accepted ciphertexts, never credentials.
+// Keep them across sessions until the last acceptable wall-clock second.
+priv fn accept_token(mut v: Verifier, token: str, now: u64, skew: u64) -> bool needs { Rsa } {
+    if token.is_empty() || token.len() > 1368 || v.key == 0 { return false }
+    let cipher = std.enc.base64_decode_vec(token, .Standard) catch { std.Malformed { .. } => return false }
+    let plain = rsa_oaep(v.key, cipher, false) catch { std.sys.IoError { .. } => return false }
+    defer plain.zeroize()
+    let ts = credential_time(plain, v.accounts, now, skew) ?? 0
+    if ts == 0 { return false }
+    let digest = std.crypto.sha256(cipher)
+    for seen in v.recent {
+        if seen.expires >= now && std.bytes.eq(seen.digest, digest) { return false }
+    }
+    let keep = 0u64
+    for i in 0..v.recent.len() {
+        let seen = v.recent[i]
+        if seen.expires < now { continue }
+        v.recent[keep] = seen
+        keep += 1
+    }
+    v.recent.truncate(keep)
+    if keep >= 4096 { return false }
+    v.recent.push(RecentToken { digest, expires: ts + skew })
+    true
+}
+
+@derive(std.Json)
+priv struct AuthEnvelope { authtoken: str = "" }
+
+priv fn authorize(mut v: Verifier, body: str, skew: u64) needs { Rsa, std.sys.Clock } fails { std.sys.IoError } {
+    if v.key == 0 { return }
+    let envelope = std.json.decode<AuthEnvelope>(body) catch { _ => fail std.sys.io(.Denied, "authentication") }
+    if !accept_token(mut v, envelope.authtoken, wall_seconds(), skew) { fail std.sys.io(.Denied, "authentication") }
+}

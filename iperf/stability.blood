@@ -17,7 +17,7 @@ priv fn observe_probe(mut gaps: Outages, sample: LatencyPoint) {
 }
 
 priv fn soak_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let t = lab_trial(c)
@@ -74,12 +74,12 @@ priv fn soak_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
     report.notes.push("Each window opens a fresh session. Start time includes setup, baseline and recovery between windows.")
 }
 
-priv fn load_reports(paths: [str]) -> Vec<LabReport> needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn load_reports(paths: [str], dashboard: bool) -> Vec<LabReport> needs { std.sys.Fs } fails { std.sys.IoError } {
     if paths.len() == 0 || paths.len() > 100 { fail std.sys.io(.Invalid, "use 1..100 individual report files") }
     let reports: Vec<LabReport> = []
     for path in paths {
         let body = std.sys.Fs.read_text(path) catch { _ => fail std.sys.io(.Invalid, "cannot read $path") }
-        let report = std.json.decode<LabReport>(body) catch { _ => archived_lab(body, path)? }
+        let report = std.json.decode<LabReport>(body) catch { _ => archived_lab(body, path, dashboard)? }
         if report.feature.is_empty() || report.rows.is_empty() { fail std.sys.io(.Invalid, "no diagnostic rows in $path") }
         reports.push(report)
     }
@@ -136,7 +136,7 @@ priv fn check_history(base: LabReport, next: LabReport, expected: [str], name: s
 }
 
 priv fn history_trials(c: Config, mut report: LabReport) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let runs = load_reports(c.lab.files)?
+    let runs = load_reports(c.lab.files, false)?
     if runs.len() < 2 { fail std.sys.io(.Invalid, "history needs a baseline and at least one comparison") }
     let name = c.lab.metric_name.clone()
     if name.is_empty() {

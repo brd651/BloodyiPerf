@@ -1,0 +1,56 @@
+--- a/iperf/workers.blood
++++ b/iperf/workers.blood
+@@ -58,18 +58,23 @@
+     errdefer stop_workers(w)
+     let mask = pin_cpu(w.cpu)?
+     defer unpin_cpu(w.cpu, mask)?
+-    let group = worker_group(p, slot)
++    let group = if p.extra_data == "mixed" {
++        WorkerGroup { first: slot, stride: MAX_WORKERS, end: fds.len() }
++    } else { worker_group(p, slot) }
+     let i = group.first
+     let writer = upload(p, i) == client
+     let poll = std.sys.Poll.open()?
+     defer std.sys.Poll.close(mut poll)?
+     let events: Vec<std.sys.PollEvent> = []
+     let index = i
++    let reader = false
+     while index < group.end {
+-        register(fds[index], mut poll, index, writer)?
++        let sending = upload(p, index) == client
++        if !sending { reader = true }
++        register(fds[index], mut poll, index, sending)?
+         index += group.stride
+     }
+-    let rx = std.bytes.Bytes.with_capacity(if writer || p.skip_rx_copy == 1 { 0 } else { p.len })
++    let rx = std.bytes.Bytes.with_capacity(if !reader || p.skip_rx_copy == 1 { 0 } else { p.len })
+     let count: u64 = 0
+     while !w.started.load(.Acquire) {
+         if w.stop.load(.Acquire) { return }
+@@ -83,7 +88,7 @@
+             index = i
+             while index < group.end {
+                 let offset = worker_bytes(w, index)
+-                let result = try worker_io(fds[index], writer, offset, p, w, tx, mut rx, files)
++                let result = try worker_io(fds[index], upload(p, index) == client, offset, p, w, tx, mut rx, files)
+                 match result {
+                     .Ok(n) => {
+                         if n == 0 { fail std.sys.io(.UnexpectedEof, "TCP worker") }
+@@ -220,11 +225,12 @@
+         q.unsent = 16 * 1024
+         q.send = 768 * 1024
+     }
+-    // Beyond two sockets per worker, limit queued data per stream and
+-    // wake sleeping readers sooner. Keep the same receive headroom.
+-    if p.bidirectional && stream_count(p) > 2 * MAX_WORKERS {
+-        q.send = 512 * 1024
+-        q.wake = 256 * 1024
++    // Each grouped worker serves several sockets before returning to
++    // any one of them. Limit the data queued per stream and wake a
++    // sleeping group sooner, without shrinking receive headroom.
++    if stream_count(p) > MAX_WORKERS {
++        if p.extra_data == "send" || p.extra_data == "both" { q.send = 512 * 1024 }
++        if p.extra_data == "both" { q.wake = 256 * 1024 }
+     }
+     q
+ }

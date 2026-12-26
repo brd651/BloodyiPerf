@@ -13,10 +13,16 @@ priv struct Sample {
     rtt_us: u64 = 0,
     rttvar_us: u64 = 0,
     snd_cwnd: u64 = 0,
+    snd_wnd: u64 = 0,
+    pmtu: u64 = 0,
+    @std.Json(omit_empty) tcp_range: Option<TcpRange> = .None,
     unacked: u64 = 0,
     jitter: f64 = 0.0,
     jitter_pairs: u64 = 0,
+    gso_batches: u64 = 0,
+    gro_batches: u64 = 0,
     duplicates: u64 = 0,
+    @std.Json(omit_empty) udp_out_of_order: Option<u64> = .None,
     delivery_valid: bool = false,
     errors: u64 = 0,
     omitted_errors: u64 = 0,
@@ -28,9 +34,11 @@ priv struct Sample {
 
 @derive(std.Json)
 priv struct Results {
+    affinity: i64 = -1,
     task_pool_width: u64 = 0,
     stream_workers: u64 = 0,
     tx_method: str = "",
+    @std.Json(omit_empty) congestion_used: str = "",
     receive_lowat_bytes: u64 = 0,
     receive_buffer_request_bytes: u64 = 0,
     send_chunk_bytes: u64 = 0,
@@ -47,18 +55,27 @@ priv struct Results {
     socket_peak_bytes: Option<u64> = .None,
     send_limits: u64 = 0,
     receive_limits: u64 = 0,
-    server_output_text: str = "",
+    @std.Json(omit_empty) server_output_text: str = "",
 }
 
-@derive(std.Json, Copy)
+@derive(std.Json)
 priv struct Interval {
     start: f64, end: f64, sent_bytes: u64, received_bytes: u64,
     sent_bps: f64, received_bps: f64,
+    streams: Vec<IntervalRate> = [],
+    @std.Json(omit_empty) sum: Option<IntervalRate> = .None,
+    @std.Json(omit_empty) sum_bidir_reverse: Option<IntervalRate> = .None,
+    @std.Json(omit_empty) streams_truncated: Option<bool> = .None,
 }
 
 @derive(std.Json)
 priv struct Measurement {
     start: Parameters,
+    connections: Vec<Connection> = [],
+    started_ns: i64 = 0,
+    socket_settings: SocketReadings = SocketReadings {},
+    intervals_truncated: bool = false,
+    @std.Json(omit_empty, raw) server_output_json: str = "",
     latency_load: Option<LatencyReport> = .None,
     mtu: Vec<MtuPath> = [],
     connect_ns: u64 = 0,
@@ -71,28 +88,72 @@ priv struct Measurement {
 // The upstream protocol skips stream ID 2 for historical reasons.
 priv fn wire_id(index: u64) -> u64 { if index == 0 { 1 } else { index + 2 } }
 
-priv fn read_results(fd: std.os.Fd, mut input: Reader, p: Parameters) -> Results
+priv const RESULTS_LIMIT: u64 = 4194304
+
+@derive(std.Json)
+priv struct ResultFrame {
+    @std.Json(flatten) result: Results,
+    @std.Json(omit_empty, raw) server_output_json: str = "",
+}
+
+// Parse and compact peer JSON before embedding it in a one-line event.
+// A peer can supply whitespace, including newlines, between any tokens.
+priv fn server_object(text: str) -> str fails { std.sys.IoError } {
+    let doc = std.json.Doc.parse_with(text, std.json.ParseOptions { max_depth: 32 }) catch {
+        _ => fail std.sys.io(.Invalid, "server JSON")
+    }
+    if doc.root().kind() != .Object { fail std.sys.io(.Invalid, "expected server JSON object") }
+    doc.encode()
+}
+
+priv fn read_results(fd: std.os.Fd, mut input: Reader, p: Parameters, requested: bool) -> ResultFrame
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
-    let body = json_read(fd, mut input, 4194304)?
-    let result = std.json.decode<Results>(body) catch { _ => fail std.sys.io(.Invalid, "peer results") }
-    validate_streams(result, p)?
-    result
+    let body = json_read(fd, mut input, RESULTS_LIMIT)?
+    let frame = std.json.decode<ResultFrame>(body) catch { _ => fail std.sys.io(.Invalid, "peer results") }
+    validate_streams(frame.result, p)?
+    if !requested {
+        frame.server_output_json = ""
+        frame.result.server_output_text = ""
+    } else if !frame.server_output_json.is_empty() {
+        frame.server_output_json = server_object(frame.server_output_json)?
+    }
+    frame
+}
+
+priv fn server_results(m: Measurement, c: Config) -> str fails { std.sys.IoError } {
+    if m.start.get_server_output != 1 { return std.json.encode(m.local) }
+    let frame = ResultFrame { result: m.local.clone() }
+    if c.json || c.lines {
+        let end = end_json(m, false)
+        frame.server_output_json = report_json(m, c, false, end, false)
+        if frame.server_output_json.len() + std.json.encode(m.local).len() + 32 > RESULTS_LIMIT {
+            frame.server_output_json = report_json(m, c, false, end, true)
+        }
+    } else { frame.result.server_output_text = render_summary(m, c, false) }
+    let body = std.json.encode(frame)
+    if body.len() > RESULTS_LIMIT { fail std.sys.io(.Invalid, "server results exceed 4 MiB") }
+    body
 }
 
 priv fn validate_streams(result: Results, p: Parameters) fails { std.sys.IoError } {
-    if !std.f64.is_finite(result.cpu_util_total) || result.cpu_util_total < -1.0 ||
-        result.cpu_util_total > 1e7 || result.send_limits > 64 * 4294967296 ||
-        result.receive_limits > 64 * 4294967296 {
+    for percent in [result.cpu_util_total, result.cpu_util_user, result.cpu_util_system] {
+        if !std.f64.is_finite(percent) || percent < -1.0 || percent > 1e7 {
+            fail std.sys.io(.Invalid, "peer CPU utilization")
+        }
+    }
+    if result.congestion_used.len() > 15 { fail std.sys.io(.Invalid, "peer congestion control") }
+    if result.send_limits > 2 * MAX_PARALLEL * 4294967296 ||
+        result.receive_limits > 2 * MAX_PARALLEL * 4294967296 {
         fail std.sys.io(.Invalid, "peer resource counters")
     }
     if result.socket_peak_bytes is .Some(peak) {
-        if peak > 64 * 4 * 4294967296 { fail std.sys.io(.Invalid, "peer socket memory") }
+        if peak > 2 * MAX_PARALLEL * 4 * 4294967296 { fail std.sys.io(.Invalid, "peer socket memory") }
     }
     if result.streams.len() != stream_count(p) { fail std.sys.io(.Invalid, "stream count") }
     for i in 0..result.streams.len() {
         let item = result.streams[i]
         if item.id != wire_id(i) || item.omitted_packets > item.packets ||
-            item.bytes > std.u64.MAX / 64 || item.packets > std.u64.MAX / 64 ||
+            item.bytes > std.u64.MAX / (MAX_PARALLEL * 2) || item.packets > std.u64.MAX / (MAX_PARALLEL * 2) ||
             !std.f64.is_finite(item.end_time) || !std.f64.is_finite(item.jitter) ||
             (item.end_time > 0.0 && item.end_time < 1e-9) || item.end_time < 0.0 || item.end_time > 1e9 || item.jitter < 0.0 || item.jitter > 1e10 {
             fail std.sys.io(.Invalid, "peer stream result")
@@ -102,7 +163,7 @@ priv fn validate_streams(result: Results, p: Parameters) fails { std.sys.IoError
 
 priv fn output(c: Config, text: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
     let line = if c.timestamps && !c.json && !c.lines {
-        let time = std.time.format_rfc3339(std.sys.Clock.wall())
+        let time = timestamp_text(std.sys.Clock.wall(), c.timestamp_format) catch { _ => fail std.sys.io(.Invalid, "timestamp format") }
         let out = ""
         for part in text.lines() { out.push("$time $part\n") }
         out
@@ -140,8 +201,11 @@ priv fn interval_output(c: Config, sample: Interval)
     }
 }
 
-@derive(std.Json, Copy)
+@derive(std.Json)
 priv struct Totals {
+    start: f64 = 0.0,
+    end: f64 = 0.0,
+    sender: bool = false,
     bytes: u64 = 0,
     seconds: f64 = 0.0,
     bits_per_second: f64 = 0.0,
@@ -153,7 +217,8 @@ priv struct Totals {
 }
 
 priv fn totals(m: Measurement, client: bool, up: bool, sender: bool) -> Totals {
-    let total = Totals {}
+    let total = Totals { sender: if m.start.udp { sender } else { client == up } }
+    if m.start.sctp { total.retransmits = -1 }
     let valid_loss = true
     let valid_jitter = true
     for i in 0..m.local.streams.len() {
@@ -181,6 +246,7 @@ priv fn totals(m: Measurement, client: bool, up: bool, sender: bool) -> Totals {
             if sent > delivered { total.lost_packets += sent - delivered }
         }
     }
+    total.end = total.seconds
     if total.seconds > 0.0 { total.bits_per_second = total.bytes.to_f64() * 8.0 / total.seconds }
     if m.start.udp && !sender {
         total.packets = total.bytes / m.start.len + total.lost_packets
@@ -192,7 +258,7 @@ priv fn totals(m: Measurement, client: bool, up: bool, sender: bool) -> Totals {
 }
 
 priv fn render_summary(m: Measurement, c: Config, client: bool) -> str {
-    let proto = if m.start.udp { "UDP" } else { "TCP" }
+    let proto = transport_name(m.start)
     let out = "${c.title}$proto  ${m.start.parallel} stream(s) per direction\n"
     if c.verbose && m.local.task_pool_width > 0 {
         out.push("Local pool width ${m.local.task_pool_width}, ${m.local.stream_workers} stream workers\n")
@@ -252,28 +318,12 @@ priv fn emit(m: Measurement, c: Config, client: bool)
             output(c, "{\"event\":\"latency_load\",\"data\":${std.json.encode(report)}}\n")?
         }
     }
-    if c.json || c.lines {
-        let up = !m.start.reverse
-        let body = std.json.encode(m)
-        let doc = body[0..body.len() - 1].clone()
-        doc.push(",\"extra_data\":${std.json.encode(m.start.extra_data)},\"end\":{")
-        doc.push("\"sum_sent\":${std.json.encode(totals(m, client, up, true))}")
-        doc.push(",\"sum_received\":${std.json.encode(totals(m, client, up, false))}")
-        if m.start.udp { doc.push(",\"sum\":${std.json.encode(totals(m, client, up, false))}") }
-        doc.push(",\"cpu_utilization_percent\":{\"host_total\":${m.local.cpu_util_total},\"remote_total\":${m.peer.cpu_util_total}}")
-        if m.start.bidirectional {
-            doc.push(",\"sum_sent_bidir_reverse\":${std.json.encode(totals(m, client, false, true))}")
-            doc.push(",\"sum_received_bidir_reverse\":${std.json.encode(totals(m, client, false, false))}")
-        }
-        doc.push("}}")
-        if c.lines && !c.full {
-            let end = std.json.Cursor.new(doc).field("end") catch { _ => fail std.sys.io(.Invalid, "JSON result") }
-            let body = std.text.from_utf8_slice(end.raw()) catch { _ => fail std.sys.io(.Invalid, "JSON result") }
-            output(c, "{\"event\":\"end\",\"data\":$body}\n")?
-        } else if c.lines { output(c, "{\"event\":\"end\",\"data\":$doc}\n")? }
-        else { output(c, "$doc\n")? }
-    } else {
+    if c.json || c.lines { emit_json(m, c, client)? }
+    else {
         output(c, render_summary(m, c, client))?
-        if client && m.start.get_server_output == 1 { output(c, server_text(m.peer.server_output_text))? }
+        if client && m.start.get_server_output == 1 {
+            let text = if m.server_output_json.is_empty() { m.peer.server_output_text } else { m.server_output_json }
+            output(c, server_text(text))?
+        }
     }
 }

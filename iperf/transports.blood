@@ -1,0 +1,110 @@
+namespace bloodyiperf
+
+// Both transports use one-to-one stream sockets. The control channel stays
+// TCP. Linux support is checked at runtime, independently for each peer.
+priv fn transport_socket(v6: bool, p: Parameters) -> std.os.Fd from {}
+    needs { std.os.Libc, std.sys.Net, SocketFlags } fails { std.sys.IoError } {
+    let family = if v6 { std.os.AF_INET6 } else { std.os.AF_INET }
+    let proto: i32 = if p.sctp { 132 } else { 262 }
+    let raw = std.os.Libc.socket(family, std.os.SOCK_STREAM | std.os.SOCK_CLOEXEC, proto) catch {
+        e => fail std.sys.io_of(e.code, "${transport_name(p)} socket unavailable on this kernel")
+    }
+    let fd = std.os.from_raw(raw)
+    errdefer std.sys.Net.close_quiet(move fd)
+    if p.sctp && p.nstreams > 0 {
+        // SCTP_INITMSG.sinit_num_ostreams is a native-endian uint16.
+        let init = std.os.SockValue { bytes: [0u8; 128] }
+        std.bytes.store_u16_le_slice(mut init.bytes, 0, p.nstreams.to_u16())
+        let _ = SocketFlags.set_text(raw, 132, 2, init, 8) catch {
+            e => fail std.sys.io_of(e.code, "SCTP_INITMSG")
+        }
+    }
+    fd
+}
+
+// Addresses are endpoint-local. Never negotiate a remote bind list.
+// Bind once to allocate the port, then add each local address to that
+// association with Linux SCTP_SOCKOPT_BINDX_ADD (also used by sctp_bindx).
+priv fn bind_sctp(fd: std.os.Fd, names: Vec<str>, port: u64, v6: bool)
+    needs { std.os.Libc, std.sys.Net, std.sys.Dns, SocketFlags } fails { std.sys.IoError } {
+    let family = if v6 { 6u64 } else { 4u64 }
+    std.sys.Net.bind(fd, resolve_ip(names[0], port, family)?)?
+    let bound = std.sys.Net.local_port(fd)?.to_u64()
+    for i in 1..names.len() {
+        let (sa, len) = std.os.sockaddr_encode(resolve_ip(names[i], bound, family)?)
+        let _ = SocketFlags.add_address(fd.borrow().raw_fd(), 132, 100, sa, len) catch {
+            e => fail std.sys.io_of(e.code, "SCTP additional bind address")
+        }
+    }
+}
+
+priv fn transport_listener(addr: std.sys.SocketAddr, p: Parameters, c: Config) -> std.os.Fd from {}
+    needs { std.os.Libc, std.sys.Net, std.sys.Dns, SocketFlags } fails { std.sys.IoError } {
+    let fd = transport_socket(addr.is_v6(), p)?
+    errdefer std.sys.Net.close_quiet(move fd)
+    bind_device(fd, c.device)?
+    option(fd, std.os.SOL_SOCKET, std.os.SO_REUSEADDR, 1)?
+    if p.window > 0 || p.MSS > 0 { configure_socket(fd, p, addr.is_v6())? }
+    if p.sctp && !c.xbind.is_empty() { bind_sctp(fd, c.xbind, addr.port().to_u64(), addr.is_v6())? }
+    else { std.sys.Net.bind(fd, addr)? }
+    let _ = std.os.Libc.listen(fd.borrow().raw_fd(), 256) catch {
+        e => fail std.sys.io_of(e.code, "${transport_name(p)} listen")
+    }
+    fd
+}
+
+priv fn check_mptcp(fd: std.os.Fd) needs { std.os.Libc } fails { std.sys.IoError } {
+    let info = std.os.SockValue { bytes: [0u8; 128] }
+    let len = std.os.SockLen { len: 128 }
+    let _ = std.os.Libc.getsockopt(fd.borrow().raw_fd(), 284, 1, mut info, mut len) catch {
+        e => fail std.sys.io_of(e.code, "MPTCP_INFO unavailable, check peer support")
+    }
+    if len.len < 12 || (std.bytes.load_u32_le(info.bytes, 8) & 1) != 0 {
+        fail std.sys.io(.Invalid, "MPTCP fell back to TCP")
+    }
+}
+
+// The first word after the IPv6 port is sin6_flowinfo. Request a shared
+// label for this destination before passing it in network order to connect.
+priv fn label_request(address: std.os.SockAddrIn, label: u64) -> std.os.SockValue {
+    let req = std.os.SockValue { bytes: [0u8; 128] }
+    for i in 0..16 { req.bytes[i] = address.zero[i] }
+    std.bytes.store_u32_be_slice(mut req.bytes, 16, label.to_u32())
+    req.bytes[21] = 255 // IPV6_FL_S_ANY
+    req.bytes[22] = 1   // IPV6_FL_F_CREATE
+    req
+}
+
+priv fn start_connect(fd: std.os.Fd, addr: std.sys.SocketAddr, label: u64)
+    needs { std.os.Libc, SocketFlags } fails { std.os.Errno } {
+    if label == 0 { return std.os.connect_fd(fd, addr)? }
+    let (sa, len) = std.os.sockaddr_encode(addr)
+    let _ = SocketFlags.set_text(fd.borrow().raw_fd(), 41, 32, label_request(sa, label), 32)?
+    std.os.set_option(fd, 41, 33, 1)?
+    sa.addr = std.os.htonl(label.to_u32())
+    let _ = std.os.Libc.connect(fd.borrow().raw_fd(), sa, len)?
+}
+
+// Blood's TCP accept/connect wrappers also configure TCP_NODELAY. SCTP
+// needs its own socket level. Check SO_ERROR after readiness instead.
+priv fn accept_sctp(listener: std.os.Fd, mut incoming: Reader) -> std.os.Fd from {}
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc } fails { std.sys.IoError } {
+    let deadline = std.sys.Clock.now() + IDLE_NS
+    while readable(mut incoming, deadline)? {
+        let addr = std.os.sockaddr_in(0, 0)
+        let size = std.os.SockLen { len: 128 }
+        let raw = std.os.Libc.accept(listener.borrow().raw_fd(), mut addr, mut size) catch {
+            e => {
+                let err = std.sys.io_of(e.code, "SCTP accept")
+                if err.kind == .WouldBlock || err.is_interrupted() { continue }
+                fail err
+            }
+        }
+        let fd = std.os.from_raw(raw)
+        errdefer std.sys.Net.close_quiet(move fd)
+        let _ = std.os.Libc.fcntl(raw, std.os.F_SETFD, 1) catch { e => fail std.sys.io_of(e.code, "SCTP close-on-exec") }
+        std.sys.Net.set_nonblocking(fd, true)?
+        return fd
+    }
+    fail std.sys.io(.TimedOut, "SCTP accept")
+}

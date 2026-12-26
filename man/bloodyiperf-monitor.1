@@ -1,4 +1,4 @@
-.TH BLOODYIPERF\-MONITOR 1 "2026-12-25" "BloodyiPerf 1.6.0" "User Commands"
+.TH BLOODYIPERF\-MONITOR 1 "2026-12-26" "BloodyiPerf 1.9.0" "User Commands"
 .SH NAME
 bloodyiperf\-monitor \- capture Linux resource use during a BloodyiPerf loopback test
 .SH SYNOPSIS
@@ -13,7 +13,16 @@ bloodyiperf\-monitor \- capture Linux resource use during a BloodyiPerf loopback
 .B bloodyiperf\-monitor \-\-report
 .I run_directory
 .br
+.B bloodyiperf\-monitor \-\-options\-report
+.I directory
+.br
 .B bloodyiperf\-monitor \-\-compare
+.RI [ trials.csv ]
+.I earlier_directory
+.RI [ earlier_directory... ]
+.I current_directory
+.br
+.B bloodyiperf\-monitor \-\-compare\-streams
 .I earlier_directory
 .RI [ earlier_directory... ]
 .I current_directory
@@ -74,10 +83,22 @@ Interface and block device counters include unrelated system activity.
 Read summary.csv and the full results of the project's 55-session
 run\-streams.sh suite. Write one JSON report for the offline dashboard.
 .TP
-.BI \-\-compare " earlier_directory ... current_directory"
-Read two to eight different versions of the scaling suite, oldest first.
+.BI \-\-options\-report " directory"
+Read the separate 21-session performance suite and write a JSON report
+covering high stream counts, UDP offload and SCTP.
+.TP
+.BI \-\-compare " [trials.csv] earlier_directory ... current_directory"
+Read two to eight saved inputs, oldest first. The first input may be the
+published trials.csv containing the iperf3 3.22.2 reference. The other
+inputs are scaling suite directories.
 Compare the seven default TCP workloads from three runs each.
 Write a JSON report with medians, individual rates and retransmission totals.
+.TP
+.BI \-\-compare\-streams " earlier_directory ... current_directory"
+Read the extended subdirectory of each scaling suite. Compare duplex TCP
+at 32, 64 and 128 streams per direction. Each trial must include activity
+on every data socket. The output includes raw sender retransmits, duplicate
+reports, throughput and retransmits per TiB sent by both endpoints.
 .TP
 .BR \-h ", " \-\-help ", " \-v ", " \-\-version
 Print usage or version and exit.

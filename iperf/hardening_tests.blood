@@ -20,7 +20,7 @@ test "payloads and logs reject aliases before output" {
 }
 
 test "transfer preflight leaves an aliased source intact and a reverse destination absent" {
-    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         let dir = "/tmp/bloodyiperf-paths-${run_id()?}"
         std.sys.Fs.create_dir_mode(dir,448)?
         defer std.sys.Fs.remove_tree(dir)?
@@ -140,7 +140,7 @@ test "a final successful send is visible after worker stop" {
 }
 
 test "auto and explicit buffers share transport policy" {
-    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         let c = parse_config(["--local","--window-sweep","auto,1M","-t","1"])?
         assert negotiate(Config {},parameters_json(c))?.controlled_buffers
         let t = lab_trial(c)

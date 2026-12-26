@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run from the project root after bench/run-streams.sh. All peers use loopback.
 set -eu
-out=${1:?Usage: sh bench/run-diagnostics.sh NEW_DIRECTORY RESOURCE_DIRECTORY [ARCHIVED_RESOURCE_DIRECTORY...]}
+out=${1:?Usage: sh bench/run-diagnostics.sh NEW_DIRECTORY RESOURCE_DIRECTORY [TRIALS.csv] [ARCHIVED_RESOURCE_DIRECTORY...]}
 resources=${2:?Supply the directory with the current summary.csv and raw runs}
 version=$(awk -F '"' '/^[[:space:]]*version:/ {print $2}' package.blood)
 test "$(./bloodyiperf --version)" = "BloodyiPerf $version" || { echo 'Rebuild BloodyiPerf first' >&2; exit 1; }
@@ -13,6 +13,20 @@ failed=0
 add_report() {
     if test -n "$files"; then files="$files,"; fi
     files="$files$out/$1.json"
+}
+
+compare_streams() {
+    # Only releases with an extended suite have comparable 32/64/128 data.
+    # Save the matching arguments without splitting paths containing spaces.
+    for previous in "$@"; do
+        shift
+        if test -f "$previous/extended/summary.csv"; then set -- "$@" "$previous"; fi
+    done
+    if test "$#" -eq 0; then return; fi
+    ./bench/monitor --compare-streams "$@" "$resources" > "$out/scaling-data.json"
+    grep -Fq "\"version\":\"BloodyiPerf $version\"" "$out/scaling-data.json" || { echo "Use the current build's extended measurements" >&2; exit 1; }
+    ./bloodyiperf --dashboard "$out/scaling-data.json" --graph "$out/scaling.html" -J > "$out/scaling.json"
+    add_report scaling
 }
 
 capture() {
@@ -32,12 +46,19 @@ grep -Fq "\"version\":\"BloodyiPerf $version\"" "$out/medians.json" || { echo "U
 # Compare the stored counters only. No archived executable is needed.
 if test "$#" -gt 2; then
     shift 2
+    if test -f "$resources/extended/summary.csv"; then compare_streams "$@"; fi
     ./bench/monitor --compare "$@" "$resources" > "$out/versions.json"
     ./bloodyiperf --dashboard "$out/versions.json" --graph "$out/comparison.html" -J > "$out/comparison.json"
     add_report comparison
 fi
 ./bloodyiperf --dashboard "$out/medians.json" --graph "$out/benchmarks.html" -J > "$out/benchmarks.json"
 add_report benchmarks
+if test -f "$resources/extended/summary.csv"; then
+    ./bench/monitor --options-report "$resources/extended" > "$out/options.json"
+    grep -Fq "\"version\":\"BloodyiPerf $version\"" "$out/options.json" || { echo "Use the current build's extended measurements" >&2; exit 1; }
+    ./bloodyiperf --dashboard "$out/options.json" --graph "$out/options.html" -J > "$out/performance.json"
+    add_report performance
+fi
 capture streams --local --optimize-streams --bidir -t 1
 capture timeline --local --tcp-timeline --bidir -P 4 -t 4 -i 0.1
 capture buffers --local --optimize-buffers -6 -t 2

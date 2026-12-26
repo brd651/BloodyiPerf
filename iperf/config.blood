@@ -1,12 +1,23 @@
 namespace bloodyiperf
 
-priv const MAX_PARALLEL: u64 = 32
+priv const MAX_PARALLEL: u64 = 128
 
 // JSON names here are part of the iperf3 control protocol.
 @derive(std.Json)
 priv struct Parameters {
     tcp: bool = true,
     udp: bool = false,
+    sctp: bool = false,
+    mptcp: bool = false,
+    nstreams: u64 = 0,
+    server_affinity: i64 = -1,
+    pacing_timer: u64 = 0,
+    flowlabel: u64 = 0,
+    gso: u64 = 0,
+    gro: u64 = 0,
+    gso_dg_size: u64 = 0,
+    gso_bf_size: u64 = 0,
+    gro_bf_size: u64 = 0,
     parallel: u64 = 1,
     reverse: bool = false,
     bidirectional: bool = false,
@@ -57,6 +68,12 @@ priv fn upload(p: Parameters, i: u64) -> bool {
 }
 
 priv fn valid_parameters(p: Parameters) -> bool {
+    if !(p.tcp || p.udp || p.sctp) || (p.tcp && p.udp) || (p.sctp && (p.tcp || p.udp)) ||
+        (p.mptcp && !p.tcp) || p.server_affinity < -1 || p.server_affinity >= 1024 ||
+        p.pacing_timer > 2147483647 || p.flowlabel > 0xfffff || p.nstreams > 65535 ||
+        (p.nstreams > 0 && !p.sctp) || !valid_offload(p) { return false }
+    if p.sctp && (p.zerocopy != 0 || p.copy_tx || p.skip_rx_copy != 0 ||
+        !p.congestion.is_empty() || p.dont_fragment != 0 || p.monitor_sockets) { return false }
     if !p.classes.is_empty() {
         if p.classes.len() != p.parallel || !p.udp { return false }
         for tos in p.classes { if tos > 252 || tos % 4 != 0 { return false } }
@@ -72,7 +89,7 @@ priv fn valid_parameters(p: Parameters) -> bool {
         (p.time == 0 && ((p.num > 0) != (p.blockcount > 0)))
     let minimum: u64 = if p.udp_counters_64bit == 1 { 16 } else { 12 }
     (!p.one_way || p.latency_load) && (p.mtu_limit == 0 || (p.mtu_limit >= 64 && p.mtu_limit <= 65535 && p.udp)) &&
-        limits && (!p.latency_load || p.time > 0) && p.tcp != p.udp && !(p.reverse && p.bidirectional) &&
+        limits && (!p.latency_load || p.time > 0) && !(p.reverse && p.bidirectional) &&
         p.time <= 3600 && p.omit <= 60 && p.parallel >= 1 && p.parallel <= MAX_PARALLEL &&
         p.len > 0 && p.len <= 1048576 && (!p.udp || (p.len >= minimum && p.len <= MAX_SIZE)) &&
         p.window <= 536870912 && p.MSS <= 65535 && p.TOS <= 255 && p.udp_counters_64bit <= 1 &&
@@ -98,12 +115,20 @@ priv struct CapacityOptions {
 
 priv struct Config {
     server: bool = false,
+    auth: AuthOptions = AuthOptions {},
+    daemon: bool = false,
+    daemon_child: bool = false,
+    debug: u64 = 0,
     once: bool = false,
     local_run: bool = false,
     host: str = "",
     bind_ip: str = "",
     device: str = "",
+    xbind: Vec<str> = [],
     keepalive: bool = false,
+    keepalive_values: [u64; 3] = [0u64; 3],
+    timestamp_format: str = "",
+    info: str = "",
     port: u64 = 5201,
     cport: u64 = 0,
     family: u64 = 0,
@@ -114,15 +139,19 @@ priv struct Config {
     interval: u64 = SECOND,
     scale: str = "m",
     logfile: str = "",
+    pidfile: str = "",
     latency_graph: str = "",
     discover: bool = false,
     capacity: CapacityOptions = CapacityOptions {},
     capacity_graph: str = "",
     auto_block: bool = false,
+    auto_udp: bool = false,
+    affinity: i64 = -1,
     title: str = "",
     idle: u64 = 0,
     max_time: u64 = 0,
     max_rate: u64 = 0,
+    rate_window: u64 = 0,
     connect_ms: u64 = 5000,
     receive_ms: u64 = 120000,
     send_ms: u64 = 0,
@@ -189,66 +218,133 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
     let c = Config {}
     let p = Parameters {}
     let i: u64 = 0
+    if !args.is_empty() && args[0] == DAEMON_CHILD { c.daemon_child = true; i = 1 }
     let roles: u64 = 0
     let limits: u64 = 0
     let sized = false
     let rated = false
     let tuning = false
     let lab = LabOptions {}
+    let pos = 1u64
     while i < args.len() {
-        let flag = args[i]
-        i += 1
-        match flag {
-            "-s" | "--server" => { c.server = true; roles += 1; continue }
-            "--local" => { c.local_run = true; roles += 1; continue }
-            "-1" | "--one-off" => { c.once = true; continue }
-            "-4" | "--version4" => { c.family = 4; continue }
-            "-6" | "--version6" => { c.family = 6; continue }
-            "-u" | "--udp" => { p.udp = true; p.tcp = false; continue }
-            "-R" | "--reverse" => { p.reverse = true; continue }
-            "--bidir" => { p.bidirectional = true; continue }
-            "--latency-load" => { p.latency_load = true; continue }
-            "--one-way" => { select_lab(mut lab, "One-way delay")?; continue }
-            "--failover" => { select_lab(mut lab, "Failover")?; continue }
-            "--fairness" => { select_lab(mut lab, "Fairness")?; continue }
-            "--optimize-streams" => { select_lab(mut lab, "Stream optimizer")?; continue }
-            "--tcp-timeline" => { select_lab(mut lab, "TCP timeline")?; continue }
-            "--optimize-buffers" => { select_lab(mut lab, "Buffer optimizer")?; continue }
-            "--udp-sequence" | "--udp-forensics" => { select_lab(mut lab, "UDP sequence")?; continue }
-            "--compare-cc" => { select_lab(mut lab, "Congestion control")?; continue }
-            "--discover-pps" => { select_lab(mut lab, "Packet rate")?; continue }
-            "--duplex-penalty" => { select_lab(mut lab, "Duplex penalty")?; continue }
-            "--dual-stack" => { select_lab(mut lab, "Dual stack")?; continue }
-            "--latency-budget" => { select_lab(mut lab, "RTT deadlines")?; continue }
-            "--discover-mtu" => { select_lab(mut lab, "MTU")?; continue }
-            "--discover-capacity" => { c.discover = true; continue }
-            "-N" | "--no-delay" => { p.nodelay = true; continue }
-            "-Z" | "--zerocopy" => { p.zerocopy = 1; continue }
-            "--copy-tx" => { p.copy_tx = true; continue }
-            "--skip-rx-copy" => { p.skip_rx_copy = 1; continue }
-            "--cntl-ka" => { c.keepalive = true; continue }
-            "--dont-fragment" => { p.dont_fragment = 1; continue }
-            "--sync" => { c.sync = true; continue }
-            "--timestamps" => { c.timestamps = true; continue }
-            "--forceflush" => continue,
-            "-V" | "--verbose" => { c.verbose = true; continue }
-            "--json-stream-full-output" => { c.full = true; continue }
-            "--repeating-payload" => { p.repeating_payload = 1; continue }
-            "--udp-counters-64bit" => { p.udp_counters_64bit = 1; continue }
-            "--get-server-output" => { p.get_server_output = 1; continue }
-            "-J" | "--json" => { c.json = true; continue }
-            "--json-stream" => { c.lines = true; continue }
-            _ => {}
+        let (flag, attached) = option_token(args[i], mut pos)?
+        if pos == 1 { i += 1 }
+        if flag == "-d" || flag == "--debug" {
+            c.debug = if attached is .Some(level) { std.num.parse_u64(level) ?? 5 } else { 4 }
+            if c.debug > 4 { fail Usage { message: "use --debug=0..4" } }
+            continue
         }
-        if i >= args.len() { fail Usage { message: "unknown option or missing value '$flag'" } }
-        let value = args[i]
-        i += 1
+        if flag == "--cntl-ka" {
+            c.keepalive = true
+            if attached is .Some(spec) { c.keepalive_values = keepalive_options(spec)? }
+            continue
+        }
+        if flag == "--timestamps" {
+            c.timestamps = true
+            if attached is .Some(spec) {
+                let _ = timestamp_text(std.time.Timestamp { ns: 0 }, spec)?
+                c.timestamp_format = spec.clone()
+            }
+            continue
+        }
+        if attached is .None {
+            match flag {
+                "-h" | "--help" => return Config { info: HELP },
+                "-v" | "--version" => return Config { info: PRODUCT_VERSION },
+                "-s" | "--server" => { c.server = true; roles += 1; continue }
+                "--local" => { c.local_run = true; roles += 1; continue }
+                "-D" | "--daemon" => { c.daemon = true; continue }
+                "-1" | "--one-off" => { c.once = true; continue }
+                "-4" | "--version4" => { c.family = 4; continue }
+                "-6" | "--version6" => { c.family = 6; continue }
+                "-u" | "--udp" => { p.udp = true; p.tcp = false; continue }
+                "--sctp" => { p.sctp = true; p.tcp = false; continue }
+                "-m" | "--mptcp" => { p.mptcp = true; continue }
+                "--gsro" => { p.gso = 1; p.gro = 1; continue }
+                "-R" | "--reverse" => { p.reverse = true; continue }
+                "--bidir" => { p.bidirectional = true; continue }
+                "--latency-load" => { p.latency_load = true; continue }
+                "--one-way" => { select_lab(mut lab, "One-way delay")?; continue }
+                "--failover" => { select_lab(mut lab, "Failover")?; continue }
+                "--fairness" => { select_lab(mut lab, "Fairness")?; continue }
+                "--optimize-streams" => { select_lab(mut lab, "Stream optimizer")?; continue }
+                "--tcp-timeline" => { select_lab(mut lab, "TCP timeline")?; continue }
+                "--optimize-buffers" => { select_lab(mut lab, "Buffer optimizer")?; continue }
+                "--udp-sequence" | "--udp-forensics" => { select_lab(mut lab, "UDP sequence")?; continue }
+                "--compare-cc" => { select_lab(mut lab, "Congestion control")?; continue }
+                "--discover-pps" => { select_lab(mut lab, "Packet rate")?; continue }
+                "--duplex-penalty" => { select_lab(mut lab, "Duplex penalty")?; continue }
+                "--dual-stack" => { select_lab(mut lab, "Dual stack")?; continue }
+                "--latency-budget" => { select_lab(mut lab, "RTT deadlines")?; continue }
+                "--discover-mtu" => { select_lab(mut lab, "MTU")?; continue }
+                "--discover-capacity" => { c.discover = true; continue }
+                "-N" | "--no-delay" => { p.nodelay = true; continue }
+                "-Z" | "--zerocopy" => { p.zerocopy = 1; continue }
+                "--copy-tx" => { p.copy_tx = true; continue }
+                "--skip-rx-copy" => { p.skip_rx_copy = 1; continue }
+                "--dont-fragment" => { p.dont_fragment = 1; continue }
+                "--sync" => { c.sync = true; continue }
+                "--forceflush" => continue,
+                "-V" | "--verbose" => { c.verbose = true; continue }
+                "--json-stream-full-output" => { c.full = true; continue }
+                "--repeating-payload" => { p.repeating_payload = 1; continue }
+                "--udp-counters-64bit" => { p.udp_counters_64bit = 1; continue }
+                "--get-server-output" => { p.get_server_output = 1; continue }
+                "-J" | "--json" => { c.json = true; continue }
+                "--json-stream" => { c.lines = true; continue }
+                _ => {}
+            }
+        }
+        let value = match attached {
+            .Some(v) => v,
+            .None => {
+                if i >= args.len() { fail Usage { message: "unknown option or missing value '$flag'" } }
+                i += 1
+                args[i - 1].clone()
+            }
+        }
         if flag.starts_with("--capacity-") { tuning = true }
         match flag {
-            "-c" | "--client" => { c.host = value.clone(); roles += 1 }
+            "-c" | "--client" => { c.host = endpoint_name(mut c, value)?; roles += 1 }
             "-p" | "--port" => c.port = quantity(value, 1)?,
-            "-B" | "--bind" => c.bind_ip = value.clone(),
-            "--bind-dev" => c.device = value.clone(),
+            "-B" | "--bind" => c.bind_ip = endpoint_name(mut c, value)?,
+            "--bind-dev" => select_device(mut c, value)?,
+            "--username" | "--rsa-public-key-path" | "--rsa-private-key-path" | "--authorized-users-path" => {
+                if value.is_empty() { fail Usage { message: "empty authentication option" } }
+                match flag {
+                    "--username" => c.auth.username = value.clone(),
+                    "--rsa-public-key-path" => c.auth.public_key = value.clone(),
+                    "--rsa-private-key-path" => c.auth.private_key = value.clone(),
+                    _ => c.auth.users = value.clone(),
+                }
+            }
+            "--time-skew-threshold" => {
+                c.auth.explicit_skew = true
+                c.auth.skew = quantity(value, 1)?
+            }
+            "-X" | "--xbind" => {
+                if value.is_empty() || c.xbind.contains(value) {
+                    fail Usage { message: "specify distinct local SCTP addresses with -X" }
+                }
+                c.xbind.push(value.clone())
+            }
+            "-A" | "--affinity" => {
+                let cpus = value.split(",")
+                if cpus.len() == 0 || cpus.len() > 2 { fail Usage { message: "use -A CPU or -A CPU,SERVER_CPU" } }
+                c.affinity = cpu_number(cpus[0])?
+                if cpus.len() == 2 { p.server_affinity = cpu_number(cpus[1])? }
+            }
+            "-L" | "--flowlabel" => {
+                let hex = value.starts_with("0x") || value.starts_with("0X")
+                p.flowlabel = if hex { std.num.parse_u64_radix(value[2..value.len()], 16) ?? 0 }
+                    else { std.num.parse_u64(value) ?? 0 }
+                if p.flowlabel == 0 || p.flowlabel > 0xfffff { fail Usage { message: "IPv6 flow label must be 1..0xfffff" } }
+            }
+            "--nstreams" => {
+                p.nstreams = quantity(value, 1)?
+                if p.nstreams == 0 { fail Usage { message: "use 1..65535 SCTP streams" } }
+            }
+            "--pacing-timer" => p.pacing_timer = quantity(value, 1000)?,
             "-C" | "--congestion" => p.congestion = value.clone(),
             "-F" | "--file" => c.file = value.clone(),
             "--cport" => c.cport = quantity(value, 1)?,
@@ -263,7 +359,7 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
             "-M" | "--set-mss" => p.MSS = quantity(value, 1)?,
             "-S" | "--tos" => p.TOS = traffic_class(value, false)?,
             "--dscp" => p.TOS = traffic_class(value, true)?,
-            "-b" | "--bitrate" => {
+            "-b" | "--bitrate" | "--bandwidth" => {
                 let parts = value.split("/")
                 if parts.len() > 2 { fail Usage { message: "invalid bitrate" } }
                 p.bandwidth = quantity(parts[0], 1000)?
@@ -281,6 +377,10 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
             "-T" | "--title" => c.title = value.clone(),
             "--extra-data" => p.extra_data = value.clone(),
             "--logfile" => c.logfile = value.clone(),
+            "-I" | "--pidfile" => {
+                if value.is_empty() { fail Usage { message: "supply a new PID file path" } }
+                c.pidfile = value.clone()
+            }
             "--dashboard" => { select_lab(mut lab, "Dashboard")?; lab.files = value.split(","); roles += 1; c.local_run = true }
             "--mesh" => { select_lab(mut lab, "Mesh")?; lab.names = value.split(","); roles += 1; c.local_run = true }
             "--mesh-peers" => lab.peers = value.split(","),
@@ -331,7 +431,19 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
                 c.max_file_bytes = quantity(value, 1024)?
                 if c.max_file_bytes == 0 { fail Usage { message: "file budget must be positive" } }
             }
-            "--server-bitrate-limit" => c.max_rate = quantity(value, 1000)?,
+            "--server-bitrate-limit" => {
+                let parts = value.split("/")
+                if parts.is_empty() || parts.len() > 2 { fail Usage { message: "use --server-bitrate-limit RATE[/SECONDS]" } }
+                c.max_rate = quantity(parts[0], 1000)?
+                c.rate_window = 0
+                if parts.len() == 2 {
+                    let seconds = std.num.parse_f64(parts[1]) ?? -1.0
+                    if c.max_rate == 0 || !(seconds >= 0.1 && seconds <= 60.0) {
+                        fail Usage { message: "use a positive rate and an averaging window of 0.1 to 60 seconds" }
+                    }
+                    c.rate_window = (seconds * 1e9).to_u64()
+                }
+            }
             "--connect-timeout" => c.connect_ms = quantity(value, 1)?,
             "--rcv-timeout" => c.receive_ms = quantity(value, 1)?,
             "--snd-timeout" => c.send_ms = quantity(value, 1)?,
@@ -340,17 +452,41 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
     }
     c.lab = lab
     lab_defaults(mut c, mut p, sized, rated, limits)?
+    if p.flowlabel > 0 {
+        if c.family == 4 || c.lab.mode == "Dual stack" { fail Usage { message: "--flowlabel requires IPv6" } }
+        c.family = 6
+    }
+    if (p.sctp || p.mptcp || p.gso == 1) && (!c.lab.mode.is_empty() || c.discover) {
+        fail Usage { message: "select SCTP, MPTCP or UDP offload for a throughput test" }
+    }
+    if !c.xbind.is_empty() && !p.sctp && !c.server { fail Usage { message: "-X requires --sctp or -s" } }
+    if p.sctp {
+        if !sized { p.len = 65536 }
+        if !c.file.is_empty() || c.send_ms != 0 { fail Usage { message: "SCTP cannot use -F or --snd-timeout" } }
+    }
+    if p.gso == 1 && !p.udp { fail Usage { message: "--gsro requires -u" } }
     if p.udp {
-        if !sized && c.lab.mode.is_empty() { p.len = 1200 }
+        if !sized && c.lab.mode.is_empty() {
+            c.auto_udp = !c.discover
+            p.len = if c.auto_udp { 1460 } else { 1200 }
+        }
         if !rated && c.lab.mode.is_empty() { p.bandwidth = 1000000 }
+        if p.gso == 1 && p.len > 0 && p.len <= MAX_SIZE { size_offload(mut p) }
     }
     if roles != 1 || (!c.server && !c.local_run && c.host.is_empty()) {
         fail Usage { message: "specify exactly one of -c HOST, -s, --local" }
     }
+    if (c.daemon && !c.server) || (c.daemon_child && !c.daemon) { fail Usage { message: "--daemon requires -s" } }
+    check_auth_options(c)?
+    if c.rate_window > 0 && !c.server && !c.local_run { fail Usage { message: "set the averaging window on the server" } }
     if c.port == 0 || c.port > 65535 || c.cport > 65535 || c.idle > 86400 ||
         c.connect_ms == 0 || c.connect_ms > 3600000 || c.receive_ms == 0 || c.receive_ms > 3600000 ||
         c.scale.len() != 1 || !"kmgtKMGT".contains(c.scale) {
         fail Usage { message: "invalid port, format or timeout" }
+    }
+    if !c.pidfile.is_empty() && (c.pidfile == c.file || c.pidfile == c.logfile ||
+        c.pidfile == c.lab.graph || c.pidfile == c.latency_graph || c.pidfile == c.capacity_graph) {
+        fail Usage { message: "use a separate new PID file" }
     }
     if !c.file.is_empty() && c.file == c.logfile { fail Usage { message: "use separate transfer and log files" } }
     if c.server && !c.file.is_empty() {
@@ -386,12 +522,12 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
     if !c.latency_graph.is_empty() && (c.latency_graph == c.logfile || c.latency_graph == c.file) {
         fail Usage { message: "use a separate new file for the latency graph" }
     }
-    if c.device.len() > 15 { fail Usage { message: "interface name too long" } }
     if !c.file.is_empty() && (p.udp || p.parallel > 1 || p.bidirectional || (c.sync && !c.server && !p.reverse) ||
         (p.skip_rx_copy == 1 && p.reverse)) {
         fail Usage { message: "-F requires a single one-way TCP stream, --sync requires a receiver" }
     }
-    if c.server && (limits > 0 || p.udp || p.reverse || p.bidirectional || p.parallel != 1 || rated || sized || p.copy_tx) {
+    if c.server && (limits > 0 || !p.tcp || p.mptcp || p.flowlabel > 0 || p.server_affinity >= 0 ||
+        p.pacing_timer > 0 || p.reverse || p.bidirectional || p.parallel != 1 || rated || sized || p.copy_tx) {
         fail Usage { message: "set protocol, duration, rate and streams on the client" }
     }
     if c.send_ms > 2147483647 || limits > 1 || !valid_parameters(p) || c.cport + stream_count(p) > 65536 {

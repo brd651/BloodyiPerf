@@ -4,8 +4,9 @@
 [Benchmark results](results/2026-12-24-hardening/REPORT.md) ·
 [Regression tests](iperf/hardening_tests.blood)
 
-Use 1.5.0 at both ends for the new delivery and buffer checks. The server
-still accepts unauthenticated connections. Restrict it to authorized peers
+Use 1.5.0 or later at both ends for the delivery and buffer checks.
+Starting in 1.9.0, [optional RSA authentication](README.md#rsa-authentication-daemon-mode-and-debug-levels)
+can restrict the iperf3 listener. The default accepts unauthenticated connections. Restrict it to authorized peers
 on a trusted network. Server policy is local and is never taken from a
 remote file path.
 
@@ -39,6 +40,9 @@ remote file path.
    a shared allowance. The allowance refills at 105% of the cap to allow
    pacing variation and holds at most 100 ms of the configured rate or one
    payload block per socket, whichever is larger. An excess ends the session.
+   In 1.8.0 an explicit `RATE/SECONDS` adds a rolling average check using
+   actual elapsed time and at most 600 checkpoints. The per-operation
+   allowance remains active even with interval reporting disabled.
    This measures payload processed by BloodyiPerf. Network-layer shaping
    and control traffic are outside its scope.
 
@@ -89,12 +93,21 @@ remote file path.
 8. **Server text.** Human-readable `--get-server-output` prefixes each
    line, escapes terminal controls and special direction characters, and
    caps the displayed text at 64 KiB. The [JSON report](iperf/report.blood)
-   preserves the original string.
+   preserves the original string. Structured server output is parsed as
+   one object with a maximum depth of 32 and re-encoded before inclusion
+   in a line-delimited event. The complete control frame remains limited
+   to 4 MiB.
 
 9. **Control reads.** [TCP framing](tcp.blood) reuses the connection's
    poll registration and scratch buffer. Parallel load measurement keeps
    a separate reader local to its coordinator. Control buffers grow on
    demand. Bounded reads stop at frame boundaries and retain their timeout.
+
+The optional PID file uses exclusive creation and stays open throughout
+the test. Cleanup checks that its name still refers to the original file.
+Store it in a private directory because checking an inode and unlinking
+a path are separate operations. Check for a live process after an abrupt
+exit before removing a stale PID file.
 
 ## Verification
 

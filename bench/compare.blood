@@ -5,7 +5,7 @@ namespace monitor
 priv fn comparison_sample(data: BenchRun, mut s: Vec<f64>) fails { std.sys.IoError } {
     let p = data.start
     let n = if p.bidirectional { p.parallel * 2 } else { p.parallel }
-    if p.len != 131072 || p.window != 0 || p.bandwidth != 0 || p.MSS != 0 ||
+    if n == 0 || p.len != 131072 || p.window != 0 || p.bandwidth != 0 || p.MSS != 0 ||
         p.skip_rx_copy != 0 || !p.congestion.is_empty() || s[7] <= 0.0 ||
         data.local.streams.len() != n || data.peer.streams.len() != n {
         fail std.sys.io(.Invalid, "different TCP benchmark settings or incomplete sample")
@@ -14,12 +14,17 @@ priv fn comparison_sample(data: BenchRun, mut s: Vec<f64>) fails { std.sys.IoErr
     let bytes = 0.0
     let dups = 0.0
     let reordered = 0.0
+    let sent = 0.0
+    let rtt = 0.0
     for i in 0..n {
         let tx = if i < p.parallel { data.local.streams[i] } else { data.peer.streams[i] }
         let rx = if i < p.parallel { data.peer.streams[i] } else { data.local.streams[i] }
         if tx.retransmits < 0 || tx.retransmitted_bytes < 0 || tx.dsack_dups < 0 || rx.out_of_order_segments < 0 {
             fail std.sys.io(.Invalid, "missing TCP socket counters")
         }
+        if tx.bytes == 0 || rx.bytes == 0 { fail std.sys.io(.Invalid, "inactive TCP socket in comparison") }
+        sent += tx.bytes.to_f64()
+        rtt += tx.rtt_us.to_f64()
         retrans += tx.retransmits.to_f64()
         bytes += tx.retransmitted_bytes.to_f64()
         dups += tx.dsack_dups.to_f64()
@@ -30,6 +35,8 @@ priv fn comparison_sample(data: BenchRun, mut s: Vec<f64>) fails { std.sys.IoErr
     s.push(dups)
     s.push(reordered)
     s.push(s[0] * 100.0 / s[7])
+    s.push(retrans * 1099511627776.0 / sent)
+    s.push(rtt / n.to_f64())
 }
 
 priv fn comparison_metrics(samples: [Vec<f64>], mut row: BenchRow) {
@@ -50,26 +57,39 @@ priv fn comparison_metrics(samples: [Vec<f64>], mut row: BenchRow) {
     }
 }
 
-priv fn compare_tcp(dirs: [str]) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn compare_tcp(dirs: [str], extended: bool) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     if dirs.len() < 2 || dirs.len() > 8 { fail std.sys.io(.Invalid, "supply 2 to 8 TCP result directories") }
     let report = BenchReport { feature: "TCP comparison", protocol: "TCP", started: "" }
     let versions: Vec<str> = []
-    for dir in dirs {
+    if extended { report.feature = "TCP scaling" }
+    let first = if !extended && dirs[0].ends_with(".csv") { 1u64 } else { 0u64 }
+    if first == 1 { reference_rows(read(dirs[0])?, mut report)? }
+    for root in dirs[first..dirs.len()] {
+        let dir = if extended { "$root/extended" } else { root.clone() }
         let csv = read("$dir/summary.csv")?
         if !csv.starts_with(SUMMARY) { fail std.sys.io(.Invalid, "unexpected benchmark summary header") }
         let lines = csv.lines()
         report.version = ""
-        for name in ["tcp1","tcp4","duplex4","tcp8","duplex8","tcp16","duplex16"] {
-            benchmark_row(dir,lines,"raw",name,mut report)?
+        if extended {
+            for name in ["duplex32","duplex64","duplex128"] { benchmark_row(dir,lines,"extended",name,mut report)? }
+        } else {
+            for name in ["tcp1","tcp4","duplex4","tcp8","duplex8","tcp16","duplex16"] {
+                benchmark_row(dir,lines,"raw",name,mut report)?
+            }
         }
         if report.version.is_empty() || versions.contains(report.version) {
             fail std.sys.io(.Invalid, "missing or duplicate version")
         }
         versions.push(report.version.clone())
-        let date = std.time.format_rfc3339(std.sys.Fs.stat("$dir/raw/bloodyiperf-tcp1-1.json")?.modified)
+        let path = if extended { "$dir/bloodyiperf-duplex32-1.json" } else { "$dir/raw/bloodyiperf-tcp1-1.json" }
+        let date = std.time.format_rfc3339(std.sys.Fs.stat(path)?.modified)
         report.started = date[0..10].clone()
     }
-    report.notes.push("Up is forward TCP. Both sums both directions within each run. Counts are streams per direction. Each workload ran three times for five seconds after one warm-up second.")
+    if extended {
+        report.notes.push("Both 128 uses 256 active data sockets. Compare Retransmits with Aggregate (Gbit/s) and Retransmits per TiB sent. Switch on log scale for small counts.")
+        report.notes.push("Rates sum received data. Retransmits count both senders. The rate per TiB uses actual sent bytes in the same run. RTT is the mean of the final sender samples.")
+    } else { report.notes.push("Up is forward TCP. Both sums both directions within each run.") }
+    report.notes.push("Counts are streams per direction. Each workload ran three times for five seconds after one warm-up second.")
     report.notes.push("Metrics show medians unless labeled as a total or individual run. DSACK counts duplicate segments reported by the receiver. They are never subtracted from retransmits.")
     report.notes.push("Earlier versions use saved results. These loopback runs were recorded at different times and can vary with host load.")
     std.sys.Stdio.write_out("${std.json.encode(report)}\n")?
@@ -87,4 +107,27 @@ test "compare medians and totals separately even when one run dominates" {
     comparison_metrics(samples,mut row)
     assert row.metrics[1].value == 3.0 && row.metrics[8].value == 84.0
     assert row.metrics[10].value == 84.0 && row.metrics[15].value == 80.0
+}
+
+test "TCP scaling counts both senders and normalizes by sent bytes without removing duplicates" {
+    let p = BenchStart { client_version: "test", time: 5, omit: 1, udp: false, bidirectional: true,
+        parallel: 1, copy_tx: false, reverse: false, len: 131072, bandwidth: 0, window: 0, MSS: 0,
+        skip_rx_copy: 0, congestion: "" }
+    let a = SocketCounters { bytes: 137438953472, retransmits: 3, retransmitted_bytes: 6144, dsack_dups: 3, rtt_us: 40 }
+    let b = SocketCounters { bytes: 412316860416, retransmits: 2, retransmitted_bytes: 4096, dsack_dups: 2, rtt_us: 120 }
+    let rx = SocketCounters { bytes: 100, out_of_order_segments: 1 }
+    let data = BenchRun { start: p, end: BenchEnd { sum_sent: BenchSide {}, sum_received: BenchSide {} },
+        local: SocketResults { streams: [a,rx] }, peer: SocketResults { streams: [rx,b] } }
+    let s = Vec.filled<f64>(23,0.0)
+    s[0] = 500.0
+    s[7] = 2000.0
+    s[22] = 5.0
+    comparison_sample(data,mut s)?
+    assert s[23] == 10.0 && s[24] == 5.0 && s[25] == 2.0 && s[26] == 25.0
+    assert s[27] == 10.0 && s[28] == 80.0
+    s[22] = 3.0
+    assert (try comparison_sample(data,mut s)).is_err()
+    s[22] = 5.0
+    data.local.streams[1].bytes = 0
+    assert (try comparison_sample(data,mut s)).is_err()
 }

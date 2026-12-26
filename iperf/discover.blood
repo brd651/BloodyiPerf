@@ -11,7 +11,7 @@ priv fn trial_label(side: CapacitySide, label: str, unit: str) -> str {
 
 priv fn record_trial(mut report: CapacityReport, c: Config, addr: std.sys.SocketAddr,
     up: u64, down: u64, stage: str)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let config = trial_config(c, up, down)
@@ -56,7 +56,7 @@ priv fn find_pair(report: CapacityReport, up: u64, down: u64, fallback: bool) ->
 
 priv fn confirm_capacity(mut report: CapacityReport, c: Config, addr: std.sys.SocketAddr,
     up: RateSearch, down: RateSearch)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if report.upload.enabled { report.upload.status = "unconfirmed" }
@@ -104,7 +104,7 @@ priv fn capacity_summary(s: CapacityEstimate, name: str, scale: str) -> str {
 }
 
 priv fn discover_capacity(c: Config, addr: std.sys.SocketAddr)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if !c.capacity_graph.is_empty() && std.sys.Fs.exists(c.capacity_graph)? {

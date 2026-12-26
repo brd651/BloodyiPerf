@@ -1,6 +1,6 @@
 # BloodyiPerf network diagnostics
 
-[Open the combined dashboard](results/2026-12-24-tcp-recovery/dashboard.html)
+[Open the combined dashboard](results/2026-12-25-grouped-tcp/dashboard/dashboard.html)
 or see the [ten tuning and validation tests](TUNING.md).
 This guide covers the first eleven diagnostics and their
 [original 1.0.0 examples](results/2026-12-24-diagnostics/REPORT.md)
@@ -138,7 +138,7 @@ cannot locate the congested queue or measure its depth.
 ./bloodyiperf --local --fairness --bidir -P 8 -t 10 --graph fairness.html
 ```
 
-Use 2..32 streams, default four. Compare individual receiver rates,
+Use 2..128 streams, default four. Compare individual receiver rates,
 shares and retransmits for TCP, or loss and jitter with `-u`. Jain's
 index is the square of the sum of rates divided by the stream count times
 the sum of squared rates. Equal positive rates score 1. All-zero rates are
@@ -256,7 +256,8 @@ Use 2..16 numeric addresses of one family. Optional endpoints use
 same spelling on the controller and in each agent's peer list. Agents
 check the controller source IP and exact configured destination before
 opening a connection. Ordinary servers cannot initiate mesh tests.
-This IP-based restriction provides no authentication or encryption. Isolate
+The mesh agents do not forward credentials to their peers. The mesh
+controller uses the IP allowlist and cannot supply an RSA login. Isolate
 agents on a trusted test network and restrict access at the network boundary.
 
 The controller schedules each ordered pair in turn. The source sends to
@@ -269,3 +270,17 @@ visible. No load traverses the controller unless it is itself an endpoint.
 no live agents. Open the resulting HTML locally and use the tabs to switch
 tests. Add `-J` for the combined JSON array. Use individual JSON files as
 inputs to history and dashboards.
+
+Starting in 1.8.0 you can include complete iperf3 client `-J` reports in
+the dashboard. The [offline example](results/2026-12-26-compatibility/dashboard.html)
+includes TCP and UDP from both tools. Throughput tabs show the version,
+protocol and stream count. The importer uses separate sender and receiver
+totals, including both directions for duplex tests. CPU refers to the
+reporting process. Missing CPU, retransmission, loss and jitter measurements
+stay unavailable. The dashboard omits upstream system descriptions, IP
+addresses and cookies. Use filenames suitable for sharing.
+
+Upstream summary files do not record all the settings used by
+`--history`, so that command continues to require BloodyiPerf reports.
+Save the full JSON document for each run. For live output with
+`--json-stream-full-output`, the last line is the full document.

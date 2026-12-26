@@ -1,7 +1,7 @@
-# BloodyiPerf 1.6.0 tuning and validation
+# BloodyiPerf 1.7.1 tuning and validation
 
-[Explore all 23 reports from 1.5.1](results/2026-12-24-tcp-recovery/dashboard.html) ·
-[Review the benchmark results](results/2026-12-24-tcp-recovery/REPORT.md) ·
+[Explore the 1.7.1 dashboard](results/2026-12-25-grouped-tcp/dashboard/dashboard.html) ·
+[Review the benchmark results](results/2026-12-25-grouped-tcp/REPORT.md) ·
 [Earlier diagnostics](DIAGNOSTICS.md)
 
 ## Start with a stream sweep
@@ -32,9 +32,9 @@ prints a JSON array. Retain individual files to build other dashboards.
 Use `--local` for one-process loopback tests. For a real link, run
 `./bloodyiperf -s -B 192.0.2.10` on a trusted, authorized server and replace
 `--local` with `-c 192.0.2.10` on the client. Substitute the actual address.
-Use BloodyiPerf 1.6.0 at both ends. Leave the server running across trials
-and allow TCP and UDP on the selected port (default 5201). The server has
-no authentication.
+Use BloodyiPerf 1.7.1 at both ends. Leave the server running across trials
+and allow TCP and UDP on the selected port (default 5201). The example accepts unauthenticated clients. From 1.9.0 you can
+[require an RSA login](README.md#rsa-authentication-daemon-mode-and-debug-levels).
 
 - Choose one diagnostic per invocation. `-t` sets measured seconds **per
   trial**, normally one. TCP timeline, deadlines and SLA default to five.
@@ -54,14 +54,14 @@ no authentication.
 
 ## 1. Automatic stream optimization
 
-[Interactive stream sweep](results/2026-12-24-tcp-recovery/streams.html)
+[Interactive stream sweep](results/2026-12-25-grouped-tcp/dashboard/streams.html)
 
 ```sh
-./bloodyiperf --local --stream-sweep 1,2,4,8,16,24,32 --bidir -t 3 --graph selected.html
+./bloodyiperf --local --stream-sweep 1,2,4,8,16,24,32,64,128 --bidir -t 3 --graph selected.html
 ```
 
 `--optimize-streams` tests every count from 1 to 32. `--stream-sweep`
-selects a distinct subset and replaces `-P`. The task pool accommodates the
+accepts up to 32 distinct values from 1 to 128 and replaces `-P`. The task pool accommodates the
 largest trial. Each count uses a fresh session. Compare unpaced TCP first.
 With paced traffic, increasing the count increases the total offered load.
 
@@ -77,7 +77,7 @@ adopting it. Repeat close results with a longer `-t`.
 
 ## 2. Live TCP diagnostics
 
-[Interactive TCP timeline](results/2026-12-24-tcp-recovery/timeline.html)
+[Interactive TCP timeline](results/2026-12-25-grouped-tcp/dashboard/timeline.html)
 
 ```sh
 ./bloodyiperf --local --tcp-timeline -P 4 --bidir -i 0.1 -t 5 --graph tcp.html
@@ -97,7 +97,7 @@ samples describe the senders. They can differ from independent UDP probes.
 
 ## 3. TCP socket buffer optimization
 
-[Interactive buffer sweep](results/2026-12-24-tcp-recovery/buffers.html)
+[Interactive buffer sweep](results/2026-12-25-grouped-tcp/dashboard/buffers.html)
 
 ```sh
 ./bloodyiperf --local --window-sweep auto,64K,256K,1M -P 4 -t 3 --graph windows.html
@@ -128,7 +128,7 @@ measure different things.
 
 ## 4. UDP packet forensics
 
-[Interactive packet delivery](results/2026-12-24-tcp-recovery/sequence.html)
+[Interactive packet delivery](results/2026-12-25-grouped-tcp/dashboard/sequence.html)
 
 ```sh
 ./bloodyiperf --local --udp-sequence --bidir -b 10M -l 160 -t 3 --graph delivery.html
@@ -147,7 +147,7 @@ allows 200 ms after load for late packets. Later arrivals count as missing.
 
 ## 5. TCP congestion control comparison
 
-[Interactive algorithm comparison](results/2026-12-24-tcp-recovery/congestion.html)
+[Interactive algorithm comparison](results/2026-12-25-grouped-tcp/dashboard/congestion.html)
 
 ```sh
 ./bloodyiperf --local --cc-sweep reno,cubic,bbr -t 3 --graph algorithms.html
@@ -162,7 +162,7 @@ session or no tested algorithms causes the diagnostic to fail.
 
 ## 6. Sustainable packet rate
 
-[Interactive packet rate search](results/2026-12-24-tcp-recovery/pps.html)
+[Interactive packet rate search](results/2026-12-25-grouped-tcp/dashboard/pps.html)
 
 ```sh
 ./bloodyiperf --local --discover-pps -l 256 --pps-start 1K --pps-max 100K --pps-loss 1 --pps-steps 16 --graph rate.html
@@ -186,7 +186,7 @@ repeatable result within this search, subject to host pacing and CPU limits.
 
 ## 7. Duplex throughput penalty
 
-[Interactive duplex comparison](results/2026-12-24-tcp-recovery/duplex.html)
+[Interactive duplex comparison](results/2026-12-25-grouped-tcp/dashboard/duplex.html)
 
 ```sh
 ./bloodyiperf --local --duplex-penalty -P 4 -t 3 --graph contention.html
@@ -200,7 +200,7 @@ A low pacing target can hide contention.
 
 ## 8. IPv4 and IPv6 comparison
 
-[Interactive dual-stack comparison](results/2026-12-24-tcp-recovery/dual-stack.html)
+[Interactive dual-stack comparison](results/2026-12-25-grouped-tcp/dashboard/dual-stack.html)
 
 ```sh
 ./bloodyiperf --local --dual-stack -u -b 20M --bidir -t 2 --graph families.html
@@ -219,7 +219,7 @@ command returns 1.
 
 ## 9. Latency deadlines
 
-[Interactive deadline curves](results/2026-12-24-tcp-recovery/deadlines.html)
+[Interactive deadline curves](results/2026-12-25-grouped-tcp/dashboard/deadlines.html)
 
 ```sh
 ./bloodyiperf --local --latency-budget --deadlines-ms 0.1,1,5,10,20,50 --bidir --graph budget.html
@@ -234,7 +234,7 @@ The notes record how many slots the client skipped.
 
 ## 10. Automated service-level checks
 
-[Interactive SLA results](results/2026-12-24-tcp-recovery/sla.html)
+[Interactive SLA results](results/2026-12-25-grouped-tcp/dashboard/sla.html)
 
 ```sh
 ./bloodyiperf --local --sla 8M,20,5,1 -u -b 10M --bidir -t 5 --graph check.html -J > check.json

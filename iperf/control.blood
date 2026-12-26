@@ -18,10 +18,69 @@ priv fn state(fd: std.os.Fd, code: u8) needs { std.sys.Net } fails { std.sys.IoE
     std.sys.Net.send(fd, [code])?
 }
 
+// iperf3 sends signed -1/-2 as one byte. SERVER_ERROR is followed by
+// the iperf error and OS errno, both 32-bit integers in network order.
+priv const ACCESS_DENIED: u8 = 255
+priv const SERVER_ERROR: u8 = 254
+
+priv fn rejection(ctrl: std.os.Fd, err: std.sys.IoError) needs { std.sys.Net } {
+    let code: u32 = match err.path {
+        "authentication" => 142,
+        "server bitrate limit" => 27,
+        "server duration limit" => 37,
+        "server CPU already selected" => 132,
+        "server file byte limit" | "server files can only receive one forward TCP stream" => 14,
+        "IPv6 flow label" => 127,
+        _ => 114,
+    }
+    let message = std.bytes.Bytes.with_capacity(9)
+    message.push_byte(SERVER_ERROR)
+    message.push_u32_be(code)
+    message.push_u32_be(0)
+    // Preserve the local reason even if the peer has already disconnected.
+    std.sys.Net.send(ctrl, message) catch { std.sys.IoError { .. } => return }
+}
+
+priv fn control_state(fd: std.os.Fd, mut input: Reader) -> u8
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let code = control_byte(fd, mut input)?
+    if code == ACCESS_DENIED { fail std.sys.io(.Denied, "iperf3 server busy") }
+    if code == 11 { fail std.sys.io(.BrokenPipe, "iperf3 server terminated") }
+    if code == 12 { fail std.sys.io(.BrokenPipe, "iperf3 client terminated") }
+    if code != SERVER_ERROR { return code }
+    frame_into(fd, mut input, 8)?
+    let number = std.bytes.load_u32_be(input.buf, 0)
+    let os = std.bytes.load_u32_be(input.buf, 4)
+    let reason = match number {
+        14 => "server file policy",
+        27 => "server bitrate limit",
+        37 => "server duration limit",
+        114 => "invalid test parameters",
+        127 => "IPv6 flow label",
+        131 => "unsupported protocol",
+        132 => "server affinity",
+        142 => "test authorization failed",
+        160 => "server test duration expired",
+        _ => "server error",
+    }
+    fail std.sys.io(.Denied, "iperf3 $reason (code $number, errno $os)")
+}
+
 priv fn expect(fd: std.os.Fd, mut input: Reader, code: u8)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
-    let actual = control_byte(fd, mut input)?
+    let actual = control_state(fd, mut input)?
     if actual != code { fail std.sys.io(.Invalid, "iperf3 state $actual, expected $code") }
+}
+
+priv fn control_keepalive(ctrl: std.os.Fd, c: Config)
+    needs { std.os.Libc } fails { std.sys.IoError } {
+    if !c.keepalive { return }
+    option(ctrl, std.os.SOL_SOCKET, 9, 1)?
+    // Linux TCP_KEEPIDLE, TCP_KEEPINTVL and TCP_KEEPCNT, in that order.
+    for i in 0..3 {
+        let value = c.keepalive_values[i]
+        if value > 0 { option(ctrl, std.os.IPPROTO_TCP, 4 + i.to_i32(), value)? }
+    }
 }
 
 priv fn json_write(fd: std.os.Fd, body: str)
@@ -43,10 +102,22 @@ priv fn json_read(fd: std.os.Fd, mut input: Reader, max_len: u64) -> str
 
 // Several optional iperf3 fields are enabled by presence alone. Leave them
 // out for default settings instead of encoding a zero value.
-priv fn parameters_json(c: Config) -> str {
+priv fn parameters_json(c: Config) -> str { wire_parameters(c, "") }
+
+priv fn wire_parameters(c: Config, token: str) -> str {
     let p = c.params
     let out = "{\"client_version\":\"$PRODUCT_VERSION\""
-    out.push(if p.udp { ",\"udp\":true" } else { ",\"tcp\":true" })
+    if !token.is_empty() { out.push(",\"authtoken\":${std.json.encode(token)}") }
+    out.push(if p.sctp { ",\"sctp\":true" } else if p.udp { ",\"udp\":true" } else { ",\"tcp\":true" })
+    if p.mptcp { out.push(",\"mptcp\":true") }
+    if p.nstreams > 0 { out.push(",\"nstreams\":${p.nstreams}") }
+    if p.server_affinity >= 0 { out.push(",\"server_affinity\":${p.server_affinity}") }
+    if p.pacing_timer > 0 { out.push(",\"pacing_timer\":${p.pacing_timer}") }
+    if p.flowlabel > 0 { out.push(",\"flowlabel\":${p.flowlabel}") }
+    if p.gso == 1 || p.gro == 1 {
+        out.push(",\"gso\":${p.gso},\"gro\":${p.gro},\"gso_dg_size\":${p.gso_dg_size}")
+        out.push(",\"gso_bf_size\":${p.gso_bf_size},\"gro_bf_size\":${p.gro_bf_size}")
+    }
     out.push(",\"time\":${p.time},\"omit\":${p.omit},\"parallel\":${p.parallel},\"len\":${p.len}")
     out.push(",\"num\":${p.num},\"blockcount\":${p.blockcount}")
     if p.reverse { out.push(",\"reverse\":true") }
@@ -91,7 +162,10 @@ priv fn negotiate(c: Config, body: str) -> Parameters fails { std.sys.IoError } 
     let obj = std.json.Cursor.new(body)
     p.tcp = obj.bool_or("tcp", false) ?? false
     if !valid_parameters(p) { fail std.sys.io(.Invalid, "test limits or protocol") }
-    if c.server && !c.file.is_empty() && (p.udp || p.reverse || p.bidirectional || p.parallel != 1 || p.skip_rx_copy == 1) {
+    if c.server && c.affinity >= 0 && p.server_affinity >= 0 && p.server_affinity != c.affinity {
+        fail std.sys.io(.Denied, "server CPU already selected")
+    }
+    if c.server && !c.file.is_empty() && (!p.tcp || p.reverse || p.bidirectional || p.parallel != 1 || p.skip_rx_copy == 1) {
         fail std.sys.io(.Denied, "server files can only receive one forward TCP stream")
     }
     if c.server && c.max_file_bytes > 0 && (p.num > c.max_file_bytes || p.blockcount > c.max_file_bytes / p.len) {
@@ -109,24 +183,35 @@ priv fn negotiate(c: Config, body: str) -> Parameters fails { std.sys.IoError } 
     p
 }
 
-priv fn ip_client(c: Config, addr: std.sys.SocketAddr) -> Measurement
+priv fn ip_client(request: Config, addr: std.sys.SocketAddr, token: str) -> Measurement
     needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
+    let c = request.clone()
+    if c.params.flowlabel != 0 && !addr.is_v6() { fail std.sys.io(.Invalid, "IPv6 flow label") }
+    debug_event(c, 3, "connecting to server")
     let dial_start = std.sys.Clock.now()
     let ctrl = open_connection(c, addr, false, 0, false, 0)?
     let dial_ns = std.sys.Clock.now() - dial_start
     defer std.sys.Net.close_quiet(move ctrl)
+    if c.auto_udp {
+        c.params.len = udp_size(std.os.get_option(ctrl, std.os.IPPROTO_TCP, 2) ?? 0)
+        if c.params.gso == 1 { size_offload(mut c.params) }
+    }
     let input = reader(ctrl)?
     defer std.sys.Poll.close(mut input.poll)?
     if c.send_ms > 0 { option(ctrl, std.os.IPPROTO_TCP, 18, c.send_ms)? }
     let nonce = std.Uuid.v4() catch { e => fail std.sys.io_of(e.code, "cookie") }
-    if c.keepalive { option(ctrl, std.os.SOL_SOCKET, 9, 1)? }
+    control_keepalive(ctrl, c)?
     let cookie = std.bytes.Bytes.new()
     cookie.push_str(nonce.text())
     cookie.push_byte(0)
     std.sys.Net.send(ctrl, cookie)?
     expect(ctrl, mut input, PARAM_EXCHANGE)?
-    json_write(ctrl, parameters_json(c))?
+    debug_event(c, 4, "control connection established, sending parameters")
+    if !token.is_empty() { debug_event(c, 3, "sending RSA credentials") }
+    let params = wire_parameters(c, token)
+    if params.len() > 8192 { fail std.sys.io(.Invalid, "iperf3 parameters exceed 8192 bytes") }
+    json_write(ctrl, params)?
     if !c.params.mesh_to.is_empty() {
         expect(ctrl, mut input, MESH_READY)?
         if !readable(mut input, std.sys.Clock.now() + (c.params.time + 20) * SECOND)? {
@@ -152,7 +237,14 @@ priv fn ip_client(c: Config, addr: std.sys.SocketAddr) -> Measurement
     if extended_stats(c.params) { expect(ctrl, mut input, DIAGNOSTICS_READY)? }
     if c.params.one_way { expect(ctrl, mut input, CLOCK_READY)? }
     if !c.params.classes.is_empty() { expect(ctrl, mut input, QOS_READY)? }
-    expect(ctrl, mut input, CREATE_STREAMS)?
+    // Some servers (including iperf3 3.22.2) simply close the control
+    // connection here on a rejected login. Do not invent a wire error.
+    expect(ctrl, mut input, CREATE_STREAMS) catch {
+        std.sys.IoError { kind: .UnexpectedEof, .. } =>
+            fail std.sys.io(.UnexpectedEof, "server closed during negotiation, check authentication and server policy"),
+        err => fail err,
+    }
+    debug_streams(c, c.params)
     let maxseg = if use_workers(c, c.params) && local_bulk(c.params) && is_loopback(addr.ip()) {
         local_maxseg(ctrl)
     } else { 0 }
@@ -165,7 +257,8 @@ priv fn ip_client(c: Config, addr: std.sys.SocketAddr) -> Measurement
         configure_socket(fd, stream_params(c.params, i), addr.is_v6())?
         if !c.params.udp && c.send_ms > 0 { option(fd, std.os.IPPROTO_TCP, 18, c.send_ms)? }
         if c.params.udp {
-            udp_join(fd, addr.ip(), true)?
+            udp_join(fd, addr.ip(), true, 0)?
+            enable_offload(fd, c.params, upload(c.params, i))?
         } else {
             std.sys.Net.send(fd, cookie)?
             std.sys.Net.set_nonblocking(fd, true)?
@@ -181,38 +274,62 @@ priv fn ip_client(c: Config, addr: std.sys.SocketAddr) -> Measurement
     } else { 0 }
     expect(ctrl, mut input, TEST_START)?
     expect(ctrl, mut input, TEST_RUNNING)?
+    debug_event(c, 3, "client transfer started")
     let measurement = measure(ctrl, mut input, fds.view_linear(), c, c.params, true, probes.view_linear(), tag)?
+    debug_event(c, 4, "client transfer ended, exchanging results")
     if !c.params.latency_load && !c.params.drain_udp { state(ctrl, TEST_END)? }
     if c.params.live_tcp && active_side(c.params, false) {
         loop {
-            let code = control_byte(ctrl, mut input)?
+            let code = control_state(ctrl, mut input)?
             if code == EXCHANGE_RESULTS { break }
             read_live(ctrl, mut input, code, c)?
         }
     } else { expect(ctrl, mut input, EXCHANGE_RESULTS)? }
     json_write(ctrl, std.json.encode(measurement.local))?
-    measurement.peer = read_results(ctrl, mut input, c.params)?
+    let frame = read_results(ctrl, mut input, c.params, c.params.get_server_output == 1)?
+    measurement.peer = frame.result
+    measurement.server_output_json = frame.server_output_json
     expect(ctrl, mut input, DISPLAY_RESULTS)?
     state(ctrl, IPERF_DONE)?
     measurement
 }
 
-priv fn ip_server(c: Config, listener: std.os.Fd, addr: std.sys.SocketAddr, deadline: u64) -> Measurement
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
-    fails { std.sys.IoError } {
+priv fn accept_control(listener: std.os.Fd, deadline: u64) -> std.os.Fd from {}
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
     let incoming = reader(listener)?
-    defer std.sys.Poll.close(mut incoming.poll)?
-    let ctrl = accept_stream(listener, mut incoming, deadline)?
+    defer { let _ = try std.sys.Poll.close(mut incoming.poll) }
+    accept_stream(listener, mut incoming, deadline)?
+}
+
+// Local mode borrows its listener across the two parallel branches. The
+// persistent server owns its listener and can replace it for MPTCP.
+priv fn ip_server(c: Config, mut auth: Verifier, local: [std.os.Fd], mut listeners: Vec<std.os.Fd>, addr: std.sys.SocketAddr, deadline: u64) -> Measurement
+    needs { Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let ctrl = if c.local_run { accept_control(local[0], deadline)? }
+        else { accept_control(listeners.view_linear()[0], deadline)? }
     defer std.sys.Net.close_quiet(move ctrl)
     let input = reader(ctrl)?
     defer std.sys.Poll.close(mut input.poll)?
     if c.send_ms > 0 { option(ctrl, std.os.IPPROTO_TCP, 18, c.send_ms)? }
+    debug_event(c, 3, "accepted control connection")
     let remote = peer_ip(ctrl)?
-    if c.keepalive { option(ctrl, std.os.SOL_SOCKET, 9, 1)? }
+    control_keepalive(ctrl, c)?
     frame_into(ctrl, mut input, 37)?
     let cookie = input.buf.clone()
     state(ctrl, PARAM_EXCHANGE)?
-    let p = negotiate(c, json_read(ctrl, mut input, 8192)?)?
+    let body = json_read(ctrl, mut input, 8192)?
+    authorize(mut auth, body, c.auth.skew) catch { err => { rejection(ctrl, err); fail err } }
+    if auth.key != 0 { debug_event(c, 3, "client authenticated") }
+    let p = negotiate(c, body) catch {
+        err => { rejection(ctrl, err); fail err }
+    }
+    debug_streams(c, p)
+    if p.flowlabel > 0 && !addr.is_v6() {
+        let err = std.sys.io(.Invalid, "IPv6 flow label")
+        rejection(ctrl, err)
+        fail err
+    }
     if !p.mesh_to.is_empty() {
         mesh_agent(ctrl, c, p, remote)?
         return Measurement { start: p }
@@ -231,6 +348,21 @@ priv fn ip_server(c: Config, listener: std.os.Fd, addr: std.sys.SocketAddr, dead
     }
     let fds = Vec.new_linear<std.os.Fd>()
     defer close_streams(move fds)
+    let special = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move special)
+    if p.mptcp && !c.local_run {
+        // MPTCP uses the same port space as TCP. Keep the accepted control
+        // channel open and rebind only the listener, as iperf3 does.
+        let plain = listeners.pop_linear() catch { _ => fail std.sys.io(.Invalid, "missing TCP listener") }
+        std.sys.Net.close_quiet(move plain)
+    }
+    if p.sctp || (p.mptcp && !c.local_run) {
+        special.push_linear(transport_listener(addr, p, c)?)
+    }
+    let active = if special.len_linear() > 0 { special.view_linear() }
+        else if c.local_run { local } else { listeners.view_linear() }
+    let incoming = reader(active[0])?
+    defer std.sys.Poll.close(mut incoming.poll)?
     if p.controlled_buffers { state(ctrl, BUFFERS_READY)? }
     if p.strict_udp { state(ctrl, STRICT_READY)? }
     if extended_stats(p) { state(ctrl, DIAGNOSTICS_READY)? }
@@ -246,18 +378,21 @@ priv fn ip_server(c: Config, listener: std.os.Fd, addr: std.sys.SocketAddr, dead
             // its socket first so there is never a gap with no listener.
             if i == 0 { state(ctrl, CREATE_STREAMS)? }
             else { std.sys.Net.send(fds.view_linear()[i - 1], "6789")? }
-            udp_join(fd, remote, false)?
+            udp_join(fd, remote, false, p.flowlabel)?
+            enable_offload(fd, p, !upload(p, i))?
             if i + 1 == stream_count(p) { std.sys.Net.send(fd, "6789")? }
             fds.push_linear(move fd)
         } else {
             if i == 0 { state(ctrl, CREATE_STREAMS)? }
-            let fd = accept_stream(listener, mut incoming, std.sys.Clock.now() + IDLE_NS)?
+            let fd = if p.sctp { accept_sctp(active[0], mut incoming)? }
+                else { accept_stream(active[0], mut incoming, std.sys.Clock.now() + IDLE_NS)? }
             errdefer std.sys.Net.close_quiet(move fd)
             if !std.bytes.eq(cookie, read_frame(fd, 37)?) {
                 fail std.sys.io(.Invalid, "TCP data stream cookie")
             }
+            if p.mptcp { check_mptcp(fd)? }
             configure_socket(fd, p, addr.is_v6())?
-            if c.send_ms > 0 { option(fd, std.os.IPPROTO_TCP, 18, c.send_ms)? }
+            if p.tcp && c.send_ms > 0 { option(fd, std.os.IPPROTO_TCP, 18, c.send_ms)? }
             fds.push_linear(move fd)
         }
     }
@@ -270,12 +405,17 @@ priv fn ip_server(c: Config, listener: std.os.Fd, addr: std.sys.SocketAddr, dead
         probe_server(ctrl, probes.view_linear()[0], p, remote, addr.is_v6())?
     } else { 0 }
     state(ctrl, TEST_START)?
+    debug_event(c, 3, "server transfer started")
     state(ctrl, TEST_RUNNING)?
-    let measurement = measure(ctrl, mut input, fds.view_linear(), c, p, false, probes.view_linear(), tag)?
+    let measurement = measure(ctrl, mut input, fds.view_linear(), c, p, false, probes.view_linear(), tag) catch {
+        err => {
+            if err.path == "server bitrate limit" || err.path == "server file byte limit" { rejection(ctrl, err) }
+            fail err
+        }
+    }
     state(ctrl, EXCHANGE_RESULTS)?
-    measurement.peer = read_results(ctrl, mut input, p)?
-    if p.get_server_output == 1 { measurement.local.server_output_text = render_summary(measurement, c, false) }
-    json_write(ctrl, std.json.encode(measurement.local))?
+    measurement.peer = read_results(ctrl, mut input, p, false)?.result
+    json_write(ctrl, server_results(measurement, c)?)?
     state(ctrl, DISPLAY_RESULTS)?
     expect(ctrl, mut input, IPERF_DONE)?
     measurement

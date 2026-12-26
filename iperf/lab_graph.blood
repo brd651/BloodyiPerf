@@ -154,7 +154,7 @@ function openReport(i){
  const groupNames=unique(r.rows.map(x=>x.group))
  el('log').checked=r.feature==='Profiles'
  el('metric').replaceChildren(...keys.map(k=>new Option(k,k)))
- const defaultMetric=new Map([['Failover','RTT (ms)'],['Packet rate','Packets/s'],['TCP timeline','Congestion window (KiB)'],['Duplex penalty','Retained (%)']]).get(r.feature)
+ const defaultMetric=new Map([['Failover','RTT (ms)'],['Packet rate','Packets/s'],['TCP timeline','Congestion window (KiB)'],['Duplex penalty','Retained (%)'],['TCP scaling','Retransmits']]).get(r.feature)
  if(keys.includes(defaultMetric))el('metric').value=defaultMetric
  el('group').replaceChildren(new Option('All',''),...groupNames.map(k=>new Option(k,k)))
  el('filter').style.display=mesh||groupNames.length<2?'none':'flex'
@@ -351,8 +351,9 @@ el('save').onclick=()=>{
 }
 if(reports.length>1)reports.forEach((run,i)=>{
  el('jump').hidden=false
- el('jump').append(new Option(run.feature,String(i)))
- const button=make('button',el('nav'),run.feature)
+ const name=run.feature==='Throughput'?run.version+' · '+run.protocol+' × '+run.streams:run.feature
+ el('jump').append(new Option(name,String(i)))
+ const button=make('button',el('nav'),name)
  button.onclick=()=>openReport(i);button.title=run.started+' · '+run.target
 })
 else el('nav').style.display='none'

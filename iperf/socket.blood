@@ -9,9 +9,13 @@ priv struct TcpInfoBuffer {
 // Linux socket operations that need a string option or flags. The standard
 // library's integer option and buffered receive interfaces cover other cases.
 shareable extern service SocketFlags {
+    fn redirect(source: i32, target: i32) -> i32 fails { std.os.Errno } = "dup2";
+    fn affinity_get(pid: i32, bytes: u64, mut mask: std.os.SockValue) -> i32 fails { std.os.Errno } = "sched_getaffinity";
+    fn affinity_set(pid: i32, bytes: u64, mask: std.os.SockValue) -> i32 fails { std.os.Errno } = "sched_setaffinity";
     fn send_file_part(socket: i32, file: i32, mut offset: i64, count: u64) -> i64 fails { std.os.Errno } = "sendfile";
     fn tcp_stats(fd: i32, level: i32, name: i32, mut info: TcpInfoBuffer, mut len: std.os.SockLen) -> i32 fails { std.os.Errno } = "getsockopt";
     fn memory_file(name: std.ffi.CStr, flags: u32) -> i32 fails { std.os.Errno } = "memfd_create";
+    fn add_address(fd: i32, level: i32, name: i32, addr: std.os.SockAddrIn, size: u32) -> i32 fails { std.os.Errno } = "setsockopt";
     fn set_text(fd: i32, level: i32, name: i32, bytes: std.os.SockValue, size: u32) -> i32 fails { std.os.Errno } = "setsockopt";
     fn clear_control(@ptr mut data: [u8], byte: i32, len: u64) -> u64 = "memset";
     fn peek_mark(fd: i32, mut msg: MarkMessage, flags: i32) -> i64 fails { std.os.Errno } = "recvmsg";
@@ -28,6 +32,17 @@ priv fn text_option(fd: std.os.Fd, level: i32, name: i32, value: str) needs { So
     let _ = SocketFlags.set_text(fd.borrow().raw_fd(), level, name, data, (value.len() + 1).to_u32()) catch {
         e => fail std.sys.io_of(e.code, "socket option $level/$name")
     }
+}
+
+priv fn congestion_used(fd: std.os.Fd) -> str needs { std.os.Libc } {
+    let value = std.os.SockValue { bytes: [0u8; 128] }
+    let len = std.os.SockLen { len: 16 }
+    let rc = std.os.Libc.getsockopt(fd.borrow().raw_fd(), std.os.IPPROTO_TCP, 13, mut value, mut len) ?? -1
+    if rc < 0 || len.len > 16 { return "" }
+    let end = 0u64
+    while end < len.len.to_u64() && value.bytes[end] != 0 { end += 1 }
+    if end > 15 { return "" }
+    std.text.from_utf8_slice(value.bytes[0..end]) ?? ""
 }
 
 priv fn bind_device(fd: std.os.Fd, device: str) needs { SocketFlags } fails { std.sys.IoError } {
@@ -60,12 +75,18 @@ priv fn server_address(c: Config) -> std.sys.SocketAddr
 }
 
 priv fn peer_ip(fd: std.os.Fd) -> std.sys.IpAddr needs { std.os.Libc } fails { std.sys.IoError } {
+    socket_address(fd, true)?.ip()
+}
+
+priv fn socket_address(fd: std.os.Fd, remote: bool) -> std.sys.SocketAddr needs { std.os.Libc } fails { std.sys.IoError } {
     let addr = std.os.sockaddr_in(0, 0)
     let len = std.os.SockLen { len: 128 }
     try {
-        let _ = std.os.Libc.getpeername(fd.borrow().raw_fd(), mut addr, mut len)?
-        std.os.sockaddr_decode(addr, len.len)?.ip()
-    } catch { err => fail std.sys.io_of(err.code, "control peer") }
+        let raw = fd.borrow().raw_fd()
+        if remote { let _ = std.os.Libc.getpeername(raw, mut addr, mut len)? }
+        else { let _ = std.os.Libc.getsockname(raw, mut addr, mut len)? }
+        std.os.sockaddr_decode(addr, len.len)?
+    } catch { err => fail std.sys.io_of(err.code, "socket address") }
 }
 
 priv fn option(fd: std.os.Fd, level: i32, name: i32, n: u64)
@@ -85,6 +106,10 @@ priv fn configure_socket(fd: std.os.Fd, p: Parameters, v6: bool)
         if !p.congestion.is_empty() { text_option(fd, std.os.IPPROTO_TCP, 13, p.congestion)? }
         option(fd, std.os.IPPROTO_TCP, std.os.TCP_NODELAY, if p.nodelay { 1 } else { 0 })?
         if p.MSS > 0 { option(fd, std.os.IPPROTO_TCP, 2, p.MSS)? }
+    }
+    if p.sctp {
+        if p.nodelay { option(fd, 132, 3, 1)? }
+        if p.MSS > 0 { option(fd, 132, 13, p.MSS)? }
     }
     if !p.classes.is_empty() {
         if v6 { option(fd, 41, 66, 1)? } else { option(fd, 0, 13, 1)? }
@@ -119,12 +144,14 @@ priv fn decode_tcp_info(data: [u8], sender: bool, mut sample: Sample) {
     if data.len() < 104 { return }
     sample.snd_mss = std.bytes.load_u32_le(data, 16).to_u64()
     sample.unacked = std.bytes.load_u32_le(data, 24).to_u64()
+    sample.pmtu = std.bytes.load_u32_le(data, 60).to_u64()
     sample.rtt_us = std.bytes.load_u32_le(data, 68).to_u64()
     sample.rttvar_us = std.bytes.load_u32_le(data, 72).to_u64()
     sample.snd_cwnd = std.bytes.load_u32_le(data, 80).to_u64() * sample.snd_mss
     sample.retransmits = std.bytes.load_u32_le(data, 100).to_i64()
     if data.len() >= 216 { sample.retransmitted_bytes = std.bytes.load_u64_le(data, 208).to_i64() }
     if data.len() >= 220 { sample.dsack_dups = std.bytes.load_u32_le(data, 216).to_i64() }
+    if data.len() >= 232 { sample.snd_wnd = std.bytes.load_u32_le(data, 228).to_u64() }
 }
 
 priv const LOCAL_SEGMENT: u64 = 2048
@@ -137,7 +164,7 @@ priv fn is_loopback(ip: std.sys.IpAddr) -> bool {
 }
 
 priv fn local_bulk(p: Parameters) -> bool {
-    std.os.linux() && p.tcp && !p.controlled_buffers && p.time > 0 && p.bandwidth == 0 &&
+    std.os.linux() && p.tcp && !p.mptcp && !p.controlled_buffers && p.time > 0 && p.bandwidth == 0 &&
         p.len >= 131072 && p.len % LOCAL_SEGMENT == 0 && !p.copy_tx &&
         p.window == 0 && p.MSS == 0 && p.fqrate == 0 && !p.nodelay && p.congestion.is_empty()
 }
@@ -155,42 +182,51 @@ priv fn local_maxseg(ctrl: std.os.Fd) -> u64 needs { std.os.Libc } {
 
 priv fn open_connection(c: Config, addr: std.sys.SocketAddr, udp: bool, port: u64, data: bool, maxseg: u64) -> std.os.Fd from {}
     needs { SocketFlags, std.sys.Net, std.sys.Dns, std.os.Libc, std.sys.Poll } fails { std.sys.IoError } {
+    let special = data && (c.params.sctp || c.params.mptcp)
+    let label = if data { c.params.flowlabel } else { 0 }
     let preconfigure = data && (c.params.MSS > 0 || c.params.window > 0 || maxseg > 0)
-    if !udp && c.bind_ip.is_empty() && port == 0 && c.device.is_empty() && !preconfigure {
+    if !udp && !special && label == 0 && c.bind_ip.is_empty() && port == 0 && c.device.is_empty() && !preconfigure {
         let timeout = std.os.Timespec {
             sec: (c.connect_ms / 1000).to_i64(),
             nsec: ((c.connect_ms % 1000) * 1000000).to_i64(),
         }
         return std.sys.Net.connect(addr, .Some(timeout))?
     }
-    let fd = std.sys.Net.socket(addr.family(), if udp { .Datagram } else { .Stream })?
+    let fd = if special { transport_socket(addr.is_v6(), c.params)? }
+        else { std.sys.Net.socket(addr.family(), if udp { .Datagram } else { .Stream })? }
     errdefer std.sys.Net.close_quiet(move fd)
     bind_device(fd, c.device)?
     if preconfigure && !udp { configure_socket(fd, c.params, addr.is_v6())? }
     if maxseg > 0 { option(fd, std.os.IPPROTO_TCP, 2, maxseg)? }
-    if !c.bind_ip.is_empty() || port > 0 {
+    if data && c.params.sctp && !c.xbind.is_empty() {
+        bind_sctp(fd, c.xbind, port, addr.is_v6())?
+    } else if !c.bind_ip.is_empty() || port > 0 {
         let local = if !c.bind_ip.is_empty() { resolve_ip(c.bind_ip, port, if addr.is_v4() { 4 } else { 6 })? }
             else if addr.is_v4() { std.sys.SocketAddr.unspecified(port.to_u16()) }
             else { std.sys.SocketAddr.unspecified_v6(port.to_u16()) }
         std.sys.Net.bind(fd, local)?
     }
     if udp {
-        std.sys.Net.connect_fd(fd, addr)?
+        start_connect(fd, addr, label) catch { e => fail std.sys.io_of(e.code, "UDP connect or flow label") }
     } else {
         std.sys.Net.set_nonblocking(fd, true)?
-        std.os.connect_fd(fd, addr) catch {
+        start_connect(fd, addr, label) catch {
             e => {
-                if e.code != std.os.EINPROGRESS { fail std.sys.io_of(e.code, "TCP connect") }
+                if e.code != std.os.EINPROGRESS { fail std.sys.io_of(e.code, "stream connect or flow label") }
                 let poll = std.sys.Poll.open()?
                 defer std.sys.Poll.close(mut poll)?
                 register(fd, mut poll, 1, true)?
                 let events: Vec<std.sys.PollEvent> = []
                 if std.sys.Poll.wait(mut poll, mut events, .Some(c.connect_ms * 1000000))? == 0 {
-                    fail std.sys.io(.TimedOut, "TCP connect")
+                    fail std.sys.io(.TimedOut, "stream connect")
                 }
             }
         }
-        std.os.tcp_connect_finish(fd) catch { e => fail std.sys.io_of(e.code, "TCP connect") }
+        if data && c.params.sctp {
+            let error = std.os.get_option(fd, std.os.SOL_SOCKET, std.os.SO_ERROR) catch { e => fail std.sys.io_of(e.code, "SCTP SO_ERROR") }
+            if error != 0 { fail std.sys.io_of(error, "SCTP connect") }
+        } else { std.os.tcp_connect_finish(fd) catch { e => fail std.sys.io_of(e.code, "TCP connect") } }
+        if data && c.params.mptcp { check_mptcp(fd)? }
     }
     fd
 }
@@ -204,8 +240,8 @@ priv fn udp_listen(addr: std.sys.SocketAddr) -> std.os.Fd from {}
     fd
 }
 
-priv fn udp_join(fd: std.os.Fd, expected: std.sys.IpAddr, client: bool)
-    needs { std.sys.Net, std.sys.Clock, std.sys.Poll } fails { std.sys.IoError } {
+priv fn udp_join(fd: std.os.Fd, expected: std.sys.IpAddr, client: bool, label: u64)
+    needs { std.sys.Net, std.sys.Clock, std.sys.Poll, std.os.Libc, SocketFlags } fails { std.sys.IoError } {
     let r = reader(fd)?
     defer std.sys.Poll.close(mut r.poll)?
     if client { std.sys.Net.send(fd, "9876")? }
@@ -215,7 +251,7 @@ priv fn udp_join(fd: std.os.Fd, expected: std.sys.IpAddr, client: bool)
         if client {
             if std.bytes.eq(r.buf, "6789") { return }
         } else if std.bytes.eq(r.buf, "9876") {
-            std.sys.Net.connect_fd(fd, peer)?
+            start_connect(fd, peer, label) catch { e => fail std.sys.io_of(e.code, "UDP peer or flow label") }
             return
         }
     }

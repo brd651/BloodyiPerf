@@ -1,0 +1,81 @@
+namespace bloodyiperf
+
+// Re-exec the running image as a session leader. No shell, inherited terminal,
+// or fork of a multithreaded runtime. The child keeps the caller's working
+// directory so relative key, PID and log paths retain their meaning.
+priv const DAEMON_CHILD: str = "--internal-daemon-child"
+
+priv fn launch_daemon(args: [str]) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("/proc/self/exe")
+    cmd.args.push(DAEMON_CHILD.clone())
+    for arg in args { cmd.args.push(arg.clone()) }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Null, stdout: .Capture, stderr: .Null,
+        own_group: false, reset_sigpipe: false, detached: true,
+    })?
+    let ready = std.bytes.Bytes.new()
+    let count = std.sys.IoChild.read_stdout_within(mut child, mut ready, 10 * SECOND) catch {
+        err => { std.sys.IoChild.abort(move child); fail err }
+    }
+    if count != 1 || ready.view_of()[0] != '1' {
+        std.sys.IoChild.abort(move child)
+        fail std.sys.io(.Invalid, "daemon startup failed, run without -D for details")
+    }
+    match std.sys.IoChild.detach(move child) {
+        .Ok(_) => {}
+        .Err(problem) => {
+            let std.sys.IoDetachError { child: owned, error } = move problem
+            std.sys.IoChild.abort(move owned)
+            fail error
+        }
+    }
+}
+
+// The parent only observes success after credentials, PID file, log file,
+// and the listening socket have all been opened by the actual server.
+priv fn daemon_ready() needs { SocketFlags, std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("1")?
+    let _ = SocketFlags.redirect(2, 1) catch { err => fail std.sys.io_of(err.code, "daemon stdout") }
+}
+
+// Only locally constructed events belong here. Never dump the control JSON,
+// cookie, CLI arguments or credential material. Keep JSON output parseable.
+priv fn debug_event(c: Config, level: u64, event: str)
+    needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+    if c.debug < level { return }
+    let line = "[debug $level] $event"
+    if !c.daemon_child { std.sys.Stdio.eprintln(line) }
+    // Only use a daemon log after with_log has checked aliases and pinned
+    // its identity. Errors from startup must not write to an unverified path.
+    else if c.log_id.is_some() && !c.logfile.is_empty() && !c.json && !c.lines {
+        output(c, "$line\n") catch { std.sys.IoError { .. } => return }
+    }
+}
+
+priv fn debug_streams(c: Config, p: Parameters) needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+    if c.debug < 4 { return }
+    let transport = transport_name(p)
+    let direction = if p.bidirectional { "bidirectional" } else if p.reverse { "reverse" } else { "forward" }
+    let unit = if p.parallel == 1 { "stream" } else { "streams" }
+    debug_event(c, 4, "$transport $direction, ${p.parallel} $unit per direction, ${p.len} bytes per block")
+}
+
+// Watch termination alongside the listening socket, without periodic wakeups.
+// A request during a transfer takes effect at the session boundary.
+priv fn close_stops(move watchers: Vec<std.sys.SignalWatcher>) needs { std.sys.Signals } {
+    for watch in move watchers {
+        // Shutdown must still close the listener and remove our PID file.
+        std.sys.Signals.close(move watch) catch { std.sys.IoError { .. } => continue }
+    }
+}
+
+priv fn daemon_stopping(listener: std.os.Fd, watch: std.sys.SignalWatcher, deadline: u64)
+    -> bool needs { std.sys.Signals, std.sys.Poll, std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    let pending = reader(listener)?
+    defer std.sys.Poll.close(mut pending.poll)?
+    if std.sys.Signals.poll_fd(watch) is .Some(fd) {
+        std.sys.Poll.register_fd(mut pending.poll, fd, std.sys.Token { raw: 2 }, std.sys.Interest.of(.Readable))?
+    } else { fail std.sys.io(.Invalid, "daemon signal descriptor") }
+    let _ = readable(mut pending, deadline)?
+    std.sys.Signals.try_recv(watch)?.is_some()
+}

@@ -20,6 +20,9 @@ fi
 # In payload order, except for VERSION which is generated on installation.
 sources=("$tester" "$sampler" "$here/man/bloodyiperf.1" "$here/man/bloodyiperf-monitor.1"
          "$here/uninstall.sh" "$here/packaging/common.sh")
+if ! legacy_package "$version"; then
+    sources+=("$here/packaging/OPENSSL-LICENSE.txt")
+fi
 for file in "${sources[@]}"; do [[ -f $file && -r $file ]] || fail "Missing $file"; done
 
 if ! "$dry_run"; then mkdir -p -- "$base"; fi
@@ -47,6 +50,9 @@ if ! exists "$release"; then
     install -D -m 644 -t "$tmp/man1" -- "$here"/man/{bloodyiperf,bloodyiperf-monitor}.1
     install -m 755 -- "$here/uninstall.sh" "$tmp/"
     install -Dm 644 -- "$here/packaging/common.sh" "$tmp/packaging/common.sh"
+    if ! legacy_package "$version"; then
+        install -m 644 -- "$here/packaging/OPENSSL-LICENSE.txt" "$tmp/packaging/"
+    fi
     printf '%s\n' "$version" > "$tmp/VERSION"
     (cd "$tmp" && sha256sum -- "${payload[@]}" > SHA256SUMS)
     chmod 755 "$tmp"

@@ -11,8 +11,18 @@ else
 fi
 valid_version "$version" || fail "Invalid package version"
 programs=(bloodyiperf bloodyiperf-monitor)
-payload=(bloodyiperf bloodyiperf-monitor man1/bloodyiperf.1 man1/bloodyiperf-monitor.1
-         uninstall.sh packaging/common.sh VERSION)
+base_payload=(bloodyiperf bloodyiperf-monitor man1/bloodyiperf.1 man1/bloodyiperf-monitor.1
+              uninstall.sh packaging/common.sh)
+
+# Releases through 1.8.x predate the bundled crypto library.
+legacy_package() { [[ $1 =~ ^(0\.|1\.[0-8]\.) ]]; }
+
+release_files() {
+    local -n list=$2
+    list=("${base_payload[@]}")
+    if ! legacy_package "$1"; then list+=(packaging/OPENSSL-LICENSE.txt); fi
+    list+=(VERSION)
+}
 
 usage() {
     printf 'Usage: %s [--user | --prefix DIR] [--destdir DIR] [--dry-run]' "${0##*/}"
@@ -64,6 +74,7 @@ parse_options() {
     valid_version "$version" || fail "Invalid version $version"
     [[ $prefix == /* && ( -z $destdir || $destdir == /* ) ]] || fail 'Use absolute paths for PREFIX and DESTDIR'
     [[ $prefix/ != */../* && $destdir/ != */../* ]] || fail 'Parent traversal is not allowed'
+    release_files "$version" payload
     root=${destdir%/}${prefix%/}
     base=$root/lib/bloodyiperf
     release=$base/$version
@@ -86,13 +97,15 @@ parse_options() {
 check_release() {
     local dir=$base/$1 file
     [[ -d $dir && ! -L $dir && ! -L $dir/packaging && ! -L $dir/man1 ]] || fail "Unrecognized release $dir"
-    for file in "${payload[@]}" SHA256SUMS; do
+    local -a files
+    release_files "$1" files
+    for file in "${files[@]}" SHA256SUMS; do
         [[ -f $dir/$file && ! -L $dir/$file ]] || fail "Missing or replaced $dir/$file"
     done
     [[ $(<"$dir/VERSION") == "$1" ]] || fail "Unexpected version in $dir"
     [[ -x $dir/bloodyiperf && -x $dir/bloodyiperf-monitor && -x $dir/uninstall.sh ]] ||
         fail "Missing execute permission in $dir"
-    (cd "$dir" && sha256sum -- "${payload[@]}" | cmp -s - SHA256SUMS) ||
+    (cd "$dir" && sha256sum -- "${files[@]}" | cmp -s - SHA256SUMS) ||
         fail "Modified files in $dir. Preserving the installation."
 }
 

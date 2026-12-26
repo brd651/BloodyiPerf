@@ -1,0 +1,3 @@
+run,sample_count,window_s,received_mbps,reverse_received_mbps,server_cpu_pct,client_cpu_pct,combined_cpu_pct,peak_combined_rss_mib,guest_cpu_pct,min_available_mib,lo_rx_mbps,lo_tx_mbps,lo_drops,nic_rx_mbps,nic_tx_mbps,nic_drops,disk_read_mib_s,disk_write_mib_s,disk_busy_pct,process_read_mib_s,process_write_mib_s
+raw/bloodyiperf-duplex8-1,30,4.599309,199804.864225,198039.893817,1005.150917,1020.370593,2025.521510,7.546875,85.171547,11421.558594,399579.132590,399579.132590,0.000000,0.006798,0.006888,0.000000,0.003397,1.906706,0.173939,0.000000,0.000000
+raw/bloodyiperf-udp8-1,30,4.600085,100.010421,100.016251,10.869364,10.869364,21.738728,4.382813,1.070975,11447.593750,204.679312,204.679312,0.000000,0.469273,0.319968,0.000000,0.010190,5.541677,0.869549,0.000000,0.000000

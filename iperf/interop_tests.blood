@@ -11,7 +11,7 @@ test "negotiate parameters with missing and optional iperf3 fields" {
     assert (try negotiate(server, "{\"tcp\":true,\"time\":1,\"bandwidth\":20000000}")).is_err()
     assert (try negotiate(server, "{\"udp\":true,\"len\":10,\"time\":1}")).is_err()
     assert (try negotiate(server, "bad JSON")).is_err()
-    assert (try negotiate(Config {}, "{\"sctp\":true}")).is_err()
+    assert (try negotiate(Config {}, "{\"sctp\":true,\"tcp\":true}")).is_err()
 }
 
 test "high stream counts negotiate both directions and identify BloodyiPerf" {
@@ -110,7 +110,7 @@ test "TCP diagnostics exclude warm-up without subtracting duplicate deliveries" 
 }
 
 test "parallel TCP workers handle receive discard and report TCP_INFO" {
-    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "--bidir", "-P", "2", "-t", "1", "-J",
                 "--skip-rx-copy", "-M", "1440", "--cntl-ka", "--bind-dev", "lo", "-C", "reno"])?
@@ -158,16 +158,17 @@ test "aligned TCP is confined to loopback with default socket settings" {
 }
 
 test "loopback receive batching counts both directions and preserves sender limits" {
-    for n in [1u64, 3u64, 4u64, 7u64, 8u64, 9u64, 16u64, 17u64, MAX_PARALLEL] {
+    for n in [1u64, 3u64, 4u64, 7u64, 8u64, 9u64, 16u64, 17u64, 32u64, 33u64, 64u64, 65u64, MAX_PARALLEL] {
         let q = loopback_queues(Parameters { parallel: n })
         let duplex = loopback_queues(Parameters { parallel: n, bidirectional: true })
         let reverse = loopback_queues(Parameters { parallel: n, reverse: true })
         assert reverse.wake == q.wake && reverse.receive == q.receive
         assert q.wake == (if n > 16 { 524288u64 } else { 786432u64 })
         assert q.receive == (if n > 16 { 3145728u64 } else { 2097152u64 })
-        assert duplex.wake == (if n > 8 { 524288u64 } else { 786432u64 })
+        assert duplex.wake == (if n > 64 { 262144u64 } else if n > 8 { 524288u64 } else { 786432u64 })
         assert duplex.receive == (if n > 8 { 3145728u64 } else { 2097152u64 })
-        assert duplex.send == q.send && duplex.unsent == q.unsent
+        assert duplex.send == (if n > 64 { 524288u64 } else { q.send })
+        assert duplex.unsent == q.unsent && reverse.send == q.send
         assert q.receive >= 2 * q.wake && q.unsent < LOCAL_CHUNK
         if n >= 4 && n < 8 {
             assert q.unsent == 16384 && q.send == 786432
@@ -178,7 +179,7 @@ test "loopback receive batching counts both directions and preserves sender limi
 }
 
 test "four stream duplex reports the per-socket queue requests on both ends" {
-    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "-P", "4", "--bidir", "-t", "1", "-J"])?
             run_iperf(c)?
@@ -240,7 +241,7 @@ test "parallel payload preserves all bytes and ordinary sends need no descriptor
 }
 
 test "paced TCP drives both directions without continuous writable interest" {
-    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "--bidir", "-P", "2", "-l", "4K",
                 "-b", "2M/2", "-t", "1", "-J"])?
@@ -256,7 +257,7 @@ test "paced TCP drives both directions without continuous writable interest" {
 }
 
 test "TCP sendfile with receive discard" {
-    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "-R", "--skip-rx-copy", "-Z", "-n", "1M", "-J"])?
             run_iperf(c)?
@@ -268,7 +269,7 @@ test "TCP sendfile with receive discard" {
 }
 
 test "iperf3 local TCP produces a single JSON document with both directions" {
-    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "--bidir", "-P", "2", "-n", "2M", "-J"])?
             run_iperf(c)?
@@ -281,7 +282,7 @@ test "iperf3 local TCP produces a single JSON document with both directions" {
 }
 
 test "iperf3 UDP transfers in both directions on several sockets" {
-    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "-u", "--bidir", "-P", "3", "-b", "3M",
                 "--udp-counters-64bit", "-t", "1", "--json-stream", "-i", "0.5"])?

@@ -40,6 +40,7 @@ reject ./uninstall.sh --user --version ../../outside
 [[ ! -e $prefix ]]
 ./install.sh --user
 ./install.sh --user
+cmp packaging/OPENSSL-LICENSE.txt "$base/$version/packaging/OPENSSL-LICENSE.txt"
 manroot=$prefix/share/man
 mandb -u -q -c "$manroot" 2> "$tmp/warnings"
 if [[ -s $tmp/warnings ]]; then cat "$tmp/warnings" >&2; exit 1; fi
