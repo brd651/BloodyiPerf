@@ -12,7 +12,7 @@ host, apart from the [disk activity example](2026-12-24/raw/bloodyiperf-tcp4-3.c
 
 | Report | Coverage | Data |
 | --- | --- | --- |
-| [BloodyiPerf 1.6.0 vs iperf3 3.22.2](2026-12-25-iperf3-comparison/REPORT.md) | TCP and paced UDP through 16 streams per direction, CPU, memory and retransmissions. 51 BloodyiPerf runs and 12 archived iperf3 runs | [Chart](2026-12-25-iperf3-comparison/throughput.svg) · [All trials](2026-12-25-iperf3-comparison/trials.csv) · [Resource CSV](2026-12-25-iperf3-comparison/summary.csv) |
+| [BloodyiPerf 1.6.0 vs iperf3 3.22.2](2026-12-25-iperf3-comparison/REPORT.md) | TCP and paced UDP through 16 streams per direction, CPU, memory and retransmissions. 51 BloodyiPerf runs and 30 iperf3 runs | [Chart](2026-12-25-iperf3-comparison/throughput.svg) · [All 81 trials](2026-12-25-iperf3-comparison/trials.csv) · [BloodyiPerf resources](2026-12-25-iperf3-comparison/summary.csv) · [iperf3 at 8 and 16 streams](2026-12-25-iperf3-comparison/iperf3.csv) |
 | [BloodyiPerf 1.5.1](2026-12-24-tcp-recovery/REPORT.md) | TCP receive batching, matched trials, socket memory, 55 resource runs and 21 diagnostics | [Dashboard](2026-12-24-tcp-recovery/dashboard.html) · [TCP comparison](2026-12-24-tcp-recovery/comparison.html) · [Resource CSV](2026-12-24-tcp-recovery/resources/summary.csv) |
 | [BloodyiPerf 1.5.0](2026-12-24-hardening/REPORT.md) | Hardening release, 55 resource runs and all 21 diagnostics | [Dashboard](2026-12-24-hardening/dashboard.html) · [JSON](2026-12-24-hardening/dashboard.json) · [Resource CSV](2026-12-24-hardening/resources/summary.csv) |
 | [BloodyiPerf 1.4.0](2026-12-24-tuning/REPORT.md) | Stream and buffer optimization, TCP timeline, UDP sequence analysis, congestion control, packet rate, duplex, dual stack, deadlines and SLA checks | [21 interactive reports](2026-12-24-tuning/dashboard.html) · [Combined JSON](2026-12-24-tuning/dashboard.json) |
@@ -45,9 +45,9 @@ are available on the benchmark host under
 this directory. Historical binary hashes identify the builds used at the
 time. The commands in the reports use the current executable name.
 
-The iperf3 results are the original measurements. No iperf3 tests were
-rerun for stream scaling. No saved iperf3 data exists for 8 or 16 streams
-or kernel socket memory. Missing comparisons use a dash or an empty cell.
+The 1.6.0 comparison keeps the 12 original iperf3 measurements and adds
+18 iperf3 runs at 8 and 16 streams on December 25. Earlier reports retain
+their original coverage. No iperf3 kernel socket memory samples are available.
 
 The [current benchmark commands](../README.md#capture-cpu-ram-network-and-disk-usage)
 use two processes. Each diagram and table labels stream counts per

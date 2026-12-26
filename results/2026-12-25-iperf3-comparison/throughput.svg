@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="584" viewBox="0 0 960 584" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="628" viewBox="0 0 960 628" role="img" aria-labelledby="title desc">
 <title id="title">TCP throughput by stream count on IPv4 loopback</title>
-<desc id="desc">BloodyiPerf 1.6.0 and archived iperf3 3.22.2 when available. 1 one way 42.50 vs 30.21 Gbit/s. 4 one way 150.19 vs 86.10 Gbit/s. 8 one way 227.40 Gbit/s. 16 one way 344.40 Gbit/s. 4 each way 256.76 vs 127.99 Gbit/s. 8 each way 362.82 Gbit/s. 16 each way 403.06 Gbit/s. No archived iperf3 runs at 8 or 16 streams.</desc>
-<rect width="960" height="584" rx="14" fill="#f8fafc"/>
+<desc id="desc">BloodyiPerf 1.6.0 and iperf3 3.22.2, respectively. 1 one way 42.50 vs 30.21 Gbit/s. 4 one way 150.19 vs 86.10 Gbit/s. 8 one way 227.40 vs 117.09 Gbit/s. 16 one way 344.40 vs 210.63 Gbit/s. 4 each way 256.76 vs 127.99 Gbit/s. 8 each way 362.82 vs 225.25 Gbit/s. 16 each way 403.06 vs 169.84 Gbit/s.</desc>
+<rect width="960" height="628" rx="14" fill="#f8fafc"/>
 <g font-family="DejaVu Sans, Arial, sans-serif">
 <text x="24" y="37" fill="#16273d" font-size="24" font-weight="700" text-anchor="start">TCP throughput</text>
 <text x="24" y="63" fill="#485e76" font-size="16" font-weight="400" text-anchor="start">Median received Gbit/s on IPv4 loopback</text>
@@ -10,58 +10,66 @@
 <rect x="738" y="31" width="17" height="17" rx="3" fill="#256695"/>
 <text x="764" y="46" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">iperf3 3.22.2</text>
 <rect x="24" y="82" width="912" height="1" rx="0" fill="#ccdae4"/>
-<rect x="188.0" y="121" width="1" height="371" rx="0" fill="#bbcbd7"/>
+<rect x="188.0" y="121" width="1" height="417" rx="0" fill="#bbcbd7"/>
 <text x="188.0" y="111" fill="#485e76" font-size="15" font-weight="400" text-anchor="middle">0</text>
-<rect x="308.0" y="121" width="1" height="371" rx="0" fill="#dce5ed"/>
+<rect x="308.0" y="121" width="1" height="417" rx="0" fill="#dce5ed"/>
 <text x="308.0" y="111" fill="#485e76" font-size="15" font-weight="400" text-anchor="middle">100</text>
-<rect x="428.0" y="121" width="1" height="371" rx="0" fill="#dce5ed"/>
+<rect x="428.0" y="121" width="1" height="417" rx="0" fill="#dce5ed"/>
 <text x="428.0" y="111" fill="#485e76" font-size="15" font-weight="400" text-anchor="middle">200</text>
-<rect x="548.0" y="121" width="1" height="371" rx="0" fill="#dce5ed"/>
+<rect x="548.0" y="121" width="1" height="417" rx="0" fill="#dce5ed"/>
 <text x="548.0" y="111" fill="#485e76" font-size="15" font-weight="400" text-anchor="middle">300</text>
-<rect x="668.0" y="121" width="1" height="371" rx="0" fill="#dce5ed"/>
+<rect x="668.0" y="121" width="1" height="417" rx="0" fill="#dce5ed"/>
 <text x="668.0" y="111" fill="#485e76" font-size="15" font-weight="400" text-anchor="middle">400</text>
-<rect x="788.0" y="121" width="1" height="371" rx="0" fill="#dce5ed"/>
+<rect x="788.0" y="121" width="1" height="417" rx="0" fill="#dce5ed"/>
 <text x="788.0" y="111" fill="#485e76" font-size="15" font-weight="400" text-anchor="middle">500</text>
 <text x="24" y="111" fill="#485e76" font-size="16" font-weight="700" text-anchor="start">One way</text>
 <text x="886" y="111" fill="#485e76" font-size="16" font-weight="700" text-anchor="middle">vs iperf3</text>
-<text x="24" y="345" fill="#485e76" font-size="16" font-weight="700" text-anchor="start">Both directions</text>
-<rect x="188" y="337" width="724" height="1" rx="0" fill="#ccdae4"/>
+<text x="24" y="363" fill="#485e76" font-size="16" font-weight="700" text-anchor="start">Both directions</text>
+<rect x="188" y="357" width="724" height="1" rx="0" fill="#ccdae4"/>
 <text x="24" y="155" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">1 stream</text>
 <rect x="188" y="128" width="50.999" height="18" rx="3" fill="#b81d47"/>
 <text x="247.999" y="143" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">42.50</text>
 <rect x="188" y="152" width="36.252" height="18" rx="3" fill="#256695"/>
 <text x="233.252" y="167" fill="#256695" font-size="17" font-weight="700" text-anchor="start">30.21</text>
 <text x="886" y="156" fill="#16273d" font-size="22" font-weight="700" text-anchor="middle">1.41×</text>
-<text x="24" y="216" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">4 streams</text>
-<rect x="188" y="189" width="180.225" height="18" rx="3" fill="#b81d47"/>
-<text x="377.225" y="204" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">150.19</text>
-<rect x="188" y="213" width="103.321" height="18" rx="3" fill="#256695"/>
-<text x="300.321" y="228" fill="#256695" font-size="17" font-weight="700" text-anchor="start">86.10</text>
-<text x="886" y="217" fill="#16273d" font-size="22" font-weight="700" text-anchor="middle">1.74×</text>
-<text x="24" y="268" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">8 streams</text>
-<rect x="188" y="253" width="272.878" height="18" rx="3" fill="#b81d47"/>
-<text x="469.878" y="268" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">227.40</text>
-<text x="886" y="269" fill="#485e76" font-size="18" font-weight="700" text-anchor="middle">—</text>
-<text x="24" y="315" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">16 streams</text>
-<rect x="188" y="300" width="413.275" height="18" rx="3" fill="#b81d47"/>
-<text x="610.275" y="315" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">344.40</text>
-<text x="886" y="316" fill="#485e76" font-size="18" font-weight="700" text-anchor="middle">—</text>
-<text x="24" y="379" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">4 each way</text>
-<rect x="188" y="352" width="308.117" height="18" rx="3" fill="#b81d47"/>
-<text x="505.117" y="367" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">256.76</text>
-<rect x="188" y="376" width="153.584" height="18" rx="3" fill="#256695"/>
-<text x="350.584" y="391" fill="#256695" font-size="17" font-weight="700" text-anchor="start">127.99</text>
-<text x="886" y="380" fill="#16273d" font-size="22" font-weight="700" text-anchor="middle">2.01×</text>
-<text x="24" y="431" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">8 each way</text>
-<rect x="188" y="416" width="435.386" height="18" rx="3" fill="#b81d47"/>
-<text x="632.386" y="431" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">362.82</text>
-<text x="886" y="432" fill="#485e76" font-size="18" font-weight="700" text-anchor="middle">—</text>
-<text x="24" y="478" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">16 each way</text>
-<rect x="188" y="463" width="483.673" height="18" rx="3" fill="#b81d47"/>
-<text x="680.673" y="478" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">403.06</text>
-<text x="886" y="479" fill="#485e76" font-size="18" font-weight="700" text-anchor="middle">—</text>
-<rect x="24" y="505" width="912" height="1" rx="0" fill="#ccdae4"/>
-<text x="24" y="535" fill="#485e76" font-size="16" font-weight="400" text-anchor="start">Bidirectional rates sum both directions. With 16 streams each way, 32 connections carry data.</text>
-<text x="24" y="561" fill="#485e76" font-size="16" font-weight="400" text-anchor="start">A dash means there is no archived iperf3 measurement at that stream count.</text>
+<text x="24" y="213" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">4 streams</text>
+<rect x="188" y="186" width="180.225" height="18" rx="3" fill="#b81d47"/>
+<text x="377.225" y="201" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">150.19</text>
+<rect x="188" y="210" width="103.321" height="18" rx="3" fill="#256695"/>
+<text x="300.321" y="225" fill="#256695" font-size="17" font-weight="700" text-anchor="start">86.10</text>
+<text x="886" y="214" fill="#16273d" font-size="22" font-weight="700" text-anchor="middle">1.74×</text>
+<text x="24" y="271" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">8 streams</text>
+<rect x="188" y="244" width="272.878" height="18" rx="3" fill="#b81d47"/>
+<text x="469.878" y="259" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">227.40</text>
+<rect x="188" y="268" width="140.508" height="18" rx="3" fill="#256695"/>
+<text x="337.50800000000004" y="283" fill="#256695" font-size="17" font-weight="700" text-anchor="start">117.09</text>
+<text x="886" y="272" fill="#16273d" font-size="22" font-weight="700" text-anchor="middle">1.94×</text>
+<text x="24" y="329" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">16 streams</text>
+<rect x="188" y="302" width="413.275" height="18" rx="3" fill="#b81d47"/>
+<text x="610.275" y="317" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">344.40</text>
+<rect x="188" y="326" width="252.761" height="18" rx="3" fill="#256695"/>
+<text x="449.76099999999997" y="341" fill="#256695" font-size="17" font-weight="700" text-anchor="start">210.63</text>
+<text x="886" y="330" fill="#16273d" font-size="22" font-weight="700" text-anchor="middle">1.64×</text>
+<text x="24" y="401" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">4 each way</text>
+<rect x="188" y="374" width="308.117" height="18" rx="3" fill="#b81d47"/>
+<text x="505.117" y="389" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">256.76</text>
+<rect x="188" y="398" width="153.584" height="18" rx="3" fill="#256695"/>
+<text x="350.584" y="413" fill="#256695" font-size="17" font-weight="700" text-anchor="start">127.99</text>
+<text x="886" y="402" fill="#16273d" font-size="22" font-weight="700" text-anchor="middle">2.01×</text>
+<text x="24" y="459" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">8 each way</text>
+<rect x="188" y="432" width="435.386" height="18" rx="3" fill="#b81d47"/>
+<text x="632.386" y="447" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">362.82</text>
+<rect x="188" y="456" width="270.304" height="18" rx="3" fill="#256695"/>
+<text x="467.304" y="471" fill="#256695" font-size="17" font-weight="700" text-anchor="start">225.25</text>
+<text x="886" y="460" fill="#16273d" font-size="22" font-weight="700" text-anchor="middle">1.61×</text>
+<text x="24" y="517" fill="#16273d" font-size="18" font-weight="700" text-anchor="start">16 each way</text>
+<rect x="188" y="490" width="483.673" height="18" rx="3" fill="#b81d47"/>
+<text x="680.673" y="505" fill="#b81d47" font-size="17" font-weight="700" text-anchor="start">403.06</text>
+<rect x="188" y="514" width="203.81" height="18" rx="3" fill="#256695"/>
+<text x="400.81" y="529" fill="#256695" font-size="17" font-weight="700" text-anchor="start">169.84</text>
+<text x="886" y="518" fill="#16273d" font-size="22" font-weight="700" text-anchor="middle">2.37×</text>
+<rect x="24" y="548" width="912" height="1" rx="0" fill="#ccdae4"/>
+<text x="24" y="577" fill="#485e76" font-size="16" font-weight="400" text-anchor="start">Bidirectional rates sum both directions. With 16 streams each way, 32 connections carry data.</text>
+<text x="24" y="604" fill="#485e76" font-size="16" font-weight="400" text-anchor="start">Separate sessions on one guest. Background CPU load was higher in the 8- and 16-stream iperf3 tests.</text>
 </g>
 </svg>

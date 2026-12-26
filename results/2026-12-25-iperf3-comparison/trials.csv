@@ -62,3 +62,21 @@ BloodyiPerf 1.6.0 --copy-tx,tcp16,3,16,0,266.716482249,19.64951907,7.054688,13.5
 BloodyiPerf 1.6.0 --copy-tx,duplex16,1,16,1,353.092880614,23.0671828,9.945313,15.30715232,112,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex16-1
 BloodyiPerf 1.6.0 --copy-tx,duplex16,2,16,1,394.904301469,23.62145351,9.933594,16.71803563,62,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex16-2
 BloodyiPerf 1.6.0 --copy-tx,duplex16,3,16,1,399.121392013,23.52965197,9.90625,16.962486,85,,results/2026-12-25-iperf3-comparison/summary.csv,control/bloodyiperf-duplex16-3
+iperf3 3.22.2,tcp8,1,8,0,119.112466573,12.33973207,7.414063,9.65275955,3,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-tcp8-1
+iperf3 3.22.2,tcp8,2,8,0,106.827532143,12.28101313,7.414063,8.69859278,15,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-tcp8-2
+iperf3 3.22.2,tcp8,3,8,0,117.090061642,10.91904011,7.410156,10.72347573,16,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-tcp8-3
+iperf3 3.22.2,duplex8,1,8,1,228.286672974,18.45692973,9.714844,12.36861582,33,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-duplex8-1
+iperf3 3.22.2,duplex8,2,8,1,225.253334653,15.92190799,9.664063,14.14738327,15,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-duplex8-2
+iperf3 3.22.2,duplex8,3,8,1,219.068621007,16.25096959,9.621094,13.48034158,20,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-duplex8-3
+iperf3 3.22.2,udp8,1,8,1,0.199984401,1.13262935,5.765625,0.1765665,,0,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-udp8-1
+iperf3 3.22.2,udp8,2,8,1,0.199965609,0.99355354,5.820313,0.20126304,,0,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-udp8-2
+iperf3 3.22.2,udp8,3,8,1,0.199993761,1.20213127,5.742188,0.16636599,,0,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-udp8-3
+iperf3 3.22.2,tcp16,1,16,0,233.746097841,18.65763744,9.628906,12.52817237,27,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-tcp16-1
+iperf3 3.22.2,tcp16,2,16,0,210.634574329,16.27002946,9.675781,12.94617043,28,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-tcp16-2
+iperf3 3.22.2,tcp16,3,16,0,195.987902481,15.07211828,9.683594,13.00334159,67,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-tcp16-3
+iperf3 3.22.2,duplex16,1,16,1,193.060904771,20.99182491,14.015625,9.1969567,234,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-duplex16-1
+iperf3 3.22.2,duplex16,2,16,1,156.454038726,19.81077627,14.003906,7.89742091,350,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-duplex16-2
+iperf3 3.22.2,duplex16,3,16,1,169.84125518,19.72704324,13.980469,8.6095647,342,,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-duplex16-3
+iperf3 3.22.2,udp16,1,16,1,0.199965891,1.11945135,6.347656,0.17862848,,0,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-udp16-1
+iperf3 3.22.2,udp16,2,16,1,0.199971648,1.13694772,6.328125,0.17588465,,0,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-udp16-2
+iperf3 3.22.2,udp16,3,16,1,0.199980847,1.04794202,6.273438,0.19083198,,0,results/2026-12-25-iperf3-comparison/iperf3.csv,raw/iperf3-udp16-3

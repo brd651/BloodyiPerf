@@ -9,51 +9,49 @@ It supports parallel streams, simultaneous traffic in both directions and offlin
 
 ## BloodyiPerf 1.6.0 vs iperf3 3.22.2
 
-BloodyiPerf reached **344.40 Gbit/s one way** with 16 TCP streams and
-**403.06 Gbit/s combined** with 16 streams each way (32 data connections).
-The largest workload with results for both tools was four streams each way,
-where BloodyiPerf reached **256.76 Gbit/s** and iperf3 reached **127.99 Gbit/s**.
+At **16 TCP streams each way** (32 data connections), median combined
+throughput reached **403.06 Gbit/s** for BloodyiPerf and **169.84 Gbit/s** for iperf3.
+At eight streams each way, BloodyiPerf delivered **362.82 Gbit/s** and
+iperf3 delivered **225.25 Gbit/s**.
 
-These are medians of three five-second runs on IPv4 loopback in one Linux
-WSL2 guest. They measure the programs and local network stack. Physical
-link speeds can differ. **Dashes indicate missing iperf3 measurements.**
-The archive has no iperf3 runs at 8 or 16 streams.
+Each bar shows the median of three five-second trials on IPv4 loopback in
+one Linux WSL2 guest. **Background CPU load was higher during the new
+iperf3 runs.** The programs ran in separate sessions, so the ratios reflect
+both the software and the conditions on this host. Physical link speeds can differ.
 
-![Median TCP throughput in Gbit/s. BloodyiPerf with 1, 4, 8 and 16 one-way streams reached 42.50, 150.19, 227.40, 344.40. With 4, 8 and 16 each way it reached 256.76, 362.82, 403.06. Archived iperf3 rates were 30.21 and 86.10 one way and 127.99 with four each way.](results/2026-12-25-iperf3-comparison/throughput.svg)
+![Median TCP throughput in Gbit/s, BloodyiPerf versus iperf3. 1 one way 42.50 vs 30.21. 4 one way 150.19 vs 86.10. 8 one way 227.40 vs 117.09. 16 one way 344.40 vs 210.63. 4 each way 256.76 vs 127.99. 8 each way 362.82 vs 225.25. 16 each way 403.06 vs 169.84.](results/2026-12-25-iperf3-comparison/throughput.svg)
 
-The chart compares the default TCP send paths. BloodyiPerf used `sendfile` and
-[loopback tuning](#bulk-tcp-and-pacing). The archived iperf3 runs used ordinary
-sends. With `--copy-tx`, BloodyiPerf used ordinary sends and disabled its
-loopback tuning. It reached **145.63 Gbit/s** with four streams each way,
-**13.8%** above iperf3.
+The chart compares default TCP send paths. BloodyiPerf used `sendfile` and
+[loopback tuning](#bulk-tcp-and-pacing). iperf3 used ordinary sends. With
+`--copy-tx`, BloodyiPerf used ordinary sends and disabled its loopback
+tuning. It reached **394.90 Gbit/s** with 16 streams each way.
 
 | Workload | BloodyiPerf CPU cores | iperf3 CPU cores | BloodyiPerf peak RSS | iperf3 peak RSS |
 | --- | ---: | ---: | ---: | ---: |
 | TCP, 1 stream | 1.51 | 1.59 | 4.36 MiB | 5.58 MiB |
 | TCP, 4 streams | 6.01 | 6.30 | 4.90 MiB | 6.40 MiB |
-| TCP, 8 streams | 11.63 | — | 5.59 MiB | — |
-| TCP, 16 streams | 19.65 | — | 6.94 MiB | — |
+| TCP, 8 streams | 11.63 | 12.28 | 5.59 MiB | 7.41 MiB |
+| TCP, 16 streams | 19.65 | 16.27 | 6.94 MiB | 9.68 MiB |
 | TCP, 4 each way | 11.53 | 12.42 | 5.58 MiB | 7.52 MiB |
-| TCP, 8 each way | 19.00 | — | 6.94 MiB | — |
-| TCP, 16 each way | 23.21 | — | 9.70 MiB | — |
+| TCP, 8 each way | 19.00 | 16.25 | 6.94 MiB | 9.66 MiB |
+| TCP, 16 each way | 23.21 | 19.81 | 9.70 MiB | 14.00 MiB |
 | UDP, 2 each way | 0.52 | 0.98 | 3.89 MiB | 5.50 MiB |
-| UDP, 8 each way | 0.20 | — | 3.90 MiB | — |
-| UDP, 16 each way | 0.17 | — | 3.90 MiB | — |
+| UDP, 8 each way | 0.20 | 1.13 | 3.90 MiB | 5.77 MiB |
+| UDP, 16 each way | 0.17 | 1.12 | 3.90 MiB | 6.33 MiB |
 
-CPU and peak resident memory combine the client and server and exclude
-kernel socket memory. Going from 8 to 16 TCP streams each way raised median
-throughput **11.1%** and CPU use from 19.00 to 23.21 of 24 logical CPUs.
-The three 16-stream duplex runs reported 75, 19 and 59 retransmissions.
-Across the nine default TCP runs with matching stream counts, BloodyiPerf
-reported 94 retransmissions and iperf3 reported three.
+The table combines client and server measurements. Peak resident memory
+excludes kernel socket buffers. At 16 streams each way, BloodyiPerf used
+more CPU and less resident memory than iperf3. Across the 12 default TCP
+runs at 8 and 16 streams, BloodyiPerf reported 286 retransmissions and
+iperf3 reported 1,150. The two tools transferred different amounts of data.
 
-Paced UDP targeted 100 Mbit/s each way. BloodyiPerf reported no missing
-datagrams at 8 or 16 streams. At two streams each way, it reported 10
-missing datagrams across three runs and iperf3 reported zero.
+Both tools sustained about 100 Mbit/s each way on paced UDP at 8 and 16
+streams. Neither reported missing datagrams in those tests.
 
-We tested the released BloodyiPerf binaries on December 25, 2026 and reused
-the [December 24 iperf3 baseline](results/2026-12-24/REPORT.md).
-[See the method, ordinary-send tests and all 63 trials](results/2026-12-25-iperf3-comparison/REPORT.md).
+We added [18 iperf3 trials at 8 and 16 streams](results/2026-12-25-iperf3-comparison/iperf3.csv)
+to the [saved 1.6.0 results](results/2026-12-25-iperf3-comparison/summary.csv)
+and the [earlier iperf3 baseline](results/2026-12-24/REPORT.md).
+[See the method, ordinary-send tests and all 81 trials](results/2026-12-25-iperf3-comparison/REPORT.md).
 
 ## Earlier benchmarks and diagnostics
 
