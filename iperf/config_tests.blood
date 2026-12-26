@@ -1,0 +1,24 @@
+namespace bloodyiperf
+test "iperf modes and limits" {
+    let c = parse_config(["-c", "localhost", "-u", "-P", "4", "--bidir", "-b", "2M/4", "-l", "1K", "-n", "20M", "-i", "0.2"])?
+    assert c.params.len == 1024 && c.params.bandwidth == 2000000
+    assert c.params.burst == 4 && c.interval == 200000000
+    assert c.params.num == 20971520 && stream_count(c.params) == 8
+    assert (try parse_config(["-s", "-c", "host"])).is_err()
+    assert (try parse_config(["--local", "-R", "--bidir"])).is_err()
+    assert (try parse_config(["--local", "-t", "2", "-n", "2K"])).is_err()
+    assert (try parse_config(["--local", "-P", "33"])).is_err()
+    let p = std.json.decode<Parameters>("{\"tcp\":true,\"time\":1,\"ignored\":123}")?
+    assert p.len == 131072 && !p.udp
+}
+
+test "DSCP names, numeric bases and incompatible socket options" {
+    assert traffic_class("AF11", true)? == 40
+    assert traffic_class("cs7", true)? == 224
+    assert traffic_class("ef", true)? == 184
+    assert traffic_class("064", false)? == 52
+    assert traffic_class("0x34", false)? == 52
+    assert (try traffic_class("64", true)).is_err()
+    assert (try parse_config(["--local", "--skip-rx-copy", "-u"])).is_err()
+    assert (try parse_config(["--local", "-R", "-F", "data", "--skip-rx-copy"])).is_err()
+}

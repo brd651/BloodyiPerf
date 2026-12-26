@@ -1,0 +1,81 @@
+namespace bloodyiperf
+
+priv const MESH_READY: u8 = 88
+
+priv fn mesh_addr(name: str, port: u64) -> std.sys.SocketAddr fails { std.sys.IoError } {
+    std.sys.SocketAddr.parse(name) catch {
+        _ => std.sys.SocketAddr.parse_ip(name, port.to_u16()) catch {
+            _ => fail std.sys.io(.Invalid, "use a numeric mesh address")
+        }
+    }
+}
+
+priv fn check_nodes(nodes: [str], port: u64, low: u64) fails { Usage } {
+    if nodes.len() < low || nodes.len() > 16 { fail Usage { message: "use $low..16 mesh nodes" } }
+    let seen: Vec<str> = []
+    for node in nodes {
+        let addr = mesh_addr(node, port) catch { _ => fail Usage { message: "invalid mesh address $node" } }
+        if seen.contains(addr.text()) || addr.port() == 0 { fail Usage { message: "duplicate node or zero port" } }
+        seen.push(addr.text())
+    }
+}
+
+// Only the local operator can enable agent mode or select destinations.
+// Never forward a client's nested options, local file paths or mesh requests.
+priv fn mesh_agent(ctrl: std.os.Fd, c: Config, p: Parameters, remote: std.sys.IpAddr)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    if c.lab.controller.is_empty() || !c.lab.peers.contains(p.mesh_to) || p.time == 0 ||
+        p.time > 60 || p.bandwidth == 0 || p.parallel != 1 || p.bidirectional || p.reverse ||
+        p.omit > 0 || p.latency_load || !c.file.is_empty() {
+        fail std.sys.io(.Denied, "mesh agent policy")
+    }
+    let controller = mesh_addr(c.lab.controller, c.port)?
+    let local = mesh_addr(c.bind_ip, c.port)?
+    let dest = mesh_addr(p.mesh_to, c.port)?
+    if controller.ip() != remote || dest.text() == local.text() || local.is_v6() != dest.is_v6() {
+        fail std.sys.io(.Denied, "mesh controller or peer")
+    }
+    state(ctrl, MESH_READY)?
+    let t = Config {
+        host: p.mesh_to.clone(), bind_ip: c.bind_ip.clone(), device: c.device.clone(), json: true, interval: 0,
+        params: Parameters { udp: p.udp, tcp: !p.udp, time: p.time, bandwidth: p.bandwidth,
+            len: if p.udp { 1200 } else { 16384 } },
+    }
+    t.lab.mode = "Mesh"
+    let m = ip_client(t, dest)?
+    json_write(ctrl, std.json.encode(rate_row(m, true, p.mesh_to)))?
+}
+
+priv fn mesh_trials(c: Config, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    report.target = "Mesh"
+    report.axis = "Destination"
+    report.notes.push("Rows send to columns. Each directed pair runs separately. CPU and RSS are measured on the source agent.")
+    let t = lab_trial(c)
+    t.local_run = false
+    for source in c.lab.names {
+        let addr = mesh_addr(source, c.port)?
+        if (c.family == 4 && addr.is_v6()) || (c.family == 6 && addr.is_v4()) {
+            fail std.sys.io(.Invalid, "mesh address family")
+        }
+        for dest in c.lab.names {
+            if dest == source { continue }
+            t.params.mesh_to = dest.clone()
+            let row = LabRow { group: source.clone(), label: dest.clone(), status: "Unavailable" }
+            match try ip_client(t, addr) {
+                .Ok(m) => {
+                    if m.mesh_result is .Some(result) {
+                        row.metrics = result.metrics.clone()
+                        row.status = "Measured"
+                    }
+                }
+                .Err(e) => { row.status = "Failed · ${e.path}"; report.passed = false }
+            }
+            report.rows.push(row)
+        }
+    }
+}

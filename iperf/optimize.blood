@@ -1,0 +1,167 @@
+namespace bloodyiperf
+
+priv fn extended_stats(p: Parameters) -> bool { p.monitor_sockets || p.timeline_ms > 0 || p.sequence || p.drain_udp }
+
+priv fn buffer_values(s: str) -> Vec<u64> fails { Usage } {
+    let values: Vec<u64> = []
+    for part in s.split(",") {
+        let n = if part == "auto" { 0u64 } else { quantity(part, 1024)? }
+        if values.len() >= 32 || values.contains(n) || n > 536870912 || (n == 0 && part != "auto") {
+            fail Usage { message: "use up to 32 distinct buffer sizes (auto or 1..512M)" }
+        }
+        values.push(n)
+    }
+    values
+}
+
+// SO_MEMINFO supplies both limits and live allocation counters. Count the
+// queued TX memory once. WMEM_ALLOC can overlap WMEM_QUEUED on TCP.
+priv fn sample_sockets(mut result: Results, fds: [std.os.Fd], p: Parameters, client: bool)
+    needs { std.os.Libc } fails { std.sys.IoError } {
+    let total = 0u64
+    result.send_limits = 0
+    result.receive_limits = 0
+    for i in 0..fds.len() {
+        let buf = std.os.SockValue { bytes: [0u8; 128] }
+        let size = std.os.SockLen { len: 128 }
+        let _ = std.os.Libc.getsockopt(fds[i].borrow().raw_fd(), std.os.SOL_SOCKET, 55, mut buf, mut size) catch {
+            e => fail std.sys.io_of(e.code, "Linux SO_MEMINFO")
+        }
+        if size.len < 28 { fail std.sys.io(.Invalid, "short Linux SO_MEMINFO") }
+        for offset in [0u64, 16u64, 24u64] {
+            total += std.bytes.load_u32_le(buf.bytes, offset).to_u64()
+        }
+        total += std.bytes.load_u32_le(buf.bytes, if p.tcp { 20 } else { 8 }).to_u64()
+        if upload(p, i) == client { result.send_limits += std.bytes.load_u32_le(buf.bytes, 12).to_u64() }
+        else { result.receive_limits += std.bytes.load_u32_le(buf.bytes, 4).to_u64() }
+    }
+    if result.socket_peak_bytes is .Some(previous) { total = std.num.max(previous, total) }
+    result.socket_peak_bytes = .Some(total)
+}
+
+@derive(Copy)
+priv struct Score {
+    setting: u64,
+    complete: bool = true,
+    bps: f64,
+    cpu: f64,
+    memory: u64,
+    retrans: i64,
+}
+
+priv fn choose_score(values: [Score], buffers: bool) -> (u64, f64) {
+    let peak: f64 = 0.0
+    for s in values {
+        if std.f64.is_finite(s.bps) { peak = std.num.max(peak, s.bps) }
+    }
+    let best = values.len()
+    for i in 0..values.len() {
+        let s = values[i]
+        if !s.complete || !std.f64.is_finite(s.bps) || !std.f64.is_finite(s.cpu) ||
+            s.cpu < 0.0 || s.retrans < 0 || s.bps <= 0.0 || s.bps < peak * 0.95 { continue }
+        if best == values.len() { best = i; continue }
+        let b = values[best]
+        if buffers && s.memory != b.memory {
+            if s.memory < b.memory { best = i }
+        } else if s.cpu != b.cpu {
+            if s.cpu < b.cpu { best = i }
+        } else if s.memory != b.memory {
+            if s.memory < b.memory { best = i }
+        } else if s.retrans < b.retrans || (s.retrans == b.retrans && s.setting < b.setting) { best = i }
+    }
+    (best, peak)
+}
+
+priv fn score_trial(m: Measurement, local: bool, setting: u64) -> Score {
+    let bps: f64 = 0.0
+    let retrans = 0i64
+    let cpu = m.local.cpu_util_total
+    let complete = cpu >= 0.0 && std.f64.is_finite(cpu)
+    if !local {
+        if m.peer.cpu_util_total < 0.0 || !std.f64.is_finite(m.peer.cpu_util_total) { complete = false }
+        cpu += m.peer.cpu_util_total
+    }
+    for up in [true, false] {
+        if !active_side(m.start, up) { continue }
+        let rx = totals(m, true, up, false)
+        let tx = totals(m, true, up, true)
+        bps += rx.bits_per_second
+        if tx.retransmits < 0 || rx.seconds <= 0.0 || tx.seconds <= 0.0 { complete = false }
+        else { retrans += tx.retransmits }
+    }
+    let memory = 0u64
+    for peak in [m.local.socket_peak_bytes, m.peer.socket_peak_bytes] {
+        if peak is .Some(n) {
+            if n > std.u64.MAX - memory { complete = false } else { memory += n }
+        } else { complete = false }
+    }
+    Score { setting, bps, retrans, cpu, memory, complete }
+}
+
+priv fn buffer_profile(m: Measurement, up: bool, mut row: LabRow) {
+    let tx = if up { m.local } else { m.peer }
+    let wake = if up { m.peer.receive_lowat_bytes } else { m.local.receive_lowat_bytes }
+    let mss: f64 = 0.0
+    for i in 0..tx.streams.len() {
+        if upload(m.start, i) == up { mss += tx.streams[i].snd_mss.to_f64() }
+    }
+    metric(mut row, "Mean send MSS (B)", mss / m.start.parallel.to_f64())
+    metric(mut row, "Sendfile (1 = yes)", if tx.tx_method == "send" { 0.0 } else { 1.0 })
+    metric(mut row, "Receive wake request (B)", wake.to_f64())
+    metric(mut row, "Send chunk (B)", tx.send_chunk_bytes.to_f64())
+}
+
+priv fn optimize_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let t = lab_trial(c)
+    let scores: Vec<Score> = []
+    let buffers = c.lab.mode == "Buffer optimizer"
+    report.axis = if buffers { "Requested bytes" } else { "Streams" }
+    for setting in c.lab.values {
+        if buffers { t.params.window = setting } else { t.params.parallel = setting }
+        let m = client_session(t, addr)?
+        let score = score_trial(m, c.local_run, setting)
+        scores.push(score)
+        for up in [true, false] {
+            if !active_side(m.start, up) { continue }
+            let label = if buffers && setting == 0 { "auto" } else { "$setting" }
+            let row = rate_row(m, up, label)
+            metric(mut row, "Aggregate (Mbit/s)", score.bps / 1e6)
+            if score.complete {
+                metric(mut row, "Endpoint CPU (%)", score.cpu)
+                metric(mut row, "Socket memory (KiB)", score.memory.to_f64() / 1024.0)
+            } else { row.status = "Incomplete telemetry" }
+            if buffers { buffer_profile(m, up, mut row) }
+            let tx = if up { m.local.send_limits } else { m.peer.send_limits }
+            let rx = if up { m.peer.receive_limits } else { m.local.receive_limits }
+            metric(mut row, "Send limit per socket (KiB)", tx.to_f64() / m.start.parallel.to_f64() / 1024.0)
+            metric(mut row, "Receive limit per socket (KiB)", rx.to_f64() / m.start.parallel.to_f64() / 1024.0)
+            report.rows.push(row)
+        }
+    }
+    let (index, peak) = choose_score(scores, buffers)
+    if index == scores.len() {
+        report.passed = false
+        report.notes.push(if peak <= 0.0 { "No traffic received." } else { "No trial at 95% of peak had complete CPU, socket and transport readings." })
+        return
+    }
+    let count = if c.params.bidirectional { 2u64 } else { 1u64 }
+    for i in 0..scores.len() {
+        for j in 0..count {
+            let k = i * count + j
+            metric(mut report.rows[k], "Peak throughput (%)", scores[i].bps * 100.0 / peak)
+            if i == index { report.rows[k].status = "Recommended" }
+        }
+    }
+    let choice = scores[index]
+    report.recommendation = if !buffers { "-P ${choice.setting}" } else if choice.setting == 0 { "auto" } else { "-w ${choice.setting}" }
+    let goal = if buffers { "socket memory" } else { "endpoint CPU" }
+    report.notes.push("Recommended ${report.recommendation} · ${format_rate(choice.bps, "m")} received, ${fixed(choice.bps * 100.0 / peak)}% of peak. Lowest $goal among trials reaching 95% of peak.")
+    if buffers {
+        report.notes.push("All buffer trials use the same send and receive policy. Auto uses kernel defaults. MSS is observed at the sender.")
+    }
+    report.notes.push("Ranking uses combined throughput and endpoint CPU. Socket memory sums separately sampled endpoint peaks. Limits are per-socket averages at the end.")
+    if !buffers && c.params.bandwidth > 0 { report.notes.push("Pacing is per stream. The aggregate target rises with stream count.") }
+}

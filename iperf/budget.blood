@@ -1,0 +1,36 @@
+namespace bloodyiperf
+
+// One server-owned budget covers every data socket and both directions.
+// Charge each successful operation, including warm-up and partial intervals.
+// A paced stream can issue its first block immediately. Allow that burst or
+// 100 ms of credit, whichever is larger, with no accumulation beyond it.
+@derive(Copy)
+priv struct TransferBudget {
+    rate: f64 = 0.0,
+    capacity: f64 = 0.0,
+    available: f64 = 0.0,
+    last: u64 = 0,
+    file_limit: u64 = 0,
+    written: u64 = 0,
+}
+
+priv fn transfer_budget(c: Config, p: Parameters, client: bool, start: u64) -> TransferBudget {
+    if client { return TransferBudget {} }
+    let capacity = std.num.max(c.max_rate / 80, stream_count(p) * p.len).to_f64()
+    TransferBudget { rate: c.max_rate.to_f64() * 1.05 / 8e9, capacity, available: capacity,
+        last: start, file_limit: c.max_file_bytes }
+}
+
+priv fn charge(mut b: TransferBudget, n: u64, now: u64) fails { std.sys.IoError } {
+    if b.rate == 0.0 { return }
+    let credit = b.available + (now - b.last).to_f64() * b.rate
+    b.available = std.num.min(credit, b.capacity) - n.to_f64()
+    b.last = now
+    if b.available < 0.0 { fail std.sys.io(.Denied, "server bitrate limit") }
+}
+
+priv fn reserve_output(mut b: TransferBudget, n: u64) fails { std.sys.IoError } {
+    if b.file_limit == 0 { return }
+    if n > b.file_limit - b.written { fail std.sys.io(.Denied, "server file byte limit") }
+    b.written += n
+}

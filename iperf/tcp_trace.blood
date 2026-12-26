@@ -1,0 +1,103 @@
+namespace bloodyiperf
+
+priv const TCP_LIVE: u8 = 90
+
+@derive(std.Json, Copy)
+priv struct TcpPoint {
+    when_ns: u64,
+    bytes: u64 = 0,
+    cwnd: u64 = 0,
+    rtt_us: u64 = 0,
+    variation_us: u64 = 0,
+    retransmits: u64 = 0,
+    unacked: u64 = 0,
+}
+
+priv fn show_live(c: Config, up: bool, pt: TcpPoint)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let rtt = pt.rtt_us.to_f64() / c.params.parallel.to_f64() / 1000.0
+    output(c, "[${fixed(pt.when_ns.to_f64()/1e9)} s] ${side_label(up)}  RTT ${fixed(rtt)} ms  cwnd ${pt.cwnd} B  unacked ${pt.unacked}  retransmits ${pt.retransmits}\n")?
+}
+
+priv fn read_live(ctrl: std.os.Fd, mut input: Reader, code: u8, c: Config)
+    needs { std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if code != TCP_LIVE { fail std.sys.io(.Invalid, "TCP timeline update") }
+    let body = json_read(ctrl, mut input, 1024)?
+    let point = std.json.decode<TcpPoint>(body) catch { _ => fail std.sys.io(.Invalid, "TCP timeline sample") }
+    show_live(c, false, point)?
+}
+
+// Each endpoint samples only its own senders. The complete series is
+// exchanged with the results, even when live terminal output is disabled.
+priv fn sample_tcp(mut m: Measurement, ctrl: std.os.Fd, fds: [std.os.Fd], flows: [Flow], c: Config, client: bool, ns: u64)
+    needs { SocketFlags, std.sys.Net, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if !active_side(m.start, client) || m.local.timeline.len() >= 3601 { return }
+    let point = TcpPoint { when_ns: ns }
+    for i in 0..fds.len() {
+        if upload(m.start, i) != client { continue }
+        let s = Sample {}
+        tcp_info(fds[i], true, mut s)
+        exclude_warmup(mut s, flows[i])
+        if s.retransmits < 0 { fail std.sys.io(.Invalid, "missing TCP_INFO counters") }
+        point.bytes += m.local.streams[i].bytes
+        point.cwnd += s.snd_cwnd
+        point.rtt_us += s.rtt_us
+        point.variation_us += s.rttvar_us
+        point.retransmits += s.retransmits.to_u64()
+        point.unacked += s.unacked
+    }
+    m.local.timeline.push(point)
+    if m.start.live_tcp {
+        if client { show_live(c, true, point)? }
+        else {
+            let body = std.json.encode(point)
+            let msg = std.bytes.Bytes.new()
+            msg.push_byte(TCP_LIVE)
+            msg.push_u32_be(body.len().to_u32())
+            msg.push_str(body)
+            std.sys.Net.send(ctrl, msg)?
+        }
+    }
+}
+
+priv fn trace_rows(m: Measurement, up: bool, mut report: LabReport) fails { std.sys.IoError } {
+    let series = if up { m.local.timeline } else { m.peer.timeline }
+    if series.is_empty() || series.len() > 3601 { fail std.sys.io(.Invalid, "missing or oversized TCP timeline") }
+    let previous = TcpPoint { when_ns: 0 }
+    let side = side_label(up)
+    let peak: f64 = 0.0
+    let n = m.start.parallel.to_f64()
+    for i in 0..series.len() {
+        let point = series[i]
+        if point.when_ns <= previous.when_ns || point.bytes < previous.bytes || point.retransmits < previous.retransmits {
+            fail std.sys.io(.Invalid, "nonmonotonic TCP timeline")
+        }
+        let rate = (point.bytes - previous.bytes).to_f64() * 8000.0 / (point.when_ns - previous.when_ns).to_f64()
+        let rtt = point.rtt_us.to_f64() / (n * 1000.0)
+        peak = std.num.max(peak, rtt)
+        let row = LabRow { group: side.clone(), label: "${i+1}" }
+        metric(mut row, "Sent (Mbit/s)", rate)
+        metric(mut row, "Smoothed RTT (ms)", rtt)
+        metric(mut row, "RTT variation (ms)", point.variation_us.to_f64() / (n * 1000.0))
+        metric(mut row, "Congestion window (KiB)", point.cwnd.to_f64() / 1024.0)
+        metric(mut row, "Unacknowledged segments", point.unacked.to_f64())
+        metric(mut row, "Retransmits", (point.retransmits - previous.retransmits).to_f64())
+        metric(mut row, "Elapsed (s)", point.when_ns.to_f64() / 1e9)
+        resources(mut row, m.local.cpu_util_total, m.local.rss_sample_mib)
+        report.rows.push(row)
+        previous = point
+    }
+    report.notes.push("$side · peak mean smoothed RTT ${fixed(peak)} ms, ${previous.retransmits} retransmits across ${series.len()} intervals.")
+}
+
+priv fn trace_tcp(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let m = client_session(lab_trial(c), addr)?
+    report.axis = "Interval"
+    for up in [true, false] {
+        if active_side(m.start, up) { trace_rows(m, up, mut report)? }
+    }
+    report.notes.push("Target spacing ${m.start.timeline_ms} ms. RTT is averaged over sending streams. Window and segment counts are summed. CPU and RSS cover the session.")
+}

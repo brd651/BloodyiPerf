@@ -1,0 +1,62 @@
+namespace bloodyiperf
+
+// Two extra slots per endpoint keep the coordinator and the worker group
+// runnable even when every data socket has work. A local test shares one pool.
+priv fn worker_slots(c: Config, p: Parameters) -> u64 {
+    if !p.tcp || p.time == 0 || p.bandwidth > 0 || !c.file.is_empty() { return 0 }
+    (stream_count(p) + 2) * (if c.local_run { 2 } else { 1 })
+}
+
+priv fn startup_slots(c: Config) -> u64 {
+    if !c.server { return worker_slots(c, c.params) }
+    // The server learns the stream count after accept. Blood starts carriers
+    // lazily, so allow the largest valid session but fork only negotiated work.
+    if c.max_rate > 0 { return 0 }
+    worker_slots(c, Parameters { parallel: MAX_PARALLEL, bidirectional: true })
+}
+
+// Blood 0.0.22 reads BLOOD_THREADS before main. Relaunch this same Linux
+// image once, before opening sockets or files, keeping the PID, descriptors,
+// raw argument bytes and environment. No shell or child process is involved.
+extern service PoolStartup {
+    fn restart(path: std.ffi.CStr, @ptr args: [u64], @ptr env: [u64]) -> i32 fails { std.os.Errno } = "execve";
+}
+
+priv fn restart_pool(slots: u64) needs { PoolStartup, std.sys.Env, std.mem.Arena }
+    fails { std.sys.IoError, std.Malformed } {
+    let args: Vec<u64> = []
+    if std.os.argv0_bytes() is .Some(name) {
+        args.push(std.ffi.CStr.from_bytes(name)?.as_ptr())
+    } else {
+        args.push(c"bloodyiperf".as_ptr())
+    }
+    for arg in std.os.args_bytes() {
+        args.push(std.ffi.CStr.from_bytes(arg)?.as_ptr())
+    }
+    args.push(0)
+    let env: Vec<u64> = []
+    env.push(std.ffi.CStr.from_str("BLOOD_THREADS=$slots")?.as_ptr())
+    for item in std.os.environ_bytes() {
+        if !std.bytes.starts_with(item, "BLOOD_THREADS=") {
+            env.push(std.ffi.CStr.from_bytes(item)?.as_ptr())
+        }
+    }
+    env.push(0)
+    let _ = PoolStartup.restart(c"/proc/self/exe", args, env) catch {
+        e => fail std.sys.io_of(e.code, "resize task pool")
+    }
+}
+
+priv fn prepare_pool(c: Config) needs { PoolStartup, std.sys.Env, std.sys.Stdio, std.tasks.Tasks } {
+    let target = startup_slots(c)
+    if target == 0 || !std.os.linux() { return }
+    let override = std.num.parse_u64(std.os.env("BLOOD_THREADS") ?? "") ?? 0
+    if override > 0 && override <= 4096 { return }
+    if target <= std.tasks.Tasks.width() { return }
+    provide { std.mem.Arena } {
+        restart_pool(target) catch {
+            std.Malformed { .. } => std.sys.Stdio.eprintln("BloodyiPerf could not encode process arguments. Keeping the current pool."),
+            std.sys.IoError { kind } => std.sys.Stdio.eprintln("BloodyiPerf could not resize the task pool (${kind.message()}). Keeping the current pool."),
+        }
+    }
+}

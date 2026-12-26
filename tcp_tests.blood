@@ -1,0 +1,47 @@
+namespace bloodyiperf
+
+test "TCP forward and reverse streams deliver exact block counts" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let plan = TcpPlan { parallel: 3, seconds: 0, count: 33, size: 32769 }
+        let upload = tcp_loopback(plan)?
+        assert upload.transfers.len() == 3
+        assert !tcp_summary(upload).contains("Server -> client")
+        for item in upload.transfers { assert item.bytes == 33 * 32769 && item.ns > 0 }
+        plan.direction = .Reverse
+        let download = tcp_loopback(plan)?
+        assert download.transfers.len() == 3
+        assert !tcp_summary(download).contains("Client -> server")
+        for item in download.transfers { assert item.bytes == 33 * 32769 && item.ns > 0 }
+    }
+}
+
+test "TCP bidirectional streams share the timed interval" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let plan = TcpPlan { parallel: 2, seconds: 1, direction: .Both, size: 512 }
+        let result = tcp_loopback(plan)?
+        assert result.transfers.len() == 4
+        for item in result.transfers {
+            assert item.bytes > 0 && item.ns >= SECOND
+        }
+        let output = tcp_summary(result)
+        assert output.contains("Client -> server") && output.contains("Server -> client")
+    }
+}
+
+test "TCP framing leaves the next message intact and rejects a partial final frame" {
+    provide { std.sys.Host } {
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        let addr = std.sys.SocketAddr.localhost(std.sys.Net.local_port(listener)?)
+        let client = dial(addr)?
+        defer std.sys.Net.close_quiet(move client)
+        let server = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move server)
+        std.sys.Net.send(client, "abcde")?
+        std.sys.Net.shutdown_write(client)?
+        assert read_frame(server, 2)?.to_str()? == "ab"
+        assert read_frame(server, 2)?.to_str()? == "cd"
+        let result = try read_frame(server, 2)
+        assert result is .Err(std.sys.IoError { kind: .UnexpectedEof, .. })
+    }
+}

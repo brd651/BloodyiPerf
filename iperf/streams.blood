@@ -1,0 +1,93 @@
+namespace bloodyiperf
+
+priv fn burst_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let t = lab_trial(c)
+    report.axis = "Packets per burst"
+    report.notes.push("Per-stream target ${format_rate(t.params.bandwidth.to_f64(), "m")}. Loss and jitter can indicate queue pressure. Buffer depth is not measured.")
+    for burst in c.lab.values {
+        t.params.burst = burst
+        let m = client_session(t, addr)?
+        for up in [true, false] {
+            if !active_side(m.start, up) { continue }
+            let row = rate_row(m, up, "$burst")
+            let bytes = burst * m.start.len
+            metric(mut row, "Burst (B)", bytes.to_f64())
+            metric(mut row, "Target spacing (ms)", bytes.to_f64() * 8000.0 / m.start.bandwidth.to_f64())
+            if totals(m, true, up, false).lost_packets > 0 { row.status = "Loss observed" }
+            report.rows.push(row)
+        }
+    }
+}
+
+priv fn stream_rate(rx: Sample) -> f64 {
+    if rx.end_time <= 0.0 { return 0.0 }
+    rx.bytes.to_f64() * 8.0 / rx.end_time
+}
+
+priv fn jain(sum: f64, squares: f64, n: u64) -> f64 {
+    if squares <= 0.0 || n == 0 { return -1.0 }
+    std.num.min(1.0, sum * sum / (n.to_f64() * squares))
+}
+
+priv fn stream_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let m = client_session(lab_trial(c), addr)?
+    let p = m.start
+    report.axis = if p.classes.is_empty() { "Stream" } else { "DSCP" }
+    if !p.classes.is_empty() {
+        report.notes.push("Concurrent UDP classes at ${format_rate(p.bandwidth.to_f64(), "m")} each. Compare loss, jitter and delivered shares under contention. The receiver checks the first data packet of each stream.")
+    }
+    let rss = m.local.rss_sample_mib
+    for up in [true, false] {
+        if !active_side(p, up) { continue }
+        let sum: f64 = 0.0
+        let squares: f64 = 0.0
+        for i in 0..stream_count(p) {
+            if upload(p, i) != up { continue }
+            let rate = stream_rate(if up { m.peer.streams[i] } else { m.local.streams[i] })
+            sum += rate
+            squares += rate * rate
+        }
+        let index = jain(sum, squares, p.parallel)
+        let side = side_label(up)
+        if index < 0.0 { report.notes.push("$side received no traffic."); report.passed = false }
+        else { report.notes.push("$side Jain fairness index ${fixed(index)}. Equal shares score 1.") }
+        for i in 0..stream_count(p) {
+            if upload(p, i) != up { continue }
+            let rx = if up { m.peer.streams[i] } else { m.local.streams[i] }
+            let tx = if up { m.local.streams[i] } else { m.peer.streams[i] }
+            let rate = stream_rate(rx)
+            let label = "${i % p.parallel + 1}"
+            if !p.classes.is_empty() { label = c.lab.names[i % p.parallel].clone() }
+            let row = LabRow { group: side.clone(), label }
+            metric(mut row, "Received (Mbit/s)", rate / 1e6)
+            if !p.classes.is_empty() {
+                let wanted = p.classes[i % p.parallel] / 4
+                metric(mut row, "Requested DSCP", wanted.to_f64())
+                if rx.observed_dscp >= 0 && rx.observed_dscp <= 63 {
+                    metric(mut row, "Received DSCP", rx.observed_dscp.to_f64())
+                    if wanted != rx.observed_dscp.to_u64() { row.status = "DSCP changed"; report.passed = false }
+                } else { row.status = "DSCP unavailable"; report.passed = false }
+            }
+            if sum > 0.0 {
+                metric(mut row, "Share (%)", 100.0 * rate / sum)
+                metric(mut row, "Jain index", index)
+                metric(mut row, "Equal share (Mbit/s)", sum / p.parallel.to_f64() / 1e6)
+            }
+            if p.udp {
+                let sent = tx.packets - tx.omitted_packets
+                let got = rx.bytes / p.len
+                if sent > 0 { metric(mut row, "Loss (%)", 100.0 * (sent - std.num.min(sent, got)).to_f64() / sent.to_f64()) }
+                metric(mut row, "Jitter (ms)", rx.jitter * 1000.0)
+            } else if tx.retransmits >= 0 { metric(mut row, "Retransmits", tx.retransmits.to_f64()) }
+            resources(mut row, m.local.cpu_util_total, rss)
+            report.rows.push(row)
+        }
+    }
+    report.notes.push("CPU and RSS apply to the whole session.")
+}

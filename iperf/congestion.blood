@@ -1,0 +1,58 @@
+namespace bloodyiperf
+
+priv fn unavailable(mut report: LabReport, p: Parameters, label: str, reason: str) {
+    for up in [true, false] {
+        if active_side(p, up) {
+            report.rows.push(LabRow { group: side_label(up), label: label.clone(), status: reason.clone() })
+        }
+    }
+}
+
+priv fn congestion_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    report.axis = "Algorithm"
+    let raw = std.sys.Fs.read_text("/proc/sys/net/ipv4/tcp_available_congestion_control") ?? ""
+    let available = std.text.split_whitespace(raw)
+    let names = c.lab.names.clone()
+    if names.is_empty() {
+        for name in available { names.push(name.clone()) }
+    }
+    if names.is_empty() { fail std.sys.io(.NotFound, "no congestion controls listed, specify --cc-sweep") }
+    let t = lab_trial(c)
+    let tested = 0u64
+    for name in names {
+        if !available.is_empty() && !available.contains(name) {
+            unavailable(mut report, c.params, name, "Unavailable on client")
+            report.notes.push("$name is not listed by the local kernel.")
+            continue
+        }
+        t.params.congestion = name.clone()
+        let m = client_session(t, addr) catch {
+            e => {
+                unavailable(mut report, c.params, name, "Failed · ${e.path}")
+                report.passed = false
+                continue
+            }
+        }
+        tested += 1
+        for up in [true, false] {
+            if !active_side(m.start, up) { continue }
+            let row = rate_row(m, up, name)
+            let streams = if up { m.local.streams } else { m.peer.streams }
+            let rtt: f64 = 0.0
+            let cwnd: f64 = 0.0
+            for i in 0..streams.len() {
+                if upload(m.start, i) != up { continue }
+                rtt += streams[i].rtt_us.to_f64()
+                cwnd += streams[i].snd_cwnd.to_f64()
+            }
+            metric(mut row, "Final mean RTT (ms)", rtt / m.start.parallel.to_f64() / 1000.0)
+            metric(mut row, "Final congestion window (KiB)", cwnd / 1024.0)
+            report.rows.push(row)
+        }
+    }
+    if tested == 0 { report.passed = false }
+    report.notes.push("$tested algorithms tested in fresh sessions. The comparison uses per-socket settings and preserves system defaults.")
+}

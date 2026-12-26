@@ -1,0 +1,54 @@
+# BloodyiPerf benchmarks
+
+These measurements cover the Linux TCP and UDP tester written in Blood.
+The archived benchmarks used IPv4 loopback in one WSL2 guest. The diagnostic examples since 1.0.0 also use IPv6 loopback.
+Run new benchmarks only on the latest BloodyiPerf build. For version
+comparisons, use the archived results below for earlier builds and iperf3.
+
+The repository includes reports, dashboards, summaries and BloodyiPerf
+measurement JSON. Raw iperf3 JSON can include the host name. Those files,
+per-run server logs and individual resource traces stay on the benchmark
+host, apart from the [disk activity example](2026-12-24/raw/bloodyiperf-tcp4-3.csv).
+
+| Report | Coverage | Data |
+| --- | --- | --- |
+| [BloodyiPerf 1.5.1](2026-12-24-tcp-recovery/REPORT.md) | TCP receive batching, matched trials, socket memory, 55 resource runs and 21 diagnostics | [Dashboard](2026-12-24-tcp-recovery/dashboard.html) · [TCP comparison](2026-12-24-tcp-recovery/comparison.html) · [Resource CSV](2026-12-24-tcp-recovery/resources/summary.csv) |
+| [BloodyiPerf 1.5.0](2026-12-24-hardening/REPORT.md) | Hardening release, 55 resource runs and all 21 diagnostics | [Dashboard](2026-12-24-hardening/dashboard.html) · [JSON](2026-12-24-hardening/dashboard.json) · [Resource CSV](2026-12-24-hardening/resources/summary.csv) |
+| [BloodyiPerf 1.4.0](2026-12-24-tuning/REPORT.md) | Stream and buffer optimization, TCP timeline, UDP sequence analysis, congestion control, packet rate, duplex, dual stack, deadlines and SLA checks | [21 interactive reports](2026-12-24-tuning/dashboard.html) · [Combined JSON](2026-12-24-tuning/dashboard.json) |
+| [BloodyiPerf 1.0.0](2026-12-24-diagnostics/REPORT.md) | MTU and packet sizes, stability, regression history, traffic patterns, delay, recovery, TCP setup and mesh | [Interactive dashboard](2026-12-24-diagnostics/dashboard.html) · [All reports as JSON](2026-12-24-diagnostics/dashboard.json) |
+| [BloodyiPerf 0.9.0](2026-12-24-capacity/REPORT.md) | Capacity discovery with independent duplex pacing and rate confirmation | [Interactive TCP](2026-12-24-capacity/tcp-duplex.html) · [Interactive UDP](2026-12-24-capacity/udp-reverse.html) · [TCP JSON](2026-12-24-capacity/tcp-duplex.json) · [UDP JSON](2026-12-24-capacity/udp-reverse.json) |
+| [BloodyiPerf 0.8.0](2026-12-24-latency/REPORT.md) | Latency under load and controlled echo loss | [Duplex graph](2026-12-24-latency/duplex8.svg) · [JSON](2026-12-24-latency/duplex8.json) · [Controlled test](2026-12-24-latency/controlled.svg) |
+| [BloodyiPerf 0.7.0](2026-12-24-queues/REPORT.md) | Socket memory, throughput and retransmissions at 4, 8 and 16 streams per direction | [Medians](2026-12-24-queues/comparison.csv) · [Runs](2026-12-24-queues/runs.csv) · [Sockets](2026-12-24-queues/socket-comparison.csv) · [Samples](2026-12-24-queues/socket-samples.csv) |
+| [BloodyiPerf 0.6.0](2026-12-24-retransmissions/REPORT.md) | TCP reordering, retransmitted bytes and receive buffering at 8 and 16 streams | [Medians](2026-12-24-retransmissions/comparison.csv) · [Runs](2026-12-24-retransmissions/runs.csv) · [Diagnostics](2026-12-24-retransmissions/diagnostics.csv) · [Sockets](2026-12-24-retransmissions/socket-comparison.csv) |
+| [BloodyiPerf 0.5.0](2026-12-24-autoscale/REPORT.md) | Automatic task pool sizing and a manual 34-slot control on the same build | [Medians](2026-12-24-autoscale/comparison.csv) · [Runs](2026-12-24-autoscale/runs.csv) · [Sockets](2026-12-24-autoscale/socket-comparison.csv) |
+| [Stream scaling](2026-12-24-streams/REPORT.md) | Up to 16 streams per direction, including CPU, memory, retransmissions and device counters | [Medians](2026-12-24-streams/comparison.csv) · [Runs](2026-12-24-streams/runs.csv) · [Sockets](2026-12-24-streams/socket-comparison.csv) |
+| [BloodyiPerf 0.4.0](2026-12-24-sockets/REPORT.md) | TCP segment sizing, receive allocation and queued sends | [Summary](2026-12-24-sockets/summary.csv) · [Medians](2026-12-24-sockets/comparison.csv) |
+| [BloodyiPerf 0.3.0](2026-12-24-optimized/REPORT.md) | Static build, shared payload, receive batching and pacing | [Summary](2026-12-24-optimized/summary.csv) · [Medians](2026-12-24-optimized/comparison.csv) |
+| [BloodyiPerf 0.2.0](2026-12-24/REPORT.md) | Earlier event loop, threaded TCP, iperf3 3.22.2 reference and interoperability checks | [Early runs](2026-12-24/initial-summary.csv) · [Reported runs](2026-12-24/summary.csv) |
+
+## Result labels and provenance
+
+BloodyiPerf is the application. Its Linux command and result file prefix
+are `bloodyiperf`. Blood 0.0.22 is the compiler version. Application
+version numbers are unchanged by the rename.
+
+The earlier releases use the current name throughout these reports. The
+only changes to archived data are filenames, the corresponding CSV run
+prefixes, display labels, the `bloodyiperf_version` column heading and
+the application name in JSON `start.client_version`. The same JSON label
+normalization applies to new captures made using earlier executables.
+The numerical samples, stream records, server logs and executable
+checksums remain as measured. Original copies of the relabeled inputs
+are available on the benchmark host under
+`.tools/benchmark-originals-20261224/` with matching paths relative to
+this directory. Historical binary hashes identify the builds used at the
+time. The commands in the reports use the current executable name.
+
+The iperf3 results are the original measurements. No iperf3 tests were
+rerun for stream scaling. No saved iperf3 data exists for 8 or 16 streams
+or kernel socket memory. Missing comparisons are left blank.
+
+The [current benchmark commands](../README.md#capture-cpu-ram-network-and-disk-usage)
+use two processes. Each diagram and table labels stream counts per
+direction. A 16-stream duplex test opens 32 data connections, plus a
+control connection.

@@ -1,0 +1,50 @@
+namespace bloodyiperf
+
+priv const QOS_READY: u8 = 85
+
+priv fn stream_params(p: Parameters, i: u64) -> Parameters {
+    let settings = p.clone()
+    if !p.classes.is_empty() { settings.TOS = p.classes[i % p.parallel] }
+    settings
+}
+
+priv fn profile_params(p: Parameters, lab: LabOptions, name: str) -> Parameters {
+    let trial = p.clone()
+    let (size, rate, burst) = match name {
+        "voip" => (160u64, 64000u64, 1u64),
+        "video" => (1200u64, 2400000u64, 8u64),
+        "gaming" => (100u64, 48000u64, 1u64),
+        "streaming" => (16384u64, 8000000u64, 4u64),
+        "file" => (131072u64, 0u64, 0u64),
+        _ => { trial.len = 0; return trial }
+    }
+    trial.udp = name != "file" && name != "streaming"
+    trial.tcp = !trial.udp
+    if !lab.sized { trial.len = size }
+    if !lab.rated { trial.bandwidth = rate; trial.burst = burst }
+    trial.latency_load = true
+    trial
+}
+
+priv fn profile_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let t = lab_trial(c)
+    report.axis = "Profile"
+    report.protocol = "Traffic profiles"
+    for name in c.lab.names {
+        t.params = profile_params(c.params, c.lab, name)
+        let m = client_session(t, addr)?
+        for up in [true, false] {
+            if !active_side(m.start, up) { continue }
+            let row = rate_row(m, up, name)
+            row.status = if t.params.udp { "UDP" } else { "TCP" }
+            metric(mut row, "Block (B)", t.params.len.to_f64())
+            metric(mut row, "Target per stream (Mbit/s)", t.params.bandwidth.to_f64() / 1e6)
+            metric(mut row, "Writes per burst", std.num.max(1, t.params.burst).to_f64())
+            report.rows.push(row)
+        }
+    }
+    report.notes.push("Synthetic traffic shapes. A zero target means unlimited. RTT comes from concurrent UDP probes.")
+}

@@ -1,0 +1,72 @@
+namespace bloodyiperf
+
+priv const CONNECT_READY: u8 = 87
+
+priv fn elapsed_cpu(start: u64, cpu: u64) -> f64 needs { std.sys.Clock, std.os.Libc } {
+    let current = cpu_ns()
+    if current <= cpu { return 0.0 }
+    100.0 * (current - cpu).to_f64() / std.num.max(1, std.sys.Clock.now() - start).to_f64()
+}
+
+priv fn reconnect(c: Config, addr: std.sys.SocketAddr, start: u64, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    let t = lab_trial(c)
+    t.params = Parameters { connect_only: true, time: 1 }
+    t.connect_ms = std.num.min(t.connect_ms, 1000)
+    let failed = std.sys.Clock.now()
+    let cpu = cpu_ns()
+    for _ in 0..30 {
+        let trial = try client_session(t, addr)
+        let now = std.sys.Clock.now()
+        let row = LabRow { group: "Session", label: fixed(ns_ms(now - start)), status: "Reconnecting" }
+        metric(mut row, "Connected", if trial.is_ok() { 1.0 } else { 0.0 })
+        resources(mut row, elapsed_cpu(failed, cpu), rss_mib())
+        if trial.is_ok() {
+            row.status = "Reconnected"
+            metric(mut row, "Recovery (ms)", ns_ms(now - failed))
+            report.rows.push(row)
+            report.notes.push("New TCP control session verified after ${fixed(ns_ms(now - failed))} ms.")
+            return
+        }
+        report.rows.push(row)
+        if now - failed >= 30 * SECOND { break }
+        std.sys.Clock.sleep(std.time.nanos(500000000))
+    }
+    report.notes.push("No verified reconnection during the retry window.")
+}
+
+priv fn connection_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    let t = lab_trial(c)
+    report.axis = "Attempt"
+    let start = std.sys.Clock.now()
+    let cpu = cpu_ns()
+    let times: Vec<u64> = []
+    for i in 0..c.lab.attempts {
+        let row = LabRow { group: "TCP", label: "${i+1}" }
+        match try client_session(t, addr) {
+            .Ok(m) => {
+                times.push(m.connect_ns)
+                metric(mut row, "Connect (ms)", ns_ms(m.connect_ns))
+            }
+            .Err(e) => { row.status = "Failed · ${e.path}"; std.sys.Clock.sleep(std.time.nanos(50000000)) }
+        }
+        metric(mut row, "Success (%)", 100.0 * times.len().to_f64() / (i + 1).to_f64())
+        metric(mut row, "Connections/s", times.len().to_f64() * 1e9 / std.num.max(1, std.sys.Clock.now() - start).to_f64())
+        report.rows.push(row)
+    }
+    let seconds = (std.sys.Clock.now() - start).to_f64() / 1e9
+    let util = elapsed_cpu(start, cpu)
+    let rss = rss_mib()
+    for row in mut report.rows { resources(mut row, util, rss) }
+    let n = times.len()
+    let failures = c.lab.attempts - n
+    report.notes.push("$n verified connections, $failures failed (${fixed(100.0 * failures.to_f64() / c.lab.attempts.to_f64())}%). ${fixed(n.to_f64() / seconds)} successful connections/s.")
+    if n > 0 {
+        std.sort.sort_by_key(mut times) { v => v }
+        report.notes.push("TCP connect P50 ${fixed(ns_ms(times[(n-1)/2]))} ms, P95 ${fixed(ns_ms(times[(95*n-1)/100]))} ms.")
+    } else { report.passed = false }
+    report.notes.push("Connect latency excludes the BloodyiPerf handshake. Serial connection rate includes verification and setup.")
+}

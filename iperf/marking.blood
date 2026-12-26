@@ -1,0 +1,29 @@
+namespace bloodyiperf
+
+// Linux 64-bit msghdr. No name or iovec is needed to peek at ancillary
+// data. The next ordinary UDP receive consumes the same datagram.
+@repr(C)
+@derive(Copy)
+priv struct MarkMessage {
+    name: u64,
+    name_len: u64,
+    iov: u64,
+    iov_len: u64,
+    control: u64,
+    capacity: u64,
+    flags: u64,
+}
+
+priv fn peek_dscp(fd: std.os.Fd) -> i64 needs { SocketFlags } fails { std.sys.IoError } {
+    let control = [0u8; 32]
+    let ptr = SocketFlags.clear_control(mut control, 0, 32)
+    let msg = MarkMessage { name: 0, name_len: 0, iov: 0, iov_len: 0, control: ptr, capacity: 32, flags: 0 }
+    let _ = SocketFlags.peek_mark(fd.borrow().raw_fd(), mut msg, 34) catch {
+        e => fail std.sys.io_of(e.code, "peek UDP traffic class")
+    }
+    if msg.capacity < 17 || (msg.flags & 8) != 0 { return -2 }
+    let level = std.bytes.load_u32_le(control, 8)
+    let kind = std.bytes.load_u32_le(control, 12)
+    if (level == 0 && kind == 1) || (level == 41 && kind == 67) { return (control[16] / 4).to_i64() }
+    -2
+}

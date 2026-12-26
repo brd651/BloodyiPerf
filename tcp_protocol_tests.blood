@@ -1,0 +1,27 @@
+namespace bloodyiperf
+
+test "TCP request limits and direction" {
+    let p = TcpPlan { parallel: 4, direction: .Both, count: 31, size: 2048, seconds: 0 }
+    assert parse_request(tcp_request(17, p))? == p
+    assert streams(p) == 8
+    assert forward(p, 3) && !forward(p, 4)
+    assert (try parse_request("short")).is_err()
+    assert (try parse_request(tcp_request(17, TcpPlan { parallel: 33 }))).is_err()
+    assert !valid_tcp(TcpPlan { count: 10, seconds: 10 })
+    assert !valid_tcp(TcpPlan { size: 0 })
+}
+
+test "TCP summary uses the longest stream interval per direction and checks delivered bytes" {
+    let plan = TcpPlan { parallel: 2, direction: .Both }
+    let fast = Transfer { bytes: 1000000, ns: SECOND }
+    let slow = Transfer { bytes: 1000000, ns: 2 * SECOND }
+    let peer = report(17, [fast, slow, fast, fast])
+    let local: Vec<Transfer> = [fast, fast, fast, fast]
+    let out = tcp_summary(reconcile(plan, 17, local, peer)?)
+    assert out.contains("[SUM] 2000000 bytes in 2.000000 s  8.00 Mbit/s")
+    assert out.contains("[SUM] 2000000 bytes in 1.000000 s  16.00 Mbit/s")
+    assert (try reconcile(plan, 1, local, peer)).is_err()
+    assert (try reconcile(plan, 17, local, "short")).is_err()
+    peer.put_u64_be(CONTROL_SIZE, 999999)
+    assert (try reconcile(plan, 17, local, peer)).is_err()
+}

@@ -1,0 +1,180 @@
+namespace bloodyiperf
+
+@derive(Copy)
+priv struct Outages {
+    count: u64 = 0,
+    missed: u64 = 0,
+    longest_ms: f64 = 0.0,
+    open_ms: f64 = 0.0,
+}
+
+priv fn observe_probe(mut gaps: Outages, sample: LatencyPoint) {
+    if sample.rtt_ms >= 0.0 { gaps.open_ms = 0.0; return }
+    if gaps.open_ms == 0.0 { gaps.count += 1 }
+    gaps.missed += 1
+    gaps.open_ms += sample.span_ms
+    gaps.longest_ms = std.num.max(gaps.longest_ms, gaps.open_ms)
+}
+
+priv fn soak_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let t = lab_trial(c)
+    report.axis = "Start (s)"
+    let start = std.sys.Clock.now()
+    let remaining = c.lab.duration
+    let failed = 0u64
+    let gaps = Outages {}
+    let first: f64 = -1.0
+    let last: f64 = 0.0
+    while remaining > 0 {
+        let seconds = std.num.min(c.params.time, remaining)
+        t.params.time = seconds
+        remaining -= seconds
+        let elapsed = fixed(ns_ms(std.sys.Clock.now() - start) / 1000.0)
+        let m = client_session(t, addr) catch {
+            e => {
+                let row = LabRow { group: "Session", label: elapsed.clone(), status: "Failed · ${e.path}" }
+                report.rows.push(row)
+                failed += 1
+                report.passed = false
+                if remaining > 0 { std.sys.Clock.sleep(std.time.nanos(seconds * SECOND)) }
+                continue
+            }
+        }
+        let window = Outages {}
+        if m.latency_load is .Some(l) {
+            for point in l.timeline {
+                if point.time_ms >= l.measurement_start_ms && point.time_ms < l.load_end_ms {
+                    observe_probe(mut window, point)
+                }
+            }
+        }
+        gaps.count += window.count
+        gaps.missed += window.missed
+        gaps.longest_ms = std.num.max(window.longest_ms, gaps.longest_ms)
+        last = 0.0
+        for up in [true, false] {
+            if !active_side(m.start, up) { continue }
+            let row = rate_row(m, up, elapsed)
+            last += totals(m, true, up, false).bits_per_second
+            metric(mut row, "Missing probes", window.missed.to_f64())
+            metric(mut row, "Longest gap (ms)", window.longest_ms)
+            metric(mut row, "Outages", window.count.to_f64())
+            metric(mut row, "Load (s)", seconds.to_f64())
+            if window.missed > 0 { row.status = "Probe gap" }
+            report.rows.push(row)
+        }
+        if first < 0.0 { first = last }
+        if !c.json { output(c, "Soak · $remaining load seconds remaining · ${window.missed} missing probes\n")? }
+    }
+    report.notes.push("$failed failed sessions. ${gaps.count} runs of missing loaded probes, longest ${fixed(gaps.longest_ms)} ms.")
+    if first > 0.0 { report.notes.push("First to last completed window, aggregate throughput changed by ${fixed(100.0 * (last / first - 1.0))}%.") }
+    report.notes.push("Each window opens a fresh session. Start time includes setup, baseline and recovery between windows.")
+}
+
+priv fn load_reports(paths: [str]) -> Vec<LabReport> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if paths.len() == 0 || paths.len() > 100 { fail std.sys.io(.Invalid, "use 1..100 individual report files") }
+    let reports: Vec<LabReport> = []
+    for path in paths {
+        let body = std.sys.Fs.read_text(path) catch { _ => fail std.sys.io(.Invalid, "cannot read $path") }
+        let report = std.json.decode<LabReport>(body) catch { _ => archived_lab(body, path)? }
+        if report.feature.is_empty() || report.rows.is_empty() { fail std.sys.io(.Invalid, "no diagnostic rows in $path") }
+        reports.push(report)
+    }
+    reports
+}
+
+priv fn mean_reading(r: LabReport, name: str) -> (f64, u64) {
+    let sum = 0.0
+    let n = 0u64
+    for row in r.rows {
+        for item in row.metrics {
+            if item.name == name { sum += item.value; n += 1 }
+        }
+    }
+    (sum / std.num.max(1, n).to_f64(), n)
+}
+
+// Match the multiset of measured conditions, including direction and
+// presence of the selected metric. Sample times are observations, not keys.
+priv fn trial_keys(r: LabReport, name: str) -> Vec<str> {
+    let keys: Vec<str> = []
+    let timed = r.feature == "Soak" || r.feature == "One-way delay" ||
+        r.feature == "Failover" || r.feature == "History"
+    for row in r.rows {
+        let label = if timed || r.feature == "Packet rate" || r.feature == "Capacity" { "" } else { row.label.clone() }
+        let key = "${std.json.encode(row.group)}/${std.json.encode(label)}"
+        if r.feature == "Packet rate" && row.status.starts_with("Confirm") { key.push("/confirmation") }
+        let has = false
+        for m in row.metrics {
+            if m.name == name { has = true }
+            if m.name == "Target per stream" || m.name == "Offered (Mbit/s)" || m.name == "Load (s)" ||
+                m.name == "Block (B)" || m.name == "Target per stream (Mbit/s)" || m.name == "Writes per burst" {
+                key.push(std.json.encode(m))
+            }
+        }
+        if has { key.push("/measured") }
+        keys.push(key)
+    }
+    keys.sort()
+    keys
+}
+
+priv fn check_history(base: LabReport, next: LabReport, expected: [str], name: str) fails { std.sys.IoError } {
+    if next.feature != base.feature || next.protocol != base.protocol || next.target != base.target ||
+        next.streams != base.streams || next.load_seconds != base.load_seconds ||
+        std.json.encode(base.setup) != std.json.encode(next.setup) {
+        fail std.sys.io(.Invalid, "history requires matching settings, target and duration")
+    }
+    let actual = trial_keys(next, name)
+    if expected.len() != actual.len() { fail std.sys.io(.Invalid, "history trial count differs") }
+    for i in 0..expected.len() {
+        if actual[i] != expected[i] { fail std.sys.io(.Invalid, "history directions, trials or metric coverage differ") }
+    }
+}
+
+priv fn history_trials(c: Config, mut report: LabReport) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let runs = load_reports(c.lab.files)?
+    if runs.len() < 2 { fail std.sys.io(.Invalid, "history needs a baseline and at least one comparison") }
+    let name = c.lab.metric_name.clone()
+    if name.is_empty() {
+        for row in runs[0].rows {
+            if !row.metrics.is_empty() { name = row.metrics[0].name.clone(); break }
+        }
+    }
+    let keys = trial_keys(runs[0], name)
+    let (baseline, count) = mean_reading(runs[0], name)
+    if count == 0 { fail std.sys.io(.Invalid, "missing baseline metric $name") }
+    let rise = c.lab.rise
+    let drop = c.lab.drop
+    if rise < 0.0 && drop < 0.0 { drop = 10.0 }
+    report.axis = "Run"
+    report.target = runs[0].target.clone()
+    report.protocol = runs[0].protocol.clone()
+    report.streams = runs[0].streams
+    report.notes.push("Mean $name across measured rows in each ${runs[0].feature} report. First file is the baseline.")
+    if drop >= 0.0 { report.notes.push("Maximum drop ${fixed(drop)}%.") }
+    if rise >= 0.0 { report.notes.push("Maximum rise ${fixed(rise)}%.") }
+    for i in 0..runs.len() {
+        let run = runs[i]
+        let (value, n) = mean_reading(run, name)
+        if i > 0 { check_history(runs[0], run, keys, name)? }
+        let row = LabRow { group: run.feature.clone(), label: "${i+1} · ${run.started}", status: if i == 0 { "Baseline" } else { "Pass" } }
+        metric(mut row, name, value)
+        metric(mut row, "Baseline", baseline)
+        metric(mut row, "Samples", n.to_f64())
+        if baseline != 0.0 { metric(mut row, "Change (%)", 100.0 * (value - baseline) / std.f64.abs(baseline)) }
+        if (drop >= 0.0 && value < baseline - std.f64.abs(baseline) * drop / 100.0) ||
+            (rise >= 0.0 && value > baseline + std.f64.abs(baseline) * rise / 100.0) || !run.passed {
+            row.status = if !run.passed { "Failed source" } else { "Regression" }
+            report.passed = false
+        }
+        for field in ["CPU (%)", "RSS (MiB)"] {
+            let (v, samples) = mean_reading(run, field)
+            if samples > 0 && field != name { metric(mut row, field, v) }
+        }
+        report.rows.push(row)
+    }
+}

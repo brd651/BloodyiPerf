@@ -1,0 +1,145 @@
+namespace bloodyiperf
+
+priv fn trial_label(side: CapacitySide, label: str, unit: str) -> str {
+    if side.offered_bps == 0 { return "" }
+    let reason = if side.passed { "pass" } else { side.reason.clone() }
+    let quality = if side.retransmits >= 0 { "${side.retransmits} retransmits" }
+        else if side.loss_percent >= 0.0 { "${fixed(side.loss_percent)}% data loss" }
+        else { "no TCP counters" }
+    "  $label ${format_rate(side.offered_bps.to_f64(), unit)} -> ${format_rate(side.received_bps, unit)}  $quality  $reason"
+}
+
+priv fn record_trial(mut report: CapacityReport, c: Config, addr: std.sys.SocketAddr,
+    up: u64, down: u64, stage: str)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let config = trial_config(c, up, down)
+    let measurement = client_session(config, addr)?
+    let t = assess_trial(measurement, c, up, down, report.trials.len() + 1, stage)?
+    note_onsets(mut report.upload, t.upload, t, c.capacity)
+    note_onsets(mut report.download, t.download, t, c.capacity)
+    if c.lines {
+        output(c, "{\"event\":\"capacity_trial\",\"data\":${std.json.encode(t)}}\n")?
+    } else if !c.json {
+        let line = "[${t.number}] $stage"
+        line.push(trial_label(t.upload, "up", c.scale))
+        line.push(trial_label(t.download, "down", c.scale))
+        line.push("  P95 ${fixed(t.loaded.p95_ms)} ms  jitter ${fixed(t.loaded.jitter_ms)} ms  probe loss ${fixed(t.loaded.loss_percent)}%")
+        if c.local_run { line.push("  combined CPU ${fixed(t.client_cpu_pct)}%") }
+        else { line.push("  client/server CPU ${fixed(t.client_cpu_pct)}% / ${fixed(t.server_cpu_pct)}%") }
+        if t.cpu_pressure { line.push("  possible CPU limit") }
+        output(c, "$line\n")?
+    }
+    report.trials.push(t)
+}
+
+priv fn both_pass(t: CapacityTrial) -> bool { t.upload.passed && t.download.passed }
+
+// Use a real, jointly passing pair. Two independent bests may come from
+// different rounds and cannot simply be added together.
+priv fn find_pair(report: CapacityReport, up: u64, down: u64, fallback: bool) -> u64 {
+    let best = 0u64
+    let total = 0u64
+    for t in report.trials {
+        if !both_pass(t) { continue }
+        let a = t.upload.offered_bps
+        let b = t.download.offered_bps
+        if !fallback && a == up && b == down { return t.number }
+        if fallback && a <= up && b <= down && a + b < up + down && a + b > total {
+            total = a + b
+            best = t.number
+        }
+    }
+    best
+}
+
+priv fn confirm_capacity(mut report: CapacityReport, c: Config, addr: std.sys.SocketAddr,
+    up: RateSearch, down: RateSearch)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    if report.upload.enabled { report.upload.status = "unconfirmed" }
+    if report.download.enabled { report.download.status = "unconfirmed" }
+    if (report.upload.enabled && up.low == 0) || (report.download.enabled && down.low == 0) { return }
+    let n = c.params.parallel
+    let a = up.low * n
+    let b = down.low * n
+    let reference = find_pair(report, a, b, false)
+    if reference == 0 {
+        record_trial(mut report, c, addr, up.low, down.low, "Pair")?
+        if both_pass(report.trials[report.trials.len() - 1]) { reference = report.trials.len() }
+    }
+    for attempt in 0..2 {
+        if attempt == 1 { reference = find_pair(report, a, b, true) }
+        if reference == 0 { continue }
+        let x = report.trials[reference - 1].upload.offered_bps / n
+        let y = report.trials[reference - 1].download.offered_bps / n
+        record_trial(mut report, c, addr, x, y, if attempt == 0 { "Confirm" } else { "Fallback" })?
+        let last = report.trials[report.trials.len() - 1]
+        if !both_pass(last) { continue }
+        let first = report.trials[reference - 1]
+        report.reference_trial = reference
+        report.confirmation_trial = last.number
+        confirm_side(mut report.upload, first.upload, last.upload, up, n)
+        confirm_side(mut report.download, first.download, last.download, down, n)
+        return
+    }
+}
+
+priv fn observed_rate(bps: u64, scale: str) -> str {
+    if bps == 0 { "not observed" } else { format_rate(bps.to_f64(), scale) }
+}
+
+priv fn capacity_summary(s: CapacityEstimate, name: str, scale: str) -> str {
+    if !s.enabled { return "" }
+    let line = "$name  ${s.status}  peak ${format_rate(s.peak_bps, scale)}\n"
+    if s.verified_offer_bps > 0 {
+        line.push("  Sustainable ${format_rate(s.sustainable_bps, scale)}  recommended ${format_rate(s.recommended_bps, scale)}\n")
+    } else { line.push("  No confirmed sustainable rate\n") }
+    line.push("  Congestion indicators ${observed_rate(s.congestion_bps, scale)}  bufferbloat ${observed_rate(s.bufferbloat_bps, scale)}\n")
+    line.push("  Loss threshold ${observed_rate(s.loss_onset_bps, scale)}  retransmission threshold ${observed_rate(s.retransmit_onset_bps, scale)}\n")
+    line.push("  CPU pressure ${observed_rate(s.cpu_pressure_bps, scale)}  sender shortfall ${observed_rate(s.sender_shortfall_bps, scale)}\n")
+    line
+}
+
+priv fn discover_capacity(c: Config, addr: std.sys.SocketAddr)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    if !c.capacity_graph.is_empty() && std.sys.Fs.exists(c.capacity_graph)? {
+        fail std.sys.io(.Invalid, "capacity graph already exists, choose a new path")
+    }
+    let report = CapacityReport {
+        protocol: if c.params.udp { "UDP" } else { "TCP" }, parallel: c.params.parallel,
+        seconds: c.params.time, omit: c.params.omit, local_run: c.local_run, limits: c.capacity,
+    }
+    let up = rate_search(c, true)
+    let down = rate_search(c, false)
+    if c.lines {
+        output(c, "{\"event\":\"start\",\"data\":${std.json.encode(c.capacity)}}\n")?
+    } else if !c.json {
+        output(c, "$PRODUCT_VERSION  ${report.protocol} capacity discovery  ${c.params.time + c.params.omit + 6} s per trial\nOffered -> received per direction\n")?
+    }
+    for _ in 0..c.capacity.steps {
+        record_trial(mut report, c, addr, up.current, down.current, "Search")?
+        let last = report.trials[report.trials.len() - 1]
+        observe_rate(mut up, last.upload.passed)
+        observe_rate(mut down, last.download.passed)
+        if (up.done && down.done) || (up.cap > 0 && up.current == 0) ||
+            (down.cap > 0 && down.current == 0) { break }
+    }
+    confirm_capacity(mut report, c, addr, up, down)?
+    if c.lines { output(c, "{\"event\":\"end\",\"data\":${std.json.encode(report)}}\n")? }
+    else if c.json { output(c, "${std.json.encode(report)}\n")? }
+    else {
+        output(c, capacity_summary(report.upload, "Upload", c.scale))?
+        output(c, capacity_summary(report.download, "Download", c.scale))?
+    }
+    if !c.capacity_graph.is_empty() {
+        let file = std.sys.Fs.open(c.capacity_graph, .CreateNew)?
+        defer std.sys.Fs.close_quiet(move file)
+        std.sys.Fs.write_all(file, capacity_html(report))?
+        if !c.lines && !c.json { output(c, "Interactive graph  ${c.capacity_graph}\n")? }
+    }
+}

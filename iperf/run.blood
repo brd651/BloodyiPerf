@@ -1,0 +1,65 @@
+namespace bloodyiperf
+
+// Re-open both endpoints for every local trial, exactly as separate hosts
+// would. No TCP congestion window or buffered payload crosses a rate change.
+priv fn client_session(c: Config, addr: std.sys.SocketAddr) -> Measurement
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    if !c.local_run { return ip_client(c, addr)? }
+    let listener = std.sys.Net.listen(addr, std.sys.ListenOptions {})?
+    defer std.sys.Net.close_quiet(move listener)
+    bind_device(listener, c.device)?
+    let endpoint = addr.with_port(std.sys.Net.local_port(listener)?)
+    let deadline = std.sys.Clock.now() + IDLE_NS
+    let (_, client) = all { ip_server(c, listener, endpoint, deadline)?, ip_client(c, endpoint)? }
+    client
+}
+
+priv fn run_iperf(c: Config)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    if c.file.is_empty() || c.logfile.is_empty() { return run_endpoint(c)? }
+    // Pin the log identity across all sessions, including the final summary.
+    check_file_paths(c.file, c.logfile)?
+    let log = std.sys.Fs.open(c.logfile, .Append)?
+    defer std.sys.Fs.close_quiet(move log)
+    let cfg = c.clone()
+    cfg.log_id = .Some(file_identity(std.sys.Fs.stat_fd(log)?)?)
+    if std.sys.Fs.exists(c.file)? { check_payload(cfg, std.sys.Fs.stat(c.file)?)? }
+    run_endpoint(cfg)?
+}
+
+priv fn run_endpoint(c: Config)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    if !c.server {
+        let addr = if !c.local_run && c.lab.mode != "Dual stack" { resolve_ip(c.host, c.port, c.family)? }
+            else if c.family == 6 { std.sys.SocketAddr.localhost_v6(0) }
+            else { std.sys.SocketAddr.localhost(0) }
+        if !c.lab.mode.is_empty() { run_lab(c, addr)? }
+        else if c.discover { discover_capacity(c, addr)? }
+        else { emit(client_session(c, addr)?, c, true)? }
+        return
+    }
+    let bind = server_address(c)?
+    let listener = std.sys.Net.listen(bind, std.sys.ListenOptions {})?
+    defer std.sys.Net.close_quiet(move listener)
+    bind_device(listener, c.device)?
+    let addr = bind.with_port(std.sys.Net.local_port(listener)?)
+    if !c.json && !c.lines { output(c, "Listening on ${addr.text()} for iperf3 clients\n")? }
+    loop {
+        let deadline: u64 = if c.idle == 0 { 0 } else { std.sys.Clock.now() + c.idle * SECOND }
+        let result = ip_server(c, listener, addr, deadline) catch {
+            err => {
+                if c.once { fail err }
+                std.sys.Stdio.eprintln("BloodyiPerf (${err.path}): ${err.kind.message()}")
+                continue
+            }
+        }
+        if result.start.mesh_to.is_empty() && !result.start.connect_only && result.start.mtu_limit == 0 { emit(result, c, false)? }
+        if c.once { return }
+    }
+}

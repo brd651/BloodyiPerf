@@ -1,0 +1,210 @@
+namespace bloodyiperf
+
+// Only negotiated BloodyiPerf sessions exchange these extra control states.
+// The probe socket is distinct even for UDP loads on the same server port.
+priv const PROBE_READY: u8 = 80
+priv const IDLE_DONE: u8 = 81
+priv const RECOVERY_DONE: u8 = 82
+priv const ASYMMETRIC_READY: u8 = 83
+priv const IDLE_PROBES_NS: u64 = 2 * SECOND
+priv const RECOVERY_NS: u64 = 3 * SECOND
+priv const PROBE_TIMEOUT_NS: u64 = SECOND
+priv const PROBE_STEP_NS: u64 = SECOND / 20
+priv const PROBE_SIZE: u64 = 24
+
+priv fn probe_client(ctrl: std.os.Fd, mut input: Reader, fd: std.os.Fd, p: Parameters, v6: bool) -> u64
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc, SocketFlags } fails { std.sys.IoError } {
+    let ready = control_byte(ctrl, mut input)?
+    if p.reverse_bandwidth > 0 && ready != ASYMMETRIC_READY {
+        fail std.sys.io(.Invalid, "bidirectional discovery requires a BloodyiPerf 0.9.0 or newer server")
+    }
+    if p.reverse_bandwidth == 0 && ready != PROBE_READY {
+        fail std.sys.io(.Invalid, "--latency-load requires a BloodyiPerf 0.8.0 or newer server")
+    }
+    frame_into(ctrl, mut input, 8)?
+    let hello = input.buf.clone()
+    configure_socket(fd, Parameters { tcp: false, udp: true, TOS: p.TOS }, v6)?
+    std.sys.Net.set_nonblocking(fd, true)?
+    // Only setup can retry. TEST_START confirms that the server received
+    // the nonce from our UDP source port. Leave it for the caller to read.
+    for _ in 0..10 {
+        std.sys.Net.send(fd, hello)?
+        if readable(mut input, std.sys.Clock.now() + RETRY_NS)? { return std.bytes.load_u64_be(hello, 0) }
+    }
+    fail std.sys.io(.TimedOut, "--latency-load UDP handshake, check UDP access to the server port")
+}
+
+priv fn probe_server(ctrl: std.os.Fd, fd: std.os.Fd, p: Parameters, remote: std.sys.IpAddr, v6: bool) -> u64
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, SocketFlags } fails { std.sys.IoError } {
+    configure_socket(fd, Parameters { tcp: false, udp: true, TOS: p.TOS }, v6)?
+    let tag = run_id()?
+    let msg = std.bytes.Bytes.new()
+    msg.push_byte(if p.reverse_bandwidth > 0 { ASYMMETRIC_READY } else { PROBE_READY })
+    msg.push_u64_be(tag)
+    let r = reader(fd)?
+    defer std.sys.Poll.close(mut r.poll)?
+    std.sys.Net.send(ctrl, msg)?
+    let deadline = std.sys.Clock.now() + IDLE_NS
+    while receive(fd, mut r, deadline)? is .Some(peer) {
+        if peer.ip() != remote || r.buf.len() != 8 || std.bytes.load_u64_be(r.buf, 0) != tag { continue }
+        std.sys.Net.connect_fd(fd, peer)?
+        return tag
+    }
+    fail std.sys.io(.TimedOut, "latency probe handshake")
+}
+
+@derive(Copy)
+priv struct Probe {
+    sent: u64,
+    wall: i64 = 0,
+    forward_ns: i64 = 0,
+    backward_ns: i64 = 0,
+    reply: u64 = 0,
+    bytes: u64 = 0,
+    span: u64 = 0,
+}
+
+priv struct ProbeLog {
+    one_way: bool = false,
+    origin: u64 = 0,
+    loaded: u64 = 0,
+    measured: u64 = 0,
+    stopped: u64 = 0,
+    finish: u64 = 0,
+    next: u64 = 0,
+    last_bytes: u64 = 0,
+    skipped: u64 = 0,
+    samples: Vec<Probe> = [],
+    packet: std.bytes.Bytes = std.bytes.Bytes.new(),
+}
+
+// Close the preceding throughput interval using the same byte counters as
+// the load test. Phase boundaries reset those counters, including -O.
+priv fn close_probe_interval(mut log: ProbeLog, now: u64, bytes: u64) {
+    if !log.samples.is_empty() {
+        let i = log.samples.len() - 1
+        if log.samples[i].span == 0 && now > log.samples[i].sent {
+            log.samples[i].span = now - log.samples[i].sent
+            log.samples[i].bytes = bytes - log.last_bytes
+            log.last_bytes = bytes
+        }
+    }
+}
+
+priv fn probe_boundary(mut log: ProbeLog, now: u64, bytes: u64) {
+    close_probe_interval(mut log, now, bytes)
+    log.last_bytes = 0
+    log.next = now
+}
+
+priv fn send_probe(fd: std.os.Fd, tag: u64, mut log: ProbeLog, tick: u64, bytes: u64)
+    needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    if tick < log.next { return }
+    // Exclude time spent writing earlier interval output from this RTT.
+    let now = std.sys.Clock.now()
+    // Don't send a burst to catch up when a busy host missed a deadline.
+    let skipped = (now - log.next) / PROBE_STEP_NS
+    log.skipped += skipped
+    log.next += (skipped + 1) * PROBE_STEP_NS
+    log.packet.clear()
+    log.packet.push_u64_be(tag)
+    log.packet.push_u64_be(log.samples.len())
+    log.packet.push_u64_be(now)
+    let wall = if log.one_way { std.sys.Clock.wall().ns } else { 0 }
+    std.sys.Net.send(fd, log.packet) catch {
+        std.sys.IoError { kind, .. } if kind == .WouldBlock || kind.is_interrupted() => {
+            log.skipped += 1
+            return
+        }
+        err => fail err,
+    }
+    close_probe_interval(mut log, now, bytes)
+    log.samples.push(Probe { sent: now, wall })
+}
+
+priv fn record_reply(mut samples: Vec<Probe>, seq: u64, sent: u64, now: u64) {
+    if seq >= samples.len() || samples[seq].sent != sent || samples[seq].reply != 0 { return }
+    if now < sent || now - sent > PROBE_TIMEOUT_NS { return }
+    samples[seq].reply = now
+}
+
+priv fn probe_input(fd: std.os.Fd, tag: u64, client: bool, mut log: ProbeLog)
+    needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    // Bound each batch so data, control and timer events also make progress.
+    for _ in 0..32 {
+        log.packet.clear()
+        let expected = if client && log.one_way { PROBE_SIZE + 16 } else { PROBE_SIZE }
+        let size = std.sys.Net.recv_upto(fd, mut log.packet, expected + 1) catch {
+            std.sys.IoError { kind, .. } if kind == .WouldBlock || kind.is_interrupted() => return,
+            err => fail err,
+        }
+        let wall = if log.one_way { std.sys.Clock.wall().ns } else { 0 }
+        if size != expected || std.bytes.load_u64_be(log.packet, 0) != tag { continue }
+        if client {
+            let seq = std.bytes.load_u64_be(log.packet, 8)
+            let sent = std.bytes.load_u64_be(log.packet, 16)
+            if seq >= log.samples.len() || log.samples[seq].reply != 0 { continue }
+            record_reply(mut log.samples, seq, sent, std.sys.Clock.now())
+            if log.one_way && log.samples[seq].reply != 0 {
+                let received = std.bytes.load_u64_be(log.packet, 24)
+                let replied = std.bytes.load_u64_be(log.packet, 32)
+                if received > std.i64.MAX.to_u64() || replied > std.i64.MAX.to_u64() {
+                    fail std.sys.io(.Invalid, "peer clock")
+                }
+                log.samples[seq].forward_ns = received.to_i64() - log.samples[seq].wall
+                log.samples[seq].backward_ns = wall - replied.to_i64()
+            }
+        } else {
+            if log.one_way {
+                log.packet.push_u64_be(wall.to_u64())
+                log.packet.push_u64_be(std.sys.Clock.wall().ns.to_u64())
+            }
+            std.sys.Net.send(fd, log.packet) catch {
+                std.sys.IoError { kind, .. } if kind == .WouldBlock || kind.is_interrupted() => continue,
+                err => fail err,
+            }
+        }
+    }
+}
+
+// Outside the load phase poll only control and probes. In particular,
+// writable data sockets must not keep the idle phase busy.
+priv fn probe_phase(ctrl: std.os.Fd, mut input: Reader, fd: std.os.Fd, tag: u64, client: bool, recovery: bool, mut log: ProbeLog)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let poll = std.sys.Poll.open()?
+    defer std.sys.Poll.close(mut poll)?
+    register(ctrl, mut poll, 0, false)?
+    register(fd, mut poll, 1, false)?
+    let events: Vec<std.sys.PollEvent> = []
+    let start = std.sys.Clock.now()
+    let code = if recovery { RECOVERY_DONE } else { IDLE_DONE }
+    let stop = start + (if recovery { RECOVERY_NS } else { IDLE_PROBES_NS })
+    let deadline = stop + (if recovery { PROBE_TIMEOUT_NS } else { 0 }) + (if client { 0 } else { IDLE_NS })
+    if client {
+        if recovery { log.finish = stop } else { log.origin = start }
+        log.next = start
+    }
+    loop {
+        let now = std.sys.Clock.now()
+        if now >= deadline {
+            if !client { fail std.sys.io(.TimedOut, "latency phase") }
+            if recovery { close_probe_interval(mut log, stop, 0) }
+            state(ctrl, code)?
+            return
+        }
+        let until = deadline
+        if client && now < stop {
+            send_probe(fd, tag, mut log, now, 0)?
+            until = std.num.min(log.next, stop)
+        }
+        let _ = std.sys.Poll.wait(mut poll, mut events, .Some(until - now))?
+        for event in events {
+            if event.token.raw == 0 {
+                if client { fail std.sys.io(.BrokenPipe, "server ended latency phase") }
+                expect(ctrl, mut input, code)?
+                return
+            }
+            probe_input(fd, tag, client, mut log)?
+        }
+    }
+}

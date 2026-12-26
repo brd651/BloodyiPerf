@@ -1,0 +1,134 @@
+namespace bloodyiperf
+
+@derive(Copy, Eq)
+priv enum Direction { Forward, Reverse, Both }
+
+@derive(Copy, Eq)
+priv struct TcpPlan {
+    parallel: u64 = 1,
+    direction: Direction = .Forward,
+    size: u64 = 65536,
+    seconds: u64 = 5,
+    count: u64 = 0,
+}
+
+priv fn valid_tcp(p: TcpPlan) -> bool {
+    let timed = p.seconds > 0 && p.seconds <= 3600 && p.count == 0
+    let fixed = p.count > 0 && p.count <= MAX_COUNT && p.seconds == 0
+    p.parallel >= 1 && p.parallel <= 32 && p.size >= 1 && p.size <= 1048576 && (timed || fixed)
+}
+
+// In a bidirectional test the first group sends client to server, the next
+// group server to client. Each data connection has exactly one writer.
+priv fn streams(p: TcpPlan) -> u64 {
+    if p.direction == .Both { 2 * p.parallel } else { p.parallel }
+}
+
+priv fn forward(p: TcpPlan, index: u64) -> bool {
+    p.direction != .Reverse && index < p.parallel
+}
+
+priv const TCP_OPEN: u64 = 0x50424e4300010101
+priv const TCP_JOIN: u64 = 0x50424e4300010102
+priv const TCP_GO: u64 = 0x50424e4300010103
+priv const TCP_REPORT: u64 = 0x50424e4300010104
+priv const OPEN_SIZE: u64 = CONTROL_SIZE + 16
+
+priv fn tcp_request(id: u64, p: TcpPlan) -> std.bytes.Bytes {
+    let buf = control(TCP_OPEN, id, p.parallel, p.size, p.count)
+    buf.push_u64_be(p.seconds)
+    buf.push_u64_be(match p.direction { .Forward => 0, .Reverse => 1, .Both => 2 })
+    buf
+}
+
+priv fn parse_request(buf: [u8]) -> TcpPlan fails { std.sys.IoError } {
+    if buf.len() != OPEN_SIZE || std.bytes.load_u64_be(buf, 0) != TCP_OPEN {
+        fail std.sys.io(.Invalid, "TCP handshake")
+    }
+    let direction: Direction = match std.bytes.load_u64_be(buf, 48) {
+        0 => .Forward,
+        1 => .Reverse,
+        2 => .Both,
+        _ => fail std.sys.io(.Invalid, "TCP direction"),
+    }
+    let plan = TcpPlan {
+        parallel: std.bytes.load_u64_be(buf, 16),
+        size: std.bytes.load_u64_be(buf, 24),
+        count: std.bytes.load_u64_be(buf, 32),
+        seconds: std.bytes.load_u64_be(buf, 40),
+        direction,
+    }
+    if !valid_tcp(plan) { fail std.sys.io(.Invalid, "TCP test settings") }
+    plan
+}
+
+@derive(Copy, Eq)
+priv struct Transfer {
+    bytes: u64 = 0,
+    ns: u64 = 0,
+}
+
+@derive(Eq)
+priv struct TcpResult {
+    plan: TcpPlan,
+    transfers: Vec<Transfer>,
+}
+
+priv fn report(id: u64, local: Vec<Transfer>) -> std.bytes.Bytes {
+    let buf = control(TCP_REPORT, id, local.len(), 0, 0)
+    for item in local {
+        buf.push_u64_be(item.bytes)
+        buf.push_u64_be(item.ns)
+    }
+    buf
+}
+
+// Both ends measure from a common start within each host. Use the slower
+// elapsed time for each stream, including the receiver draining queued bytes.
+priv fn reconcile(p: TcpPlan, id: u64, local: Vec<Transfer>, peer: [u8]) -> TcpResult
+    fails { std.sys.IoError } {
+    if peer.len() != CONTROL_SIZE + 16 * streams(p) ||
+        !matches(peer[0..CONTROL_SIZE], TCP_REPORT, id) ||
+        std.bytes.load_u64_be(peer, 16) != local.len() || local.len() != streams(p) {
+        fail std.sys.io(.Invalid, "TCP report")
+    }
+    let transfers: Vec<Transfer> = []
+    for i in 0..local.len() {
+        let pos = CONTROL_SIZE + i * 16
+        let bytes = std.bytes.load_u64_be(peer, pos)
+        let ns = std.bytes.load_u64_be(peer, pos + 8)
+        if bytes != local[i].bytes || bytes == 0 || ns == 0 || (p.count > 0 && bytes != p.size * p.count) {
+            fail std.sys.io(.Invalid, "incomplete TCP stream ${i + 1}")
+        }
+        transfers.push(Transfer { bytes, ns: std.num.max(ns, local[i].ns) })
+    }
+    TcpResult { plan: p, transfers }
+}
+
+priv fn tcp_rate(t: Transfer) -> str {
+    let seconds = std.text.fmt_f64_fixed(t.ns.to_f64() / 1e9, 6)
+    let mbps = t.bytes.to_f64() * 8000.0 / t.ns.to_f64()
+    "${t.bytes} bytes in $seconds s  ${std.text.fmt_f64_fixed(mbps, 2)} Mbit/s"
+}
+
+priv fn tcp_summary(result: TcpResult) -> str {
+    let p = result.plan
+    let label = if p.parallel == 1 { "stream" } else { "streams" }
+    let out = "TCP  ${p.parallel} $label per direction  ${p.size} bytes/block\n"
+    let sum = Transfer {}
+    for i in 0..result.transfers.len() {
+        let index = i % p.parallel
+        if index == 0 {
+            out.push(if forward(p, i) { "Client -> server\n" } else { "Server -> client\n" })
+            sum = Transfer {}
+        }
+        let t = result.transfers[i]
+        out.push("  [${index + 1}] ${tcp_rate(t)}\n")
+        sum.bytes += t.bytes
+        sum.ns = std.num.max(sum.ns, t.ns)
+        if p.parallel > 1 && index + 1 == p.parallel {
+            out.push("  [SUM] ${tcp_rate(sum)}\n")
+        }
+    }
+    out
+}

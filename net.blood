@@ -1,0 +1,38 @@
+namespace bloodyiperf
+
+priv const IDLE_NS: u64 = 5 * SECOND
+
+priv struct Reader {
+    poll: std.sys.Poller,
+    events: Vec<std.sys.PollEvent> = [],
+    buf: std.bytes.Bytes = std.bytes.Bytes.new(),
+}
+
+priv fn reader(fd: std.os.Fd) -> Reader
+    needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
+    std.sys.Net.set_nonblocking(fd, true)?
+    let poll = std.sys.Poll.open()?
+    let token = std.sys.Token { raw: 1 }
+    std.sys.Poll.register_fd(mut poll, fd.borrow(), token, std.sys.Interest.of(.Readable)) catch {
+        err => {
+            std.sys.Poll.close(mut poll)?
+            fail err
+        }
+    }
+    Reader { poll }
+}
+
+// A zero deadline is reserved for waiting for the first client.
+priv fn readable(mut r: Reader, deadline: u64) -> bool
+    needs { std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    loop {
+        let now = std.sys.Clock.now()
+        if deadline != 0 && now >= deadline { return false }
+        let timeout: Option<u64> = if deadline == 0 { .None } else { .Some(deadline - now) }
+        if std.sys.Poll.wait(mut r.poll, mut r.events, timeout)? > 0 { return true }
+    }
+}
+
+priv fn run_id() -> u64 needs { std.sys.Random } fails { std.sys.IoError } {
+    std.rand.below(std.u64.MAX) catch { err => fail std.sys.io_of(err.code, "run ID") }
+}

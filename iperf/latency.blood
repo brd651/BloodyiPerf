@@ -1,0 +1,124 @@
+namespace bloodyiperf
+
+// All timestamps are on the client's monotonic clock. Negative RTTs and
+// recovery times represent unavailable measurements, never zero delay.
+@derive(std.Json)
+priv struct LatencyStats {
+    sent: u64 = 0,
+    received: u64 = 0,
+    lost: u64 = 0,
+    loss_percent: f64 = -1.0,
+    min_ms: f64 = -1.0,
+    avg_ms: f64 = -1.0,
+    p95_ms: f64 = -1.0,
+    p99_ms: f64 = -1.0,
+    max_ms: f64 = -1.0,
+    jitter_ms: f64 = -1.0,
+}
+
+@derive(std.Json, Copy)
+priv struct LatencyPoint {
+    time_ms: f64,
+    span_ms: f64,
+    rtt_ms: f64,
+    throughput_bps: f64,
+    forward_ms: f64 = 0.0,
+    backward_ms: f64 = 0.0,
+}
+
+@derive(std.Json)
+priv struct LatencyReport {
+    interval_ms: u64,
+    timeout_ms: u64,
+    skipped: u64 = 0,
+    load_start_ms: f64,
+    measurement_start_ms: f64,
+    load_end_ms: f64,
+    end_ms: f64,
+    idle: LatencyStats,
+    loaded: LatencyStats,
+    recovery: LatencyStats,
+    has_comparison: bool = false,
+    bufferbloat_ms: f64 = 0.0,
+    p95_increase_ms: f64 = 0.0,
+    recovery_threshold_ms: f64 = -1.0,
+    recovery_ms: f64 = -1.0,
+    timeline: Vec<LatencyPoint> = [],
+}
+
+priv fn ns_ms(ns: u64) -> f64 { ns.to_f64() / 1e6 }
+
+priv fn phase_stats(samples: [Probe], start: u64, end: u64) -> LatencyStats {
+    let stats = LatencyStats {}
+    let times: Vec<u64> = []
+    let sum = 0u64
+    let jitter = 0u64
+    for sample in samples {
+        if sample.sent < start || sample.sent >= end { continue }
+        stats.sent += 1
+        if sample.reply == 0 { continue }
+        let delay = sample.reply - sample.sent
+        sum += delay
+        if !times.is_empty() {
+            let prev = times[times.len() - 1]
+            jitter += std.num.max(prev, delay) - std.num.min(prev, delay)
+        }
+        times.push(delay)
+    }
+    let count = times.len()
+    stats.received = count
+    stats.lost = stats.sent - count
+    if stats.sent > 0 { stats.loss_percent = 100.0 * stats.lost.to_f64() / stats.sent.to_f64() }
+    if count == 0 { return stats }
+    if count > 1 { stats.jitter_ms = ns_ms(jitter) / (count - 1).to_f64() }
+    std.sort.sort_by_key(mut times) { v => v }
+    stats.min_ms = ns_ms(times[0])
+    stats.avg_ms = ns_ms(sum) / count.to_f64()
+    stats.p95_ms = ns_ms(times[(95 * count - 1) / 100])
+    stats.p99_ms = ns_ms(times[(99 * count - 1) / 100])
+    stats.max_ms = ns_ms(times[count - 1])
+    stats
+}
+
+priv fn latency_report(log: ProbeLog) -> LatencyReport {
+    let idle = phase_stats(log.samples, log.origin, log.loaded)
+    let loaded = phase_stats(log.samples, log.measured, log.stopped)
+    let recovery = phase_stats(log.samples, log.stopped, log.finish)
+    let result = LatencyReport {
+        idle, loaded, recovery, skipped: log.skipped,
+        interval_ms: PROBE_STEP_NS / 1000000, timeout_ms: PROBE_TIMEOUT_NS / 1000000,
+        load_start_ms: ns_ms(log.loaded - log.origin),
+        measurement_start_ms: ns_ms(log.measured - log.origin),
+        load_end_ms: ns_ms(log.stopped - log.origin),
+        end_ms: ns_ms(log.finish - log.origin),
+    }
+    if result.idle.received > 0 {
+        result.recovery_threshold_ms = result.idle.p95_ms + std.num.max(1.0, result.idle.p95_ms * 0.1)
+        if result.loaded.received > 0 {
+            result.has_comparison = true
+            result.bufferbloat_ms = result.loaded.avg_ms - result.idle.avg_ms
+            result.p95_increase_ms = result.loaded.p95_ms - result.idle.p95_ms
+        }
+    }
+    let streak = 0u64
+    let confirmed = 0u64
+    for sample in log.samples {
+        let rtt = if sample.reply == 0 { -1.0 } else { ns_ms(sample.reply - sample.sent) }
+        result.timeline.push(LatencyPoint {
+            forward_ms: sample.forward_ns.to_f64() / 1e6, backward_ms: sample.backward_ns.to_f64() / 1e6,
+            time_ms: ns_ms(sample.sent - log.origin), span_ms: ns_ms(sample.span),
+            rtt_ms: rtt, throughput_bps: sample.bytes.to_f64() * 8e9 / std.num.max(sample.span, 1).to_f64(),
+        })
+        if sample.sent < log.stopped || result.recovery_ms >= 0.0 { continue }
+        if rtt < 0.0 || rtt > result.recovery_threshold_ms {
+            streak = 0
+            confirmed = 0
+            continue
+        }
+        streak += 1
+        // Out-of-order replies can confirm the three-probe streak late.
+        confirmed = std.num.max(confirmed, sample.reply)
+        if streak == 3 { result.recovery_ms = ns_ms(confirmed - log.stopped) }
+    }
+    result
+}

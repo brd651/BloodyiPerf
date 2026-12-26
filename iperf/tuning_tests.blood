@@ -1,0 +1,144 @@
+namespace bloodyiperf
+
+test "stream optimizer covers 1 through 32 and reserves the largest pool" {
+    let c = parse_config(["--local", "--optimize-streams", "--bidir"])?
+    assert c.lab.values.len() == 32 && c.params.parallel == 32
+    for i in 0..32 { assert c.lab.values[i] == i+1 }
+    assert startup_slots(c) == 132 && negotiate(Config {}, parameters_json(c))?.monitor_sockets
+    let subset = parse_config(["-c", "host", "--stream-sweep", "8,1,4"])?
+    assert startup_slots(subset) == 10
+    assert (try parse_config(["--local","--stream-sweep","1,33"])).is_err()
+    assert (try parse_config(["--local","--optimize-streams","-P","4"])).is_err()
+}
+
+test "optimizers enforce 95 percent including equality before ranking CPU and memory" {
+    let options = [
+        Score { setting: 1, bps: 94.99, cpu: 1.0, memory: 1, retrans: 0 },
+        Score { setting: 2, bps: 100.0, cpu: 95.0, memory: 150, retrans: 0 },
+        Score { setting: 3, bps: 95.0, cpu: 65.0, memory: 200, retrans: 0 },
+        Score { setting: 4, bps: 98.0, cpu: 80.0, memory: 100, retrans: 0 },
+    ]
+    let (best, peak) = choose_score(options, false)
+    assert best == 2 && peak == 100.0
+    assert choose_score(options, true).0 == 3
+    let none = [Score { setting: 1, bps: 0.0, cpu: 0.0, memory: 0, retrans: 0 }]
+    assert choose_score(none, false).0 == 1
+    assert buffer_values("auto,64K,1M")?[2] == 1048576
+    assert (try buffer_values("64K,65536")).is_err()
+    assert (try parse_config(["--local","--optimize-buffers","-u"])).is_err()
+}
+
+test "timeline samples summarize actual elapsed time and per-interval retransmissions" {
+    let m = Measurement { start: Parameters { parallel: 2, timeline_ms: 100 } }
+    m.local.timeline.push(TcpPoint { when_ns: 100000000, bytes: 125000, retransmits: 2, cwnd: 4096, rtt_us: 1000 })
+    m.local.timeline.push(TcpPoint { when_ns: 300000000, bytes: 375000, retransmits: 5, cwnd: 8192, rtt_us: 3000 })
+    let r = sample_report()
+    trace_rows(m, true, mut r)?
+    assert mean_reading(r, "Sent (Mbit/s)").0 == 10.0
+    assert mean_reading(r, "Smoothed RTT (ms)").0 == 1.0
+    assert mean_reading(r, "Retransmits").0 == 2.5
+    m.local.timeline.push(TcpPoint { when_ns: 200000000 })
+    assert (try trace_rows(m, true, mut r)).is_err()
+    assert (try parse_config(["--local", "--tcp-timeline", "-i", "0"])).is_err()
+    assert (try parse_config(["--local", "--tcp-timeline", "-i", "0.1", "-t", "361"])).is_err()
+}
+
+test "UDP delivery handles late packets, duplicates and gaps across bins and at the tail" {
+    let a = SequenceState {}
+    for seq in [1u64, 3u64, 2u64, 2u64, 99u64, 103u64] { note_sequence(mut a, seq, 100)? }
+    let bins = finish_sequence(a, 100)
+    assert bins.len() == 2 && bins[0].duplicates == 1 && bins[0].reordered == 1 && bins[0].depth == 1
+    assert bins[0].trailing == 1 && bins[1].leading == 2
+    assert complete_bin(bins[1], 10)?.trailing == 7
+    assert (try note_sequence(mut a, 0, 100)).is_err()
+    assert (try note_sequence(mut a, MAX_COUNT + 1, 100)).is_err()
+    assert (try complete_bin(bins[1], 2)).is_err()
+    let p = parse_config(["--local","--udp-sequence","-b","1M"])?.params
+    let m = Measurement { start: p }
+    m.local.streams.push(Sample { packets: 110 })
+    m.peer.delivery = bins
+    let r = sample_report()
+    delivery_rows(m, true, mut r)?
+    assert r.rows.len() == 2 && mean_reading(r, "Missing packets").0 == 52.5
+    assert (try parse_config(["--local","--udp-sequence","-l","16","-b","5G"])).is_err()
+    assert (try parse_config(["--local","--udp-sequence","-P","2"])).is_err()
+}
+
+test "packet rate search handles initial failure, ceiling, sender and loss separately" {
+    assert next_pps(0, 1000, 10000) == 500
+    assert next_pps(1000, 0, 1800) == 1800
+    assert next_pps(1000, 1500, 10000) == 1250
+    assert next_pps(1000, 1010, 10000) == 0
+    assert next_pps(10000, 0, 10000) == 0
+    assert pps_verdict(989.0, 1000.0, 0.0, 1.0) == "Sender shortfall"
+    assert pps_verdict(990.0, 1000.0, 1.0, 1.0) == "Pass"
+    assert pps_verdict(1000.0, 1000.0, 1.01, 1.0) == "Excess loss"
+    assert (try parse_config(["--local","--discover-pps","-b","1M"])).is_err()
+    assert (try parse_config(["--local","--pps-start","100K","--pps-max","5K"])).is_err()
+    assert (try parse_config(["--local","--pps-loss","101"])).is_err()
+}
+
+test "congestion controls, duplex and dual stack preserve comparable trials" {
+    assert (try parse_config(["--local", "--cc-sweep", "reno,reno"])).is_err()
+    assert (try parse_config(["--local", "--compare-cc", "-u"])).is_err()
+    assert parse_config(["--local","--dual-stack"])?.params.latency_load
+    assert (try parse_config(["--local", "--dual-stack", "-6"])).is_err()
+    assert (try parse_config(["--local", "--ipv6-peer", "::1"])).is_err()
+    assert parse_config(["-c","127.0.0.1","--dual-stack","--ipv6-peer","::1"])?.lab.v6_host == "::1"
+    assert (try parse_config(["--local", "--duplex-penalty", "-R"])).is_err()
+    assert retained_rate(90.0, 100.0) == 90.0
+    assert retained_rate(100.0, 0.0) < 0.0
+    assert retained_rate(110.0, 100.0) > 100.0
+}
+
+test "RTT deadlines include lost replies, exact cutoffs and exclude warm-up" {
+    let log = ProbeLog { origin: 0, loaded: 0, measured: 100000000, stopped: SECOND, finish: SECOND }
+    for i in 0..5 {
+        let sent = i * 100000000
+        log.samples.push(Probe { sent, reply: if i == 4 { 0 } else { sent + i * 1000000 } })
+    }
+    let l = latency_report(log)
+    let r = sample_report()
+    deadline_phase(l, deadline_values("1,5")?, "Loaded", 100.0, 1000.0, 0.0, 0.0, mut r)
+    assert r.rows[0].metrics[0].value == 25.0 && r.rows[1].metrics[0].value == 75.0
+    assert (try deadline_values("1,1")).is_err()
+    assert (try deadline_values("1001")).is_err()
+}
+
+test "SLA boundary is inclusive and missing measurements cannot pass" {
+    let r = sample_report()
+    let sla = parse_sla("50M,20,1.5,0.1")?
+    assert sla.bps == 50000000 && sla.jitter == 1.5
+    assert (try parse_sla("50M,20,1")).is_err()
+    check_service(mut r, "Test", "RTT", "ms", 20.0, sla.rtt, false, 0.0, 0.0)
+    check_service(mut r, "Test", "Rate", "Mbit/s", 50.0, 50.0, true, 0.0, 0.0)
+    assert r.passed
+    check_service(mut r, "Test", "Loss", "%", -1.0, 0.1, false, 0.0, 0.0)
+    assert !r.passed && r.rows[2].status == "Unavailable"
+    check_service(mut r, "Test", "Rate", "Mbit/s", 49.9, 50.0, true, 0.0, 0.0)
+    assert r.rows[3].status == "Fail"
+}
+
+test "live duplex TCP telemetry exchanges samples over the control connection" {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        provide { std.sys.Stdio.Capture } {
+            let c = parse_config(["--local", "--tcp-timeline", "-i", "0.2", "-t", "1", "--bidir", "-b", "5M"])?
+            let m = client_session(lab_trial(c), std.sys.SocketAddr.localhost(0))?
+            assert m.local.timeline.len() >= 2 && m.peer.timeline.len() >= 2
+            let log = std.sys.Stdio.Capture.stdout_text()?
+            assert log.contains("Upload  RTT") && log.contains("Download  RTT")
+        }
+    }
+}
+
+test "IPv6 sequence audit exchanges bounded summaries in both directions" {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let c = parse_config(["--local","-6","--udp-sequence","--bidir","-b","2M"])?
+        let r = sample_report()
+        sequence_trials(c, std.sys.SocketAddr.localhost_v6(0), mut r)?
+        assert r.rows.len() >= 4 && r.rows.len() <= 200
+        assert mean_reading(r, "Unique packets").0 > 0.0
+        let page = lab_html(std.json.encode(r))
+        assert page.contains("Inspect recommendation") && page.contains("Choose report")
+    }
+}

@@ -1,0 +1,239 @@
+namespace bloodyiperf
+
+// Search in whole bits/s PER STREAM. Rounding the aggregate down once
+// guarantees the configured cap is respected even with many streams.
+@derive(Copy)
+priv struct RateSearch {
+    current: u64 = 0,
+    floor: u64 = 0,
+    cap: u64 = 0,
+    low: u64 = 0,
+    high: u64 = 0,
+    done: bool = true,
+}
+
+priv fn rate_search(c: Config, up: bool) -> RateSearch {
+    let p = c.params
+    if !p.bidirectional && up == p.reverse { return RateSearch {} }
+    let size = if c.auto_block { 64u64 } else { p.len }
+    RateSearch {
+        current: c.capacity.start_bps / p.parallel, cap: c.capacity.max_bps / p.parallel,
+        floor: (size * 8 + p.time - 1) / p.time, done: false,
+    }
+}
+
+priv fn observe_rate(mut s: RateSearch, passed: bool) {
+    if s.current == 0 { return }
+    if passed {
+        s.low = s.current
+    } else {
+        s.high = s.current
+        // The other direction may have increased since we last succeeded
+        // at this rate. Reopen a previously settled search if necessary.
+        if s.low >= s.high { s.low = 0 }
+    }
+    s.done = false
+    if s.low == s.cap || s.high == s.floor ||
+        (s.high > 0 && s.low > 0 && s.high - s.low <= std.num.max(1u64, s.low / 20)) {
+        s.done = true
+        s.current = s.low
+    } else if s.high == 0 {
+        s.current = std.num.min(s.cap, s.low * 2)
+    } else {
+        s.current = std.num.max(s.floor, (s.low + s.high) / 2)
+    }
+}
+
+@derive(std.Json)
+priv struct CapacitySide {
+    offered_bps: u64 = 0,
+    sent_bps: f64 = 0.0,
+    received_bps: f64 = 0.0,
+    loss_percent: f64 = -1.0,
+    lost_packets: u64 = 0,
+    data_jitter_ms: f64 = -1.0,
+    retransmits: i64 = -1,
+    retransmitted_bytes: i64 = -1,
+    retransmit_percent: f64 = -1.0,
+    passed: bool = true,
+    reason: str = "",
+}
+
+@derive(std.Json)
+priv struct CapacityTrial {
+    number: u64,
+    stage: str,
+    block_bytes: u64,
+    upload: CapacitySide,
+    download: CapacitySide,
+    idle: LatencyStats,
+    loaded: LatencyStats,
+    p95_increase_ms: f64,
+    has_comparison: bool,
+    skipped_probes: u64,
+    client_cpu_pct: f64,
+    server_cpu_pct: f64,
+    cpu_pressure: bool,
+}
+
+@derive(std.Json)
+priv struct CapacityEstimate {
+    enabled: bool = false,
+    peak_bps: f64 = 0.0,
+    verified_offer_bps: u64 = 0,
+    sustainable_bps: f64 = 0.0,
+    recommended_bps: f64 = 0.0,
+    status: str = "off",
+    first_failure_bps: u64 = 0,
+    congestion_bps: u64 = 0,
+    bufferbloat_bps: u64 = 0,
+    loss_onset_bps: u64 = 0,
+    retransmit_onset_bps: u64 = 0,
+    cpu_pressure_bps: u64 = 0,
+    sender_shortfall_bps: u64 = 0,
+}
+
+@derive(std.Json)
+priv struct CapacityReport {
+    version: str = PRODUCT_VERSION,
+    protocol: str,
+    parallel: u64,
+    seconds: u64,
+    omit: u64,
+    local_run: bool,
+    limits: CapacityOptions,
+    reference_trial: u64 = 0,
+    confirmation_trial: u64 = 0,
+    upload: CapacityEstimate = CapacityEstimate {},
+    download: CapacityEstimate = CapacityEstimate {},
+    trials: Vec<CapacityTrial> = [],
+}
+
+priv fn trial_config(c: Config, up: u64, down: u64) -> Config {
+    let t = c.clone()
+    t.json = true
+    t.lines = false
+    t.interval = 0
+    t.params.bandwidth = if t.params.reverse { down } else { up }
+    if t.params.bidirectional { t.params.reverse_bandwidth = down }
+    if t.auto_block {
+        let rate = if up > 0 && down > 0 { std.num.min(up, down) } else { t.params.bandwidth }
+        // At low rates a 128 KiB write could exceed a whole trial's budget.
+        // Target at most 5 ms per block, bounded to 64 bytes .. 128 KiB.
+        t.params.len = std.num.max(64u64, std.num.min(131072u64, rate / 1600))
+    }
+    t
+}
+
+priv fn capacity_side(m: Measurement, up: bool, target: u64) -> CapacitySide {
+    if target == 0 { return CapacitySide {} }
+    let sent = totals(m, true, up, true)
+    let rx = totals(m, true, up, false)
+    let side = CapacitySide {
+        offered_bps: target * m.start.parallel, sent_bps: sent.bits_per_second, received_bps: rx.bits_per_second,
+    }
+    if m.start.udp {
+        side.loss_percent = rx.lost_percent
+        side.lost_packets = rx.lost_packets
+        side.data_jitter_ms = rx.jitter_ms
+    } else {
+        let bytes = 0i64
+        for i in 0..stream_count(m.start) {
+            if upload(m.start, i) != up { continue }
+            let s = if up { m.local.streams[i] } else { m.peer.streams[i] }
+            if s.retransmitted_bytes < 0 || s.retransmitted_bytes > std.i64.MAX / 64 || s.retransmits < 0 {
+                return side
+            }
+            bytes += s.retransmitted_bytes
+        }
+        side.retransmits = sent.retransmits
+        side.retransmitted_bytes = bytes
+        if sent.bytes > 0 { side.retransmit_percent = 100.0 * bytes.to_f64() / sent.bytes.to_f64() }
+    }
+    side
+}
+
+priv fn quality_failure(idle: LatencyStats, loaded: LatencyStats, limit: CapacityOptions) -> str {
+    if idle.received < 2 || loaded.sent < 2 { return "insufficient probes" }
+    if loaded.loss_percent > limit.loss_percent { return "probe loss" }
+    if loaded.received < 2 { return "insufficient replies" }
+    if loaded.p95_ms - idle.p95_ms > limit.p95_increase_ms { return "P95 increase" }
+    if loaded.jitter_ms > limit.jitter_ms { return "probe jitter" }
+    ""
+}
+
+priv fn assess_side(mut side: CapacitySide, shared: str, udp: bool, limit: CapacityOptions) {
+    if side.offered_bps == 0 { return }
+    let minimum = side.offered_bps.to_f64() * 0.95
+    side.reason = if !shared.is_empty() { shared.clone() }
+        else if udp && side.loss_percent < 0.0 { "UDP delivery unavailable" }
+        else if side.loss_percent > limit.loss_percent { "UDP data loss" }
+        else if side.retransmit_percent > limit.retransmit_percent { "TCP retransmissions" }
+        else if side.sent_bps < minimum { "sender below target" }
+        else if side.received_bps < minimum { "delivery below target" }
+        else if !udp && side.retransmit_percent < 0.0 { "TCP counters unavailable" }
+        else { "" }
+    side.passed = side.reason.is_empty()
+}
+
+priv fn assess_trial(m: Measurement, c: Config, up: u64, down: u64, number: u64, stage: str) -> CapacityTrial
+    fails { std.sys.IoError } {
+    if m.latency_load is .Some(r) {
+        let tx = capacity_side(m, true, up)
+        let rx = capacity_side(m, false, down)
+        let shared = quality_failure(r.idle, r.loaded, c.capacity)
+        assess_side(mut tx, shared, m.start.udp, c.capacity)
+        assess_side(mut rx, shared, m.start.udp, c.capacity)
+        let a = m.local.cpu_util_total
+        let b = m.peer.cpu_util_total
+        // Paced traffic is driven by one event loop on each endpoint.
+        // A --local process accounts for both loops under the same PID.
+        let pressure = if c.local_run { a >= 180.0 } else { a >= 90.0 || b >= 90.0 }
+        return CapacityTrial {
+            number, stage: stage.clone(), block_bytes: m.start.len, upload: tx, download: rx,
+            idle: r.idle.clone(), loaded: r.loaded.clone(), p95_increase_ms: r.p95_increase_ms,
+            has_comparison: r.has_comparison, skipped_probes: r.skipped,
+            client_cpu_pct: a, server_cpu_pct: if c.local_run { -1.0 } else { b }, cpu_pressure: pressure,
+        }
+    }
+    fail std.sys.io(.Invalid, "missing capacity probes")
+}
+
+priv fn lower_rate(a: u64, b: u64) -> u64 {
+    if a == 0 { b } else { std.num.min(a, b) }
+}
+
+priv fn note_onsets(mut summary: CapacityEstimate, side: CapacitySide, t: CapacityTrial, limit: CapacityOptions) {
+    let rate = side.offered_bps
+    if rate == 0 { return }
+    summary.enabled = true
+    summary.peak_bps = std.num.max(summary.peak_bps, side.received_bps)
+    let loss = side.loss_percent > limit.loss_percent || t.loaded.loss_percent > limit.loss_percent
+    let retrans = side.retransmit_percent > limit.retransmit_percent
+    let delay = t.has_comparison && t.p95_increase_ms > limit.p95_increase_ms
+    let shortfall = side.sent_bps < rate.to_f64() * 0.95
+    if !side.passed { summary.first_failure_bps = lower_rate(summary.first_failure_bps, rate) }
+    if loss { summary.loss_onset_bps = lower_rate(summary.loss_onset_bps, rate) }
+    if retrans { summary.retransmit_onset_bps = lower_rate(summary.retransmit_onset_bps, rate) }
+    if delay { summary.bufferbloat_bps = lower_rate(summary.bufferbloat_bps, rate) }
+    if shortfall { summary.sender_shortfall_bps = lower_rate(summary.sender_shortfall_bps, rate) }
+    if t.cpu_pressure { summary.cpu_pressure_bps = lower_rate(summary.cpu_pressure_bps, rate) }
+    // A sender that could not generate the requested load alone is not
+    // evidence of network congestion. Other symptoms can have host causes.
+    if loss || retrans || delay || t.loaded.jitter_ms > limit.jitter_ms ||
+        (!shortfall && side.received_bps < rate.to_f64() * 0.95) {
+        summary.congestion_bps = lower_rate(summary.congestion_bps, rate)
+    }
+}
+
+priv fn confirm_side(mut summary: CapacityEstimate, first: CapacitySide, last: CapacitySide,
+    search: RateSearch, streams: u64) {
+    if !summary.enabled { return }
+    summary.verified_offer_bps = first.offered_bps
+    summary.sustainable_bps = std.num.min(first.offered_bps.to_f64(), std.num.min(first.received_bps, last.received_bps))
+    summary.recommended_bps = 0.95 * summary.sustainable_bps
+    summary.status = if first.offered_bps == search.cap * streams { "ceiling reached" }
+        else if first.offered_bps < search.low * streams { "lower rate confirmed" }
+        else if !search.done { "search limit" }
+        else { "bracketed" }
+}

@@ -1,0 +1,100 @@
+namespace bloodyiperf
+
+// Each readiness event permits one bounded read or write. A busy connection
+// never has to drain before the other streams (including reverse traffic) run.
+priv fn transfer(fd: std.os.Fd, writing: bool, mut item: Transfer, tx: std.bytes.Bytes,
+    mut rx: std.bytes.Bytes, p: TcpPlan) -> bool
+    needs { std.sys.Net } fails { std.sys.IoError } {
+    if writing {
+        let n = std.sys.Net.send_from(fd, tx, item.bytes % p.size)?
+        if n == 0 { fail std.sys.io(.BrokenPipe, "TCP send") }
+        item.bytes += n
+        return p.count > 0 && item.bytes == p.count * p.size
+    }
+    rx.clear()
+    let n = std.sys.Net.recv_upto(fd, mut rx, p.size)?
+    item.bytes += n
+    if n == 0 && p.count > 0 && item.bytes < p.count * p.size {
+        fail std.sys.io(.UnexpectedEof, "incomplete TCP stream")
+    }
+    if p.count > 0 && item.bytes > p.count * p.size {
+        fail std.sys.io(.Invalid, "extra TCP data")
+    }
+    n == 0
+}
+
+priv fn finish_stream(fd: std.os.Fd, mut poll: std.sys.Poller, writing: bool,
+    mut item: Transfer, start: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    if writing { std.sys.Net.shutdown_write(fd)? }
+    item.ns = std.num.max(1, std.sys.Clock.now() - start)
+    std.sys.Poll.deregister_fd(mut poll, fd.borrow())?
+}
+
+priv fn tcp_run(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], p: TcpPlan, id: u64, client: bool) -> TcpResult
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let poll = std.sys.Poll.open()?
+    defer std.sys.Poll.close(mut poll)?
+    let events: Vec<std.sys.PollEvent> = []
+    let local = Vec.filled(streams(p), Transfer {})
+    let tx = std.bytes.Bytes.zeroed(p.size)
+    let rx = std.bytes.Bytes.with_capacity(p.size)
+    for i in 0..streams(p) {
+        let writing = forward(p, i) == client
+        let flag: std.sys.InterestFlag = if writing { .Writable } else { .Readable }
+        let token = std.sys.Token { raw: i }
+        std.sys.Poll.register_fd(mut poll, fds[i].borrow(), token, std.sys.Interest.of(flag))?
+    }
+    if client {
+        expect_frame(ctrl, mut input, TCP_GO, id)?
+    } else {
+        std.sys.Net.send(ctrl, control(TCP_GO, id, 0, 0, 0))?
+    }
+
+    let start = std.sys.Clock.now()
+    let stop = start + p.seconds * SECOND
+    let timed = p.seconds > 0
+    let idle = start + IDLE_NS
+    let remaining = streams(p)
+    while remaining > 0 {
+        let now = std.sys.Clock.now()
+        if timed && now >= stop {
+            // Half-close writers at the deadline even when sockets are full.
+            // Readers keep draining until the peer's last byte and EOF.
+            for i in 0..streams(p) {
+                if forward(p, i) == client && local[i].ns == 0 {
+                    finish_stream(fds[i], mut poll, true, mut local[i], start)?
+                    remaining -= 1
+                }
+            }
+            timed = false
+            continue
+        }
+        if now >= idle { fail std.sys.io(.TimedOut, "TCP data transfer") }
+        if p.seconds > 0 && now >= stop + IDLE_NS {
+            fail std.sys.io(.TimedOut, "draining TCP streams")
+        }
+        let deadline = if timed { std.num.min(stop, idle) }
+            else if p.seconds > 0 { std.num.min(stop + IDLE_NS, idle) }
+            else { idle }
+        let _ = std.sys.Poll.wait(mut poll, mut events, .Some(deadline - now))?
+        for event in events {
+            if timed && std.sys.Clock.now() >= stop { break }
+            let i = event.token.raw
+            if local[i].ns != 0 { continue }
+            let writing = forward(p, i) == client
+            let done = transfer(fds[i], writing, mut local[i], tx, mut rx, p) catch {
+                std.sys.IoError { kind, .. } if kind == .WouldBlock || kind.is_interrupted() => continue,
+                err => fail err,
+            }
+            idle = std.sys.Clock.now() + IDLE_NS
+            if done {
+                finish_stream(fds[i], mut poll, writing, mut local[i], start)?
+                remaining -= 1
+            }
+        }
+    }
+    std.sys.Net.send(ctrl, report(id, local))?
+    frame_into(ctrl, mut input, CONTROL_SIZE + 16 * streams(p))?
+    reconcile(p, id, local, input.buf)?
+}

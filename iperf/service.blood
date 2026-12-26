@@ -1,0 +1,121 @@
+namespace bloodyiperf
+
+@derive(Copy)
+priv struct ServiceTargets {
+    bps: u64 = 0,
+    rtt: f64 = 0.0,
+    jitter: f64 = 0.0,
+    loss: f64 = 0.0,
+}
+
+priv fn parse_sla(s: str) -> ServiceTargets fails { Usage } {
+    let parts = s.split(",")
+    if parts.len() != 4 { fail Usage { message: "use --sla RATE,P95_MS,JITTER_MS,LOSS_PERCENT" } }
+    let bps = quantity(parts[0], 1000)?
+    if bps == 0 || bps > 10000000000000 { fail Usage { message: "SLA rate must be in 1..10T" } }
+    ServiceTargets { bps, rtt: capacity_limit(parts[1], 1000.0)?,
+        jitter: capacity_limit(parts[2], 1000.0)?, loss: capacity_limit(parts[3], 100.0)? }
+}
+
+priv fn deadline_values(s: str) -> Vec<f64> fails { Usage } {
+    let values: Vec<f64> = []
+    for part in s.split(",") {
+        let n = capacity_limit(part, 1000.0)?
+        if n <= 0.0 || (values.len() > 0 && n <= values[values.len()-1]) || values.len() >= 32 {
+            fail Usage { message: "use up to 32 increasing positive RTT deadlines through 1000 ms" }
+        }
+        values.push(n)
+    }
+    values
+}
+
+// A lost reply misses every deadline. Omitted warm-up samples and slots
+// the client failed to send are not probes.
+priv fn deadline_phase(l: LatencyReport, thresholds: [f64], label: str, begin: f64, end: f64,
+    cpu: f64, rss: f64, mut report: LabReport) {
+    for threshold in thresholds {
+        let sent = 0u64
+        let received = 0u64
+        let ontime = 0u64
+        for pt in l.timeline {
+            if pt.time_ms < begin || pt.time_ms >= end { continue }
+            sent += 1
+            if pt.rtt_ms < 0.0 { continue }
+            received += 1
+            if pt.rtt_ms <= threshold { ontime += 1 }
+        }
+        let row = LabRow { group: label.clone(), label: "$threshold" }
+        if sent > 0 { metric(mut row, "On time (%)", ontime.to_f64() * 100.0 / sent.to_f64()) }
+        else { row.status = "No probes"; report.passed = false }
+        metric(mut row, "Delivered on time", ontime.to_f64())
+        metric(mut row, "Late replies", (received - ontime).to_f64())
+        metric(mut row, "Missing replies", (sent - received).to_f64())
+        metric(mut row, "Total probes", sent.to_f64())
+        resources(mut row, cpu, rss)
+        report.rows.push(row)
+    }
+}
+
+priv fn check_service(mut report: LabReport, group: str, name: str, unit: str,
+    actual: f64, limit: f64, minimum: bool, cpu: f64, rss: f64) {
+    let available = actual >= 0.0
+    let passed = available && (if minimum { actual >= limit } else { actual <= limit })
+    let row = LabRow { group: group.clone(), label: name.clone(),
+        status: if !available { "Unavailable" } else if passed { "Pass" } else { "Fail" } }
+    metric(mut row, "Passed (1 = yes)", if passed { 1.0 } else { 0.0 })
+    if available {
+        metric(mut row, "Measured ($unit)", actual)
+        let margin = if minimum { actual - limit } else { limit - actual }
+        if limit > 0.0 { metric(mut row, "Margin (%)", margin * 100.0 / limit) }
+    }
+    metric(mut row, if minimum { "Minimum ($unit)" } else { "Maximum ($unit)" }, limit)
+    resources(mut row, cpu, rss)
+    if !passed {
+        report.passed = false
+        let result = if available { "${fixed(actual)} $unit" } else { "unavailable" }
+        report.notes.push("$group $name measured $result against ${fixed(limit)} $unit.")
+    }
+    report.rows.push(row)
+}
+
+priv fn certify(m: Measurement, l: LatencyReport, limits: ServiceTargets, mut report: LabReport) {
+    report.axis = "Check"
+    let cpu = m.local.cpu_util_total
+    let rss = m.local.rss_sample_mib
+    for up in [true, false] {
+        if !active_side(m.start, up) { continue }
+        let rx = totals(m, true, up, false)
+        let group = side_label(up)
+        check_service(mut report, group, "Rate", "Mbit/s", rx.bits_per_second / 1e6, limits.bps.to_f64() / 1e6, true, cpu, rss)
+        if m.start.udp {
+            let jitter = if rx.bytes / m.start.len >= 2 { rx.jitter_ms } else { -1.0 }
+            let loss = if rx.packets > 0 { rx.lost_percent } else { -1.0 }
+            check_service(mut report, group, "Jitter", "ms", jitter, limits.jitter, false, cpu, rss)
+            check_service(mut report, group, "Loss", "%", loss, limits.loss, false, cpu, rss)
+        }
+    }
+    check_service(mut report, "Probes", "P95 RTT", "ms", l.loaded.p95_ms, limits.rtt, false, cpu, rss)
+    check_service(mut report, "Probes", "Jitter", "ms", l.loaded.jitter_ms, limits.jitter, false, cpu, rss)
+    check_service(mut report, "Probes", "Loss", "%", l.loaded.loss_percent, limits.loss, false, cpu, rss)
+    report.notes.push("Minimum ${format_rate(limits.bps.to_f64(), "m")} per direction. Maximum loaded P95 RTT ${limits.rtt} ms, jitter ${limits.jitter} ms and loss ${limits.loss}%.")
+    report.notes.push("Probes measure the shared round trip. UDP also checks data loss and receiver jitter per direction. Missing readings fail the check.")
+    report.notes.push(if report.passed { "All targets passed for this session." } else { "One or more targets failed for this session." })
+}
+
+priv fn service_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let m = client_session(lab_trial(c), addr)?
+    if m.latency_load is .Some(l) {
+        if c.lab.mode == "SLA" { certify(m, l, c.lab.sla, mut report); return }
+        let cpu = m.local.cpu_util_total
+        let rss = m.local.rss_sample_mib
+        report.axis = "Deadline (ms)"
+        deadline_phase(l, c.lab.thresholds, "Idle", 0.0, l.load_start_ms, cpu, rss, mut report)
+        deadline_phase(l, c.lab.thresholds, "Loaded", l.measurement_start_ms, l.load_end_ms, cpu, rss, mut report)
+        deadline_phase(l, c.lab.thresholds, "Recovery", l.load_end_ms, l.end_ms, cpu, rss, mut report)
+        report.notes.push("On-time share includes every probe sent in the phase. Missing replies miss all deadlines. Warm-up and ${l.skipped} skipped slots are excluded.")
+        report.notes.push("CPU and RSS cover the load phase. Probe timeout ${l.timeout_ms} ms.")
+    } else { fail std.sys.io(.Invalid, "latency report required") }
+}

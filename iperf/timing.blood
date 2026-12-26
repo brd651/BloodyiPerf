@@ -1,0 +1,108 @@
+namespace bloodyiperf
+
+priv const CLOCK_READY: u8 = 86
+
+priv fn delay_points(c: Config, l: LatencyReport, cpu: f64, rss: f64, mut report: LabReport) {
+    let bound = c.lab.clock_us.to_f64() / 1000.0
+    let best: f64 = 1e9
+    let offset: f64 = 0.0
+    let invalid = 0u64
+    for point in l.timeline {
+        if point.time_ms < l.measurement_start_ms || point.time_ms >= l.load_end_ms { continue }
+        let label = fixed(point.time_ms - l.measurement_start_ms)
+        if point.rtt_ms >= 0.0 && point.rtt_ms < best {
+            best = point.rtt_ms
+            offset = (point.forward_ms - point.backward_ms) / 2.0
+        }
+        for up in [true, false] {
+            let row = LabRow { group: side_label(up), label: label.clone() }
+            let delay = if up { point.forward_ms } else { point.backward_ms }
+            if point.rtt_ms < 0.0 { row.status = "Missing echo" }
+            else {
+                metric(mut row, "One-way (ms)", delay)
+                metric(mut row, "RTT (ms)", point.rtt_ms)
+                if delay < -bound || delay > point.rtt_ms + bound + 0.1 {
+                    invalid += 1
+                    row.status = "Check clocks"
+                }
+            }
+            metric(mut row, "Clock bound (ms)", bound)
+            resources(mut row, cpu, rss)
+            report.rows.push(row)
+        }
+    }
+    report.notes.push("Combined clock uncertainty ±${fixed(bound)} ms, supplied for this run. Delays use wall clocks and include host scheduling.")
+    if l.loaded.received > 0 {
+        report.notes.push("Apparent clock offset at minimum RTT ${fixed(offset)} ms assuming symmetric delay. No correction applied.")
+    }
+    report.notes.push("$invalid directional samples outside timing tolerance. ${l.loaded.lost} missing echoes cannot be attributed to a direction.")
+    if invalid > 0 || l.loaded.received == 0 { report.passed = false }
+}
+
+priv fn failover_points(l: LatencyReport, cpu: f64, rss: f64, mut report: LabReport) {
+    let gaps = Outages {}
+    let since: f64 = -1.0
+    let streak = 0u64
+    let confirmed: f64 = 0.0
+    let recovered = 0u64
+    let worst: f64 = 0.0
+    for point in l.timeline {
+        if point.time_ms < l.measurement_start_ms || point.time_ms >= l.load_end_ms { continue }
+        let row = LabRow { group: "Session", label: fixed(point.time_ms - l.measurement_start_ms) }
+        observe_probe(mut gaps, point)
+        metric(mut row, "Traffic (Mbit/s)", point.throughput_bps / 1e6)
+        metric(mut row, "Missing probe", if point.rtt_ms < 0.0 { 1.0 } else { 0.0 })
+        metric(mut row, "Gap (ms)", gaps.open_ms)
+        if point.rtt_ms < 0.0 {
+            row.status = "Probe loss"
+            if since < 0.0 { since = point.time_ms }
+            streak = 0
+            confirmed = 0.0
+        } else {
+            metric(mut row, "RTT (ms)", point.rtt_ms)
+            if since >= 0.0 {
+                // A reordered echo can arrive after the third sent probe.
+                confirmed = std.num.max(confirmed, point.time_ms + point.rtt_ms)
+                streak += 1
+                row.status = "Recovering"
+                if streak == 3 {
+                    let delay = confirmed - since
+                    metric(mut row, "Recovery (ms)", delay)
+                    worst = std.num.max(worst, delay)
+                    recovered += 1
+                    row.status = "Recovered"
+                    since = -1.0
+                }
+            }
+        }
+        resources(mut row, cpu, rss)
+        report.rows.push(row)
+    }
+    report.notes.push("Session survived. ${gaps.missed} probes missed the 1 s deadline. Longest consecutive gap ${fixed(gaps.longest_ms)} ms.")
+    report.notes.push("$recovered recoveries confirmed by three replies. Longest confirmation time ${fixed(worst)} ms. ${l.skipped} probe slots skipped by the client across all phases.")
+    if since >= 0.0 { report.notes.push("Recovery unconfirmed when load ended."); report.passed = false }
+}
+
+priv fn timing_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    report.axis = "Elapsed (ms)"
+    let start = std.sys.Clock.now()
+    let m = client_session(lab_trial(c), addr) catch {
+        e => {
+            if c.params.one_way || c.local_run { fail e }
+            report.passed = false
+            report.notes.push("Session did not complete (${e.path}). Reconnect time starts at error detection. Earlier in-flight probes are unavailable.")
+            let row = LabRow { group: "Session", label: fixed(ns_ms(std.sys.Clock.now() - start)), status: "Session failed" }
+            metric(mut row, "Connected", 0.0)
+            report.rows.push(row)
+            reconnect(c, addr, start, mut report)
+            return
+        }
+    }
+    if m.latency_load is .Some(l) {
+        if c.params.one_way { delay_points(c, l, m.local.cpu_util_total, m.local.rss_sample_mib, mut report) }
+        else { failover_points(l, m.local.cpu_util_total, m.local.rss_sample_mib, mut report) }
+    }
+}

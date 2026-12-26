@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>BloodyiPerf · Diagnostics</title>
+<style>
+:root{--bg:#eef2f5;--ink:#10253b;--dim:#586b7c;--line:#d9e1e8;--paper:white;--accent:#11645f;--blue:#265fce;--soft:#e9f6f3;--warn:#b43a26}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#10253b;color:#fff}
+main,.bar{width:min(1320px,94%);margin:auto}
+.bar,.flex,nav,.tools,.key{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar{padding:17px 0}.bar b{font-size:19px;letter-spacing:-.04em}.bar span{font-size:12px;color:#bcd0df}
+.bar svg{width:35px}.bar button{margin-left:auto;color:#fff;border-color:#6c8499;background:transparent}
+nav{margin:20px 0 0;gap:7px}
+button,select{color:inherit;border:1px solid #c1ced9;background:var(--paper);border-radius:7px;padding:9px 13px;font:inherit;font-weight:560;cursor:pointer;max-width:100%}
+button:hover,select:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+nav button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+:focus-visible{outline:3px solid #39a394;outline-offset:2px}
+h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(26px,3vw,37px);line-height:1.18;letter-spacing:-.045em}
+h2{font-size:16px}small,dt,.muted,.axis{color:var(--dim);font-size:12px}
+.heading{justify-content:space-between;margin:25px 0 18px}
+.heading p{color:var(--dim);margin-top:6px;overflow-wrap:anywhere}
+.badge{color:var(--accent);background:var(--soft);border-radius:30px;padding:6px 12px;font-weight:650}
+.bad{background:#ffebe5;color:var(--warn)}
+#jump{display:none}
+#focus{border:1px solid #b5dcd4;background:var(--soft);color:var(--accent);border-radius:9px;margin:0 0 14px;padding:10px 14px;overflow-wrap:anywhere}
+#focus button{color:var(--accent);border-color:#a5d5cd;padding:5px 10px;margin-right:12px}
+#focus[hidden],#jump[hidden]{display:none}
+#status[data-alert="true"]{color:var(--warn);font-weight:700}
+@media(max-width:760px){#nav{display:none}#jump{display:block;margin-top:15px;width:100%}#focus button{margin-bottom:6px}}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 318px;gap:16px;align-items:start}
+section,aside,details{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+.tools{justify-content:space-between;padding-bottom:14px}
+.tools label{font-size:12px;font-weight:650;color:var(--dim);max-width:100%;display:flex;align-items:center;gap:8px}
+.tools select{color:var(--ink);font-size:14px;min-width:0}
+#chart{width:100%;height:315px;display:block;cursor:crosshair;overflow:visible}
+#chart text{font-size:11px;fill:var(--dim)}.axis{text-align:center}
+.key{margin-bottom:8px;gap:16px;color:var(--dim);font-size:13px}
+.key i{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+#stats{border-top:1px solid var(--line);margin-top:16px;padding-top:15px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#stats strong{display:block;font-size:20px;font-weight:650}
+#chosen{font-size:15px;overflow-wrap:anywhere;margin:12px 0 3px}
+#value{color:var(--accent);font-size:28px;letter-spacing:-.035em;font-weight:700}
+#status{margin:4px 0 10px;font-size:13px;color:var(--dim)}
+#slider{accent-color:var(--accent);width:100%;margin:10px 0 16px}
+#inspect{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:baseline}
+#inspect dd{font-weight:600;text-align:right}#inspect dt{overflow-wrap:anywhere}
+aside button{font-size:18px;line-height:1;padding:7px 12px}
+aside .flex{justify-content:space-between}
+#notes,details{margin-top:16px}#notes p{margin-top:7px;color:#43586a}
+summary{font-weight:650;cursor:pointer}.scroll{overflow:auto;max-height:420px}
+table{width:100%;text-align:right;border-collapse:collapse;font-size:13px;white-space:nowrap;margin-top:10px}
+td,th{padding:9px;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:#f5f8fa}
+td:first-child,th:first-child{text-align:left}td button{padding:4px 8px;font-size:13px}
+tr.picked{background:var(--soft)}#matrix td,#matrix th{text-align:center;padding:4px;border:none}
+#matrix td button{min-width:95px;width:100%;color:var(--ink);border-color:transparent;padding:16px 8px}
+#matrix button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+footer{margin:19px 0 36px;font-size:12px;color:var(--dim)}
+@media(max-width:1100px){#stats strong{font-size:15px}}
+@media(max-width:900px){.grid{grid-template-columns:1fr}#chart{height:270px}}
+@media(max-width:520px){.bar span{display:none}section,aside,details{padding:13px}#stats{grid-template-columns:1fr}#stats div{display:flex;align-items:center;justify-content:space-between}#stats strong{font-size:16px}button{padding:8px 10px}nav{gap:5px}nav button{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<svg viewBox="0 0 36 28" aria-hidden="true"><path d="M1 16h8l4-11 6 19 5-14 3 6h8" fill="none" stroke="#66dfc7" stroke-width="3" stroke-linejoin="round"/></svg>
+<b>BloodyiPerf</b><span>Network diagnostics</span><button id="save">Save JSON ↓</button>
+</div></header>
+<main>
+<nav id="nav" aria-label="Reports"></nav>
+<select id="jump" aria-label="Choose report" hidden></select>
+<div class="flex heading"><div><h1 id="title"></h1><p id="meta"></p></div><span class="badge" id="badge"></span></div>
+<div id="focus" hidden></div>
+<div class="grid">
+<section>
+<div class="tools">
+<label>Metric<select id="metric"></select></label>
+<label id="scaling"><input id="log" type="checkbox"> Log scale</label>
+<label id="filter">Series<select id="group"></select></label>
+</div>
+<div class="key" id="legend"></div>
+<div id="plot"><svg id="chart" role="img"></svg><div class="axis" id="axis"></div></div>
+<div class="scroll" id="matrix"></div>
+<div id="stats"></div>
+</section>
+<aside>
+<div class="flex"><h2>Sample details</h2><div>
+<button id="prev" aria-label="Previous sample">←</button> <button id="next" aria-label="Next sample">→</button></div></div>
+<h2 id="chosen"></h2><div id="value"></div><p id="unit" class="muted"></p><p id="status"></p>
+<input type="range" min="0" id="slider" aria-label="Selected sample"><dl id="inspect"></dl>
+</aside>
+</div>
+<section id="notes"></section>
+<details id="details"><summary id="count"></summary><div id="table" class="scroll"></div></details>
+<footer id="footer"></footer>
+</main>
+<script type="application/json" id="data">{"version":"BloodyiPerf 1.4.0","feature":"Stream optimizer","axis":"Streams","target":"IPv4 loopback","started":"2026-12-24T21:56:58.752199629Z","protocol":"TCP","passed":true,"recommendation":"-P 32","streams":32,"load_seconds":1,"mtu":[],"notes":["Recommended -P 32 · 479120.787 Mbit/s received, 100.000% of peak. Lowest endpoint CPU among trials reaching 95% of peak.","Ranking uses combined throughput and endpoint CPU. Socket memory sums separately sampled endpoint peaks. Limits are per-socket averages at the end.","CPU and resident memory cover both endpoints in this process."],"rows":[{"group":"Upload","label":"1","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":37165.4026400132},{"name":"Sent (Mbit/s)","value":37194.0220513549},{"name":"Retransmits","value":0.0},{"name":"CPU (%)","value":304.99712228592375},{"name":"RSS (MiB)","value":2.4453125},{"name":"Mbit/s per CPU core","value":12185.492886445001},{"name":"Aggregate (Mbit/s)","value":74424.62143601206},{"name":"Endpoint CPU (%)","value":304.99712228592375},{"name":"Socket memory (KiB)","value":2116.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":1536.0},{"name":"Peak throughput (%)","value":15.533582227989328}]},{"group":"Download","label":"1","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":37259.21879599887},{"name":"Sent (Mbit/s)","value":37239.28797271573},{"name":"Retransmits","value":0.0},{"name":"CPU (%)","value":304.99712228592375},{"name":"RSS (MiB)","value":2.4453125},{"name":"Mbit/s per CPU core","value":12216.252572071713},{"name":"Aggregate (Mbit/s)","value":74424.62143601206},{"name":"Endpoint CPU (%)","value":304.99712228592375},{"name":"Socket memory (KiB)","value":2116.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":1536.0},{"name":"Peak throughput (%)","value":15.533582227989328}]},{"group":"Upload","label":"2","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":72601.65796615186},{"name":"Sent (Mbit/s)","value":72626.43582082179},{"name":"Retransmits","value":0.0},{"name":"CPU (%)","value":618.7258392735317},{"name":"RSS (MiB)","value":2.8125},{"name":"Mbit/s per CPU core","value":11734.05947477417},{"name":"Aggregate (Mbit/s)","value":147027.06096299316},{"name":"Endpoint CPU (%)","value":618.7258392735317},{"name":"Socket memory (KiB)","value":3952.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":1536.0},{"name":"Peak throughput (%)","value":30.686846599170703}]},{"group":"Download","label":"2","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":74425.40299684132},{"name":"Sent (Mbit/s)","value":74417.76137310608},{"name":"Retransmits","value":0.0},{"name":"CPU (%)","value":618.7258392735317},{"name":"RSS (MiB)","value":2.8125},{"name":"Mbit/s per CPU core","value":12028.817656011726},{"name":"Aggregate (Mbit/s)","value":147027.06096299316},{"name":"Endpoint CPU (%)","value":618.7258392735317},{"name":"Socket memory (KiB)","value":3952.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":1536.0},{"name":"Peak throughput (%)","value":30.686846599170703}]},{"group":"Upload","label":"3","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":93961.25686196498},{"name":"Sent (Mbit/s)","value":94009.27941954051},{"name":"Retransmits","value":7.0},{"name":"CPU (%)","value":920.7251158816106},{"name":"RSS (MiB)","value":3.16796875},{"name":"Mbit/s per CPU core","value":10205.136716835994},{"name":"Aggregate (Mbit/s)","value":192905.29299603598},{"name":"Endpoint CPU (%)","value":920.7251158816106},{"name":"Socket memory (KiB)","value":5872.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":1536.0},{"name":"Peak throughput (%)","value":40.262350995558684}]},{"group":"Download","label":"3","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":98944.036134071},{"name":"Sent (Mbit/s)","value":98924.40817540308},{"name":"Retransmits","value":0.0},{"name":"CPU (%)","value":920.7251158816106},{"name":"RSS (MiB)","value":3.16796875},{"name":"Mbit/s per CPU core","value":10746.31661799845},{"name":"Aggregate (Mbit/s)","value":192905.29299603598},{"name":"Endpoint CPU (%)","value":920.7251158816106},{"name":"Socket memory (KiB)","value":5872.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":1536.0},{"name":"Peak throughput (%)","value":40.262350995558684}]},{"group":"Upload","label":"4","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":118882.11279051761},{"name":"Sent (Mbit/s)","value":118947.57147281322},{"name":"Retransmits","value":0.0},{"name":"CPU (%)","value":1233.117125897353},{"name":"RSS (MiB)","value":3.51953125},{"name":"Mbit/s per CPU core","value":9640.780287112288},{"name":"Aggregate (Mbit/s)","value":233602.97815979857},{"name":"Endpoint CPU (%)","value":1233.117125897353},{"name":"Socket memory (KiB)","value":6996.0},{"name":"Send limit per socket (KiB)","value":1536.0},{"name":"Receive limit per socket (KiB)","value":1408.0},{"name":"Peak throughput (%)","value":48.75659425514525}]},{"group":"Download","label":"4","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":114720.86536928099},{"name":"Sent (Mbit/s)","value":114689.70263173046},{"name":"Retransmits","value":0.0},{"name":"CPU (%)","value":1233.117125897353},{"name":"RSS (MiB)","value":3.51953125},{"name":"Mbit/s per CPU core","value":9303.322690113264},{"name":"Aggregate (Mbit/s)","value":233602.97815979857},{"name":"Endpoint CPU (%)","value":1233.117125897353},{"name":"Socket memory (KiB)","value":6996.0},{"name":"Send limit per socket (KiB)","value":1536.0},{"name":"Receive limit per socket (KiB)","value":1408.0},{"name":"Peak throughput (%)","value":48.75659425514525}]},{"group":"Upload","label":"5","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":129473.23712624997},{"name":"Sent (Mbit/s)","value":129551.99031480917},{"name":"Retransmits","value":31.0},{"name":"CPU (%)","value":1489.680435976922},{"name":"RSS (MiB)","value":3.921875},{"name":"Mbit/s per CPU core","value":8691.343055824073},{"name":"Aggregate (Mbit/s)","value":253527.72315740667},{"name":"Endpoint CPU (%)","value":1489.680435976922},{"name":"Socket memory (KiB)","value":7684.0},{"name":"Send limit per socket (KiB)","value":1536.0},{"name":"Receive limit per socket (KiB)","value":1408.0},{"name":"Peak throughput (%)","value":52.91520008773474}]},{"group":"Download","label":"5","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":124054.4860311567},{"name":"Sent (Mbit/s)","value":124016.70083634788},{"name":"Retransmits","value":0.0},{"name":"CPU (%)","value":1489.680435976922},{"name":"RSS (MiB)","value":3.921875},{"name":"Mbit/s per CPU core","value":8327.590470757754},{"name":"Aggregate (Mbit/s)","value":253527.72315740667},{"name":"Endpoint CPU (%)","value":1489.680435976922},{"name":"Socket memory (KiB)","value":7684.0},{"name":"Send limit per socket (KiB)","value":1536.0},{"name":"Receive limit per socket (KiB)","value":1408.0},{"name":"Peak throughput (%)","value":52.91520008773474}]},{"group":"Upload","label":"6","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":148179.0123161775},{"name":"Sent (Mbit/s)","value":148273.64002965708},{"name":"Retransmits","value":0.0},{"name":"CPU (%)","value":1827.803079795829},{"name":"RSS (MiB)","value":4.21484375},{"name":"Mbit/s per CPU core","value":8106.946199736656},{"name":"Aggregate (Mbit/s)","value":298690.8173522417},{"name":"Endpoint CPU (%)","value":1827.803079795829},{"name":"Socket memory (KiB)","value":13248.0},{"name":"Send limit per socket (KiB)","value":1536.0},{"name":"Receive limit per socket (KiB)","value":1408.0},{"name":"Peak throughput (%)","value":62.34144403509648}]},{"group":"Download","label":"6","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":150511.80503606418},{"name":"Sent (Mbit/s)","value":150482.60159865502},{"name":"Retransmits","value":2.0},{"name":"CPU (%)","value":1827.803079795829},{"name":"RSS (MiB)","value":4.21484375},{"name":"Mbit/s per CPU core","value":8234.574429805469},{"name":"Aggregate (Mbit/s)","value":298690.8173522417},{"name":"Endpoint CPU (%)","value":1827.803079795829},{"name":"Socket memory (KiB)","value":13248.0},{"name":"Send limit per socket (KiB)","value":1536.0},{"name":"Receive limit per socket (KiB)","value":1408.0},{"name":"Peak throughput (%)","value":62.34144403509648}]},{"group":"Upload","label":"7","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":149403.7401165243},{"name":"Sent (Mbit/s)","value":149520.04021710326},{"name":"Retransmits","value":394.0},{"name":"CPU (%)","value":1923.2228087120375},{"name":"RSS (MiB)","value":4.61328125},{"name":"Mbit/s per CPU core","value":7768.405170723741},{"name":"Aggregate (Mbit/s)","value":296000.074918797},{"name":"Endpoint CPU (%)","value":1923.2228087120375},{"name":"Socket memory (KiB)","value":13828.0},{"name":"Send limit per socket (KiB)","value":1536.0},{"name":"Receive limit per socket (KiB)","value":1408.0},{"name":"Peak throughput (%)","value":61.77984401567026}]},{"group":"Download","label":"7","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":146596.33480227267},{"name":"Sent (Mbit/s)","value":146551.22274679734},{"name":"Retransmits","value":345.0},{"name":"CPU (%)","value":1923.2228087120375},{"name":"RSS (MiB)","value":4.61328125},{"name":"Mbit/s per CPU core","value":7622.431168047904},{"name":"Aggregate (Mbit/s)","value":296000.074918797},{"name":"Endpoint CPU (%)","value":1923.2228087120375},{"name":"Socket memory (KiB)","value":13828.0},{"name":"Send limit per socket (KiB)","value":1536.0},{"name":"Receive limit per socket (KiB)","value":1408.0},{"name":"Peak throughput (%)","value":61.77984401567026}]},{"group":"Upload","label":"8","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":162804.4887281411},{"name":"Sent (Mbit/s)","value":163010.25819779752},{"name":"Retransmits","value":190.0},{"name":"CPU (%)","value":2010.2052679880646},{"name":"RSS (MiB)","value":5.0703125},{"name":"Mbit/s per CPU core","value":8098.8987204816995},{"name":"Aggregate (Mbit/s)","value":324855.66371342965},{"name":"Endpoint CPU (%)","value":2010.2052679880646},{"name":"Socket memory (KiB)","value":25888.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":67.80245659508186}]},{"group":"Download","label":"8","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":162051.17498528856},{"name":"Sent (Mbit/s)","value":161989.07815772545},{"name":"Retransmits","value":150.0},{"name":"CPU (%)","value":2010.2052679880646},{"name":"RSS (MiB)","value":5.0703125},{"name":"Mbit/s per CPU core","value":8061.424251836689},{"name":"Aggregate (Mbit/s)","value":324855.66371342965},{"name":"Endpoint CPU (%)","value":2010.2052679880646},{"name":"Socket memory (KiB)","value":25888.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":67.80245659508186}]},{"group":"Upload","label":"9","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":156652.01491238913},{"name":"Sent (Mbit/s)","value":156804.09450289333},{"name":"Retransmits","value":2.0},{"name":"CPU (%)","value":2028.6200687514847},{"name":"RSS (MiB)","value":5.40625},{"name":"Mbit/s per CPU core","value":7722.09726825786},{"name":"Aggregate (Mbit/s)","value":311374.1591472903},{"name":"Endpoint CPU (%)","value":2028.6200687514847},{"name":"Socket memory (KiB)","value":26000.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":64.98865578972354}]},{"group":"Download","label":"9","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":154722.14423490118},{"name":"Sent (Mbit/s)","value":154747.41512702807},{"name":"Retransmits","value":95.0},{"name":"CPU (%)","value":2028.6200687514847},{"name":"RSS (MiB)","value":5.40625},{"name":"Mbit/s per CPU core","value":7626.965079278004},{"name":"Aggregate (Mbit/s)","value":311374.1591472903},{"name":"Endpoint CPU (%)","value":2028.6200687514847},{"name":"Socket memory (KiB)","value":26000.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":64.98865578972354}]},{"group":"Upload","label":"10","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":187511.8337265002},{"name":"Sent (Mbit/s)","value":187781.66153003296},{"name":"Retransmits","value":2.0},{"name":"CPU (%)","value":2156.155536064959},{"name":"RSS (MiB)","value":5.80859375},{"name":"Mbit/s per CPU core","value":8696.58197611821},{"name":"Aggregate (Mbit/s)","value":377526.2330081162},{"name":"Endpoint CPU (%)","value":2156.155536064959},{"name":"Socket memory (KiB)","value":31692.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":78.79562798578158}]},{"group":"Download","label":"10","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":190014.399281616},{"name":"Sent (Mbit/s)","value":189949.95748434184},{"name":"Retransmits","value":32.0},{"name":"CPU (%)","value":2156.155536064959},{"name":"RSS (MiB)","value":5.80859375},{"name":"Mbit/s per CPU core","value":8812.648072151478},{"name":"Aggregate (Mbit/s)","value":377526.2330081162},{"name":"Endpoint CPU (%)","value":2156.155536064959},{"name":"Socket memory (KiB)","value":31692.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":78.79562798578158}]},{"group":"Upload","label":"11","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":181551.67719675569},{"name":"Sent (Mbit/s)","value":181792.89174339638},{"name":"Retransmits","value":66.0},{"name":"CPU (%)","value":2239.8341170408894},{"name":"RSS (MiB)","value":6.15625},{"name":"Mbit/s per CPU core","value":8105.585847429135},{"name":"Aggregate (Mbit/s)","value":365778.66501166153},{"name":"Endpoint CPU (%)","value":2239.8341170408894},{"name":"Socket memory (KiB)","value":36164.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":76.34372685506885}]},{"group":"Download","label":"11","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":184226.98781490588},{"name":"Sent (Mbit/s)","value":184220.29051781856},{"name":"Retransmits","value":2.0},{"name":"CPU (%)","value":2239.8341170408894},{"name":"RSS (MiB)","value":6.15625},{"name":"Mbit/s per CPU core","value":8225.028202458741},{"name":"Aggregate (Mbit/s)","value":365778.66501166153},{"name":"Endpoint CPU (%)","value":2239.8341170408894},{"name":"Socket memory (KiB)","value":36164.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":76.34372685506885}]},{"group":"Upload","label":"12","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":220478.68469278948},{"name":"Sent (Mbit/s)","value":220811.57152551092},{"name":"Retransmits","value":2.0},{"name":"CPU (%)","value":2342.4821310257353},{"name":"RSS (MiB)","value":6.44140625},{"name":"Mbit/s per CPU core","value":9412.18213674251},{"name":"Aggregate (Mbit/s)","value":438796.4108516618},{"name":"Endpoint CPU (%)","value":2342.4821310257353},{"name":"Socket memory (KiB)","value":41644.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":91.58367214767934}]},{"group":"Download","label":"12","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":218317.7261588723},{"name":"Sent (Mbit/s)","value":218246.51083275155},{"name":"Retransmits","value":1.0},{"name":"CPU (%)","value":2342.4821310257353},{"name":"RSS (MiB)","value":6.44140625},{"name":"Mbit/s per CPU core","value":9319.931335539131},{"name":"Aggregate (Mbit/s)","value":438796.4108516618},{"name":"Endpoint CPU (%)","value":2342.4821310257353},{"name":"Socket memory (KiB)","value":41644.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":91.58367214767934}]},{"group":"Upload","label":"13","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":180409.90193489662},{"name":"Sent (Mbit/s)","value":180706.48692233005},{"name":"Retransmits","value":3.0},{"name":"CPU (%)","value":2324.9750812534658},{"name":"RSS (MiB)","value":6.7734375},{"name":"Mbit/s per CPU core","value":7759.648840521426},{"name":"Aggregate (Mbit/s)","value":355984.2725375851},{"name":"Endpoint CPU (%)","value":2324.9750812534658},{"name":"Socket memory (KiB)","value":41160.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":74.2994839965402}]},{"group":"Download","label":"13","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":175574.37060268852},{"name":"Sent (Mbit/s)","value":175570.22316460297},{"name":"Retransmits","value":3.0},{"name":"CPU (%)","value":2324.9750812534658},{"name":"RSS (MiB)","value":6.7734375},{"name":"Mbit/s per CPU core","value":7551.666769178057},{"name":"Aggregate (Mbit/s)","value":355984.2725375851},{"name":"Endpoint CPU (%)","value":2324.9750812534658},{"name":"Socket memory (KiB)","value":41160.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":74.2994839965402}]},{"group":"Upload","label":"14","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":204487.9487908581},{"name":"Sent (Mbit/s)","value":204774.53104745428},{"name":"Retransmits","value":3.0},{"name":"CPU (%)","value":2334.557774257019},{"name":"RSS (MiB)","value":7.203125},{"name":"Mbit/s per CPU core","value":8759.172766925294},{"name":"Aggregate (Mbit/s)","value":406176.4330904512},{"name":"Endpoint CPU (%)","value":2334.557774257019},{"name":"Socket memory (KiB)","value":48260.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":84.77537272939344}]},{"group":"Download","label":"14","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":201688.48429959308},{"name":"Sent (Mbit/s)","value":201708.64915738374},{"name":"Retransmits","value":1.0},{"name":"CPU (%)","value":2334.557774257019},{"name":"RSS (MiB)","value":7.203125},{"name":"Mbit/s per CPU core","value":8639.258643482539},{"name":"Aggregate (Mbit/s)","value":406176.4330904512},{"name":"Endpoint CPU (%)","value":2334.557774257019},{"name":"Socket memory (KiB)","value":48260.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":84.77537272939344}]},{"group":"Upload","label":"15","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":220821.60012872063},{"name":"Sent (Mbit/s)","value":221122.84531437862},{"name":"Retransmits","value":3.0},{"name":"CPU (%)","value":2379.767648954082},{"name":"RSS (MiB)","value":7.5078125},{"name":"Mbit/s per CPU core","value":9279.124381145893},{"name":"Aggregate (Mbit/s)","value":443220.74021979084},{"name":"Endpoint CPU (%)","value":2379.767648954082},{"name":"Socket memory (KiB)","value":56844.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":92.50709886745955}]},{"group":"Download","label":"15","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":222399.14009107018},{"name":"Sent (Mbit/s)","value":222404.2387250853},{"name":"Retransmits","value":31.0},{"name":"CPU (%)","value":2379.767648954082},{"name":"RSS (MiB)","value":7.5078125},{"name":"Mbit/s per CPU core","value":9345.4140444684},{"name":"Aggregate (Mbit/s)","value":443220.74021979084},{"name":"Endpoint CPU (%)","value":2379.767648954082},{"name":"Socket memory (KiB)","value":56844.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":92.50709886745955}]},{"group":"Upload","label":"16","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":217739.89178827405},{"name":"Sent (Mbit/s)","value":218061.99730515308},{"name":"Retransmits","value":5.0},{"name":"CPU (%)","value":2361.622181563148},{"name":"RSS (MiB)","value":7.84765625},{"name":"Mbit/s per CPU core","value":9219.929143964633},{"name":"Aggregate (Mbit/s)","value":416744.14144180296},{"name":"Endpoint CPU (%)","value":2361.622181563148},{"name":"Socket memory (KiB)","value":57212.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":86.98101870339772}]},{"group":"Download","label":"16","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":199004.24965352897},{"name":"Sent (Mbit/s)","value":199060.68143967155},{"name":"Retransmits","value":18.0},{"name":"CPU (%)","value":2361.622181563148},{"name":"RSS (MiB)","value":7.84765625},{"name":"Mbit/s per CPU core","value":8426.591315373269},{"name":"Aggregate (Mbit/s)","value":416744.14144180296},{"name":"Endpoint CPU (%)","value":2361.622181563148},{"name":"Socket memory (KiB)","value":57212.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":86.98101870339772}]},{"group":"Upload","label":"17","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":228059.48854808853},{"name":"Sent (Mbit/s)","value":228389.60754903837},{"name":"Retransmits","value":2.0},{"name":"CPU (%)","value":2376.887294888615},{"name":"RSS (MiB)","value":8.27734375},{"name":"Mbit/s per CPU core","value":9594.880204817442},{"name":"Aggregate (Mbit/s)","value":449001.7996011975},{"name":"Endpoint CPU (%)","value":2376.887294888615},{"name":"Socket memory (KiB)","value":54728.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":93.71369635540479}]},{"group":"Download","label":"17","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":220942.31105310892},{"name":"Sent (Mbit/s)","value":220978.76769833063},{"name":"Retransmits","value":10.0},{"name":"CPU (%)","value":2376.887294888615},{"name":"RSS (MiB)","value":8.27734375},{"name":"Mbit/s per CPU core","value":9295.447517778188},{"name":"Aggregate (Mbit/s)","value":449001.7996011975},{"name":"Endpoint CPU (%)","value":2376.887294888615},{"name":"Socket memory (KiB)","value":54728.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":93.71369635540479}]},{"group":"Upload","label":"18","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":221171.77324325754},{"name":"Sent (Mbit/s)","value":221582.6878845034},{"name":"Retransmits","value":3.0},{"name":"CPU (%)","value":2370.3039461842613},{"name":"RSS (MiB)","value":8.55859375},{"name":"Mbit/s per CPU core","value":9330.945662023727},{"name":"Aggregate (Mbit/s)","value":451445.86039269116},{"name":"Endpoint CPU (%)","value":2370.3039461842613},{"name":"Socket memory (KiB)","value":63232.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":94.22381005893924}]},{"group":"Download","label":"18","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":230274.0871494336},{"name":"Sent (Mbit/s)","value":230222.55842928702},{"name":"Retransmits","value":4.0},{"name":"CPU (%)","value":2370.3039461842613},{"name":"RSS (MiB)","value":8.55859375},{"name":"Mbit/s per CPU core","value":9714.960291068624},{"name":"Aggregate (Mbit/s)","value":451445.86039269116},{"name":"Endpoint CPU (%)","value":2370.3039461842613},{"name":"Socket memory (KiB)","value":63232.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":94.22381005893924}]},{"group":"Upload","label":"19","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":234125.60987569828},{"name":"Sent (Mbit/s)","value":234476.4723777637},{"name":"Retransmits","value":2.0},{"name":"CPU (%)","value":2381.196576838254},{"name":"RSS (MiB)","value":8.97265625},{"name":"Mbit/s per CPU core","value":9832.26719511623},{"name":"Aggregate (Mbit/s)","value":474728.90326171275},{"name":"Endpoint CPU (%)","value":2381.196576838254},{"name":"Socket memory (KiB)","value":68432.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":99.08334516903312}]},{"group":"Download","label":"19","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":240603.2933860145},{"name":"Sent (Mbit/s)","value":240639.30680490934},{"name":"Retransmits","value":1.0},{"name":"CPU (%)","value":2381.196576838254},{"name":"RSS (MiB)","value":8.97265625},{"name":"Mbit/s per CPU core","value":10104.302002041633},{"name":"Aggregate (Mbit/s)","value":474728.90326171275},{"name":"Endpoint CPU (%)","value":2381.196576838254},{"name":"Socket memory (KiB)","value":68432.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":99.08334516903312}]},{"group":"Upload","label":"20","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":229677.08422288572},{"name":"Sent (Mbit/s)","value":229818.78746774382},{"name":"Retransmits","value":4.0},{"name":"CPU (%)","value":2337.9441069296763},{"name":"RSS (MiB)","value":9.28515625},{"name":"Mbit/s per CPU core","value":9823.891150439476},{"name":"Aggregate (Mbit/s)","value":438873.5292170475},{"name":"Endpoint CPU (%)","value":2337.9441069296763},{"name":"Socket memory (KiB)","value":66832.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":91.59976795639012}]},{"group":"Download","label":"20","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":209196.44499416175},{"name":"Sent (Mbit/s)","value":209487.02175985472},{"name":"Retransmits","value":37.0},{"name":"CPU (%)","value":2337.9441069296763},{"name":"RSS (MiB)","value":9.28515625},{"name":"Mbit/s per CPU core","value":8947.880506386042},{"name":"Aggregate (Mbit/s)","value":438873.5292170475},{"name":"Endpoint CPU (%)","value":2337.9441069296763},{"name":"Socket memory (KiB)","value":66832.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":91.59976795639012}]},{"group":"Upload","label":"21","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":195536.86639550154},{"name":"Sent (Mbit/s)","value":195942.74791059174},{"name":"Retransmits","value":15.0},{"name":"CPU (%)","value":2352.2769009904123},{"name":"RSS (MiB)","value":9.62890625},{"name":"Mbit/s per CPU core","value":8312.663628723807},{"name":"Aggregate (Mbit/s)","value":378596.57294508035},{"name":"Endpoint CPU (%)","value":2352.2769009904123},{"name":"Socket memory (KiB)","value":76832.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":79.0190246669058}]},{"group":"Download","label":"21","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":183059.70654957875},{"name":"Sent (Mbit/s)","value":183115.5359679206},{"name":"Retransmits","value":18.0},{"name":"CPU (%)","value":2352.2769009904123},{"name":"RSS (MiB)","value":9.62890625},{"name":"Mbit/s per CPU core","value":7782.234586094118},{"name":"Aggregate (Mbit/s)","value":378596.57294508035},{"name":"Endpoint CPU (%)","value":2352.2769009904123},{"name":"Socket memory (KiB)","value":76832.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":79.0190246669058}]},{"group":"Upload","label":"22","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":198629.2587371295},{"name":"Sent (Mbit/s)","value":199176.40256329172},{"name":"Retransmits","value":13.0},{"name":"CPU (%)","value":2370.638741829137},{"name":"RSS (MiB)","value":9.99609375},{"name":"Mbit/s per CPU core","value":8378.72322055579},{"name":"Aggregate (Mbit/s)","value":400521.4637212776},{"name":"Endpoint CPU (%)","value":2370.638741829137},{"name":"Socket memory (KiB)","value":78724.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":83.59509219859703}]},{"group":"Download","label":"22","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":201892.2049841481},{"name":"Sent (Mbit/s)","value":201791.13356927823},{"name":"Retransmits","value":12.0},{"name":"CPU (%)","value":2370.638741829137},{"name":"RSS (MiB)","value":9.99609375},{"name":"Mbit/s per CPU core","value":8516.363181864317},{"name":"Aggregate (Mbit/s)","value":400521.4637212776},{"name":"Endpoint CPU (%)","value":2370.638741829137},{"name":"Socket memory (KiB)","value":78724.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":83.59509219859703}]},{"group":"Upload","label":"23","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":212185.0960153227},{"name":"Sent (Mbit/s)","value":212605.14870387924},{"name":"Retransmits","value":7.0},{"name":"CPU (%)","value":2349.0910517987763},{"name":"RSS (MiB)","value":10.39453125},{"name":"Mbit/s per CPU core","value":9032.646727458503},{"name":"Aggregate (Mbit/s)","value":415819.7663488507},{"name":"Endpoint CPU (%)","value":2349.0910517987763},{"name":"Socket memory (KiB)","value":80164.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":86.78808716758569}]},{"group":"Download","label":"23","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":203634.67033352805},{"name":"Sent (Mbit/s)","value":203714.31725858361},{"name":"Retransmits","value":2.0},{"name":"CPU (%)","value":2349.0910517987763},{"name":"RSS (MiB)","value":10.39453125},{"name":"Mbit/s per CPU core","value":8668.658040206585},{"name":"Aggregate (Mbit/s)","value":415819.7663488507},{"name":"Endpoint CPU (%)","value":2349.0910517987763},{"name":"Socket memory (KiB)","value":80164.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":86.78808716758569}]},{"group":"Upload","label":"24","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":195540.32803844116},{"name":"Sent (Mbit/s)","value":195983.3535835066},{"name":"Retransmits","value":9.0},{"name":"CPU (%)","value":2269.741959708187},{"name":"RSS (MiB)","value":10.6953125},{"name":"Mbit/s per CPU core","value":8615.090680333597},{"name":"Aggregate (Mbit/s)","value":403547.2757198315},{"name":"Endpoint CPU (%)","value":2269.741959708187},{"name":"Socket memory (KiB)","value":80780.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":84.22662647554844}]},{"group":"Download","label":"24","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":208006.9476813904},{"name":"Sent (Mbit/s)","value":208028.83271390645},{"name":"Retransmits","value":11.0},{"name":"CPU (%)","value":2269.741959708187},{"name":"RSS (MiB)","value":10.6953125},{"name":"Mbit/s per CPU core","value":9164.343408804634},{"name":"Aggregate (Mbit/s)","value":403547.2757198315},{"name":"Endpoint CPU (%)","value":2269.741959708187},{"name":"Socket memory (KiB)","value":80780.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":84.22662647554844}]},{"group":"Upload","label":"25","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":204466.6279347649},{"name":"Sent (Mbit/s)","value":205214.09035138923},{"name":"Retransmits","value":19.0},{"name":"CPU (%)","value":2326.162069863559},{"name":"RSS (MiB)","value":11.03515625},{"name":"Mbit/s per CPU core","value":8789.87025812685},{"name":"Aggregate (Mbit/s)","value":414158.53106903506},{"name":"Endpoint CPU (%)","value":2326.162069863559},{"name":"Socket memory (KiB)","value":92988.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":86.44136138892331}]},{"group":"Download","label":"25","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":209691.90313427016},{"name":"Sent (Mbit/s)","value":209430.3358410634},{"name":"Retransmits","value":52.0},{"name":"CPU (%)","value":2326.162069863559},{"name":"RSS (MiB)","value":11.03515625},{"name":"Mbit/s per CPU core","value":9014.501003645444},{"name":"Aggregate (Mbit/s)","value":414158.53106903506},{"name":"Endpoint CPU (%)","value":2326.162069863559},{"name":"Socket memory (KiB)","value":92988.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":86.44136138892331}]},{"group":"Upload","label":"26","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":205081.158956737},{"name":"Sent (Mbit/s)","value":206101.83868931988},{"name":"Retransmits","value":14.0},{"name":"CPU (%)","value":2272.1673057207036},{"name":"RSS (MiB)","value":11.38671875},{"name":"Mbit/s per CPU core","value":9025.794818911356},{"name":"Aggregate (Mbit/s)","value":412720.9249804231},{"name":"Endpoint CPU (%)","value":2272.1673057207036},{"name":"Socket memory (KiB)","value":103984.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":86.14131051922409}]},{"group":"Download","label":"26","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":207639.76602368613},{"name":"Sent (Mbit/s)","value":207139.35991708038},{"name":"Retransmits","value":16.0},{"name":"CPU (%)","value":2272.1673057207036},{"name":"RSS (MiB)","value":11.38671875},{"name":"Mbit/s per CPU core","value":9138.401274453043},{"name":"Aggregate (Mbit/s)","value":412720.9249804231},{"name":"Endpoint CPU (%)","value":2272.1673057207036},{"name":"Socket memory (KiB)","value":103984.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":86.14131051922409}]},{"group":"Upload","label":"27","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":207406.1474528643},{"name":"Sent (Mbit/s)","value":208374.12585063712},{"name":"Retransmits","value":17.0},{"name":"CPU (%)","value":2051.7177189359427},{"name":"RSS (MiB)","value":11.83203125},{"name":"Mbit/s per CPU core","value":10108.902678894287},{"name":"Aggregate (Mbit/s)","value":388970.67286659445},{"name":"Endpoint CPU (%)","value":2051.7177189359427},{"name":"Socket memory (KiB)","value":67892.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":81.18426153426114}]},{"group":"Download","label":"27","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":181564.5254137302},{"name":"Sent (Mbit/s)","value":181310.22570754937},{"name":"Retransmits","value":28.0},{"name":"CPU (%)","value":2051.7177189359427},{"name":"RSS (MiB)","value":11.83203125},{"name":"Mbit/s per CPU core","value":8849.391109606093},{"name":"Aggregate (Mbit/s)","value":388970.67286659445},{"name":"Endpoint CPU (%)","value":2051.7177189359427},{"name":"Socket memory (KiB)","value":67892.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":81.18426153426114}]},{"group":"Upload","label":"28","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":213755.18149823652},{"name":"Sent (Mbit/s)","value":214663.42790173745},{"name":"Retransmits","value":22.0},{"name":"CPU (%)","value":2316.7750505989325},{"name":"RSS (MiB)","value":12.26953125},{"name":"Mbit/s per CPU core","value":9226.410714453115},{"name":"Aggregate (Mbit/s)","value":429385.89862692996},{"name":"Endpoint CPU (%)","value":2316.7750505989325},{"name":"Socket memory (KiB)","value":100156.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":89.61955109969993}]},{"group":"Download","label":"28","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":215630.71712869348},{"name":"Sent (Mbit/s)","value":215291.51896915684},{"name":"Retransmits","value":24.0},{"name":"CPU (%)","value":2316.7750505989325},{"name":"RSS (MiB)","value":12.26953125},{"name":"Mbit/s per CPU core","value":9307.36529957661},{"name":"Aggregate (Mbit/s)","value":429385.89862692996},{"name":"Endpoint CPU (%)","value":2316.7750505989325},{"name":"Socket memory (KiB)","value":100156.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":89.61955109969993}]},{"group":"Upload","label":"29","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":222257.45055858576},{"name":"Sent (Mbit/s)","value":223278.27219875314},{"name":"Retransmits","value":34.0},{"name":"CPU (%)","value":2370.358202176878},{"name":"RSS (MiB)","value":12.62109375},{"name":"Mbit/s per CPU core","value":9376.534329472652},{"name":"Aggregate (Mbit/s)","value":443376.4392515775},{"name":"Endpoint CPU (%)","value":2370.358202176878},{"name":"Socket memory (KiB)","value":108480.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":92.53959568996814}]},{"group":"Download","label":"29","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":221118.9886929917},{"name":"Sent (Mbit/s)","value":220692.0050322882},{"name":"Retransmits","value":77.0},{"name":"CPU (%)","value":2370.358202176878},{"name":"RSS (MiB)","value":12.62109375},{"name":"Mbit/s per CPU core","value":9328.505222962569},{"name":"Aggregate (Mbit/s)","value":443376.4392515775},{"name":"Endpoint CPU (%)","value":2370.358202176878},{"name":"Socket memory (KiB)","value":108480.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":92.53959568996814}]},{"group":"Upload","label":"30","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":213138.04312947308},{"name":"Sent (Mbit/s)","value":213617.42200572143},{"name":"Retransmits","value":38.0},{"name":"CPU (%)","value":2381.1039974927503},{"name":"RSS (MiB)","value":12.90625},{"name":"Mbit/s per CPU core","value":8951.227806677185},{"name":"Aggregate (Mbit/s)","value":436413.43276052905},{"name":"Endpoint CPU (%)","value":2381.1039974927503},{"name":"Socket memory (KiB)","value":114836.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":91.08630735882471}]},{"group":"Download","label":"30","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":223275.38963105594},{"name":"Sent (Mbit/s)","value":223385.48524777536},{"name":"Retransmits","value":33.0},{"name":"CPU (%)","value":2381.1039974927503},{"name":"RSS (MiB)","value":12.90625},{"name":"Mbit/s per CPU core","value":9376.969248976944},{"name":"Aggregate (Mbit/s)","value":436413.43276052905},{"name":"Endpoint CPU (%)","value":2381.1039974927503},{"name":"Socket memory (KiB)","value":114836.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":91.08630735882471}]},{"group":"Upload","label":"31","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":225668.8003412537},{"name":"Sent (Mbit/s)","value":226160.43029835128},{"name":"Retransmits","value":23.0},{"name":"CPU (%)","value":2379.4412144281714},{"name":"RSS (MiB)","value":13.26953125},{"name":"Mbit/s per CPU core","value":9484.109082959065},{"name":"Aggregate (Mbit/s)","value":455742.4511327308},{"name":"Endpoint CPU (%)","value":2379.4412144281714},{"name":"Socket memory (KiB)","value":113016.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":95.12057572966295}]},{"group":"Download","label":"31","status":"Measured","metrics":[{"name":"Received (Mbit/s)","value":230073.65079147715},{"name":"Sent (Mbit/s)","value":230200.47958897677},{"name":"Retransmits","value":25.0},{"name":"CPU (%)","value":2379.4412144281714},{"name":"RSS (MiB)","value":13.26953125},{"name":"Mbit/s per CPU core","value":9669.230296440359},{"name":"Aggregate (Mbit/s)","value":455742.4511327308},{"name":"Endpoint CPU (%)","value":2379.4412144281714},{"name":"Socket memory (KiB)","value":113016.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":95.12057572966295}]},{"group":"Upload","label":"32","status":"Recommended","metrics":[{"name":"Received (Mbit/s)","value":243635.77119460297},{"name":"Sent (Mbit/s)","value":244150.9399272448},{"name":"Retransmits","value":3.0},{"name":"CPU (%)","value":2365.8960638433664},{"name":"RSS (MiB)","value":13.609375},{"name":"Mbit/s per CPU core","value":10297.822246629885},{"name":"Aggregate (Mbit/s)","value":479120.7871028576},{"name":"Endpoint CPU (%)","value":2365.8960638433664},{"name":"Socket memory (KiB)","value":119768.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":100.0}]},{"group":"Download","label":"32","status":"Recommended","metrics":[{"name":"Received (Mbit/s)","value":235485.01590825463},{"name":"Sent (Mbit/s)","value":235649.67098711245},{"name":"Retransmits","value":9.0},{"name":"CPU (%)","value":2365.8960638433664},{"name":"RSS (MiB)","value":13.609375},{"name":"Mbit/s per CPU core","value":9953.311961038238},{"name":"Aggregate (Mbit/s)","value":479120.7871028576},{"name":"Endpoint CPU (%)","value":2365.8960638433664},{"name":"Socket memory (KiB)","value":119768.0},{"name":"Send limit per socket (KiB)","value":2048.0},{"name":"Receive limit per socket (KiB)","value":3072.0},{"name":"Peak throughput (%)","value":100.0}]}]}</script>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const make=(tag,parent,text,cls)=>{
+ const n=document.createElement(tag)
+ if(text!==undefined)n.textContent=text
+ if(cls)n.className=cls
+ parent.append(n)
+ return n
+}
+const raw=JSON.parse(el('data').textContent), reports=Array.isArray(raw)?raw:[raw]
+const titles=new Map(Object.entries({MTU:'Path MTU & packet size',Soak:'Long-duration stability',History:'Regression history',Microburst:'Microburst response',Fairness:'Stream fairness',QoS:'DSCP class comparison',Profiles:'Traffic profiles','One-way delay':'One-way delay',Failover:'Failover & recovery',Connections:'TCP connection setup',Mesh:'Endpoint matrix','Stream optimizer':'Automatic stream optimization','TCP timeline':'Live TCP diagnostics','Buffer optimizer':'TCP socket buffer optimization','UDP sequence':'UDP packet delivery','Congestion control':'Congestion control comparison','Packet rate':'Sustainable packet rate','Duplex penalty':'Duplex throughput penalty','Dual stack':'IPv4 vs IPv6','RTT deadlines':'Latency deadlines',SLA:'Service-level checks'}))
+const fmt=v=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:Math.abs(v)<1?5:3}):'—'
+const colors=['#087f73','#3165d0','#d1771c','#8a4fba','#b23857']
+const unique=a=>Array.from(new Set(a))
+const chart=el('chart'),slider=el('slider')
+let r,rows=[],keys=[],groups=[],metric='',picked=0,points=[],mesh=false
+const value=row=>row.metrics.find(m=>m.name===metric)?.value
+function openReport(i){
+ r=reports[i];mesh=r.feature==='Mesh'
+ el('jump').value=String(i)
+ el('focus').hidden=!r.recommendation
+ el('focus').replaceChildren()
+ if(r.recommendation){
+   const b=make('button',el('focus'),r.feature==='Packet rate'?'Inspect confirmation':'Inspect recommendation')
+   b.onclick=()=>{el('group').value='';update();pick(r.feature==='Packet rate'?rows.length-1:rows.findIndex(x=>x.status==='Recommended'))}
+   el('focus').append(r.notes[0]&&r.feature!=='Packet rate'?r.notes[0]:'Confirmed '+r.recommendation)
+ }
+ document.title='BloodyiPerf · '+r.feature
+ for(const [j,n] of Array.from(el('nav').children).entries())n.setAttribute('aria-pressed',i===j)
+ el('title').textContent=titles.get(r.feature)||r.feature
+ el('meta').textContent=[r.target,r.protocol,...(r.load_seconds?[r.feature==='Stream optimizer'?'Variable streams':r.streams+' stream'+(r.streams===1?'':'s'),r.load_seconds+' s per trial']:[]),r.started.endsWith('Z')?r.started.replace('T',' ').split('.')[0].replace('Z','')+' UTC':r.started].join('   ·   ')
+ el('badge').textContent=r.feature==='SLA'?(r.passed?'Pass':'Fail'):r.passed?'Completed':'Review required'
+ el('badge').className=r.passed?'badge':'badge bad'
+ el('notes').replaceChildren();make('h2',el('notes'),'Findings')
+ r.notes.forEach(note=>make('p',el('notes'),note))
+ keys=unique(r.rows.flatMap(x=>x.metrics.map(m=>m.name)))
+ const groupNames=unique(r.rows.map(x=>x.group))
+ el('log').checked=r.feature==='Profiles'
+ el('metric').replaceChildren(...keys.map(k=>new Option(k,k)))
+ const defaultMetric=new Map([['Failover','RTT (ms)'],['Packet rate','Packets/s'],['TCP timeline','Congestion window (KiB)'],['Duplex penalty','Retained (%)']]).get(r.feature)
+ if(keys.includes(defaultMetric))el('metric').value=defaultMetric
+ el('group').replaceChildren(new Option('All',''),...groupNames.map(k=>new Option(k,k)))
+ el('filter').style.display=mesh||groupNames.length<2?'none':'flex'
+ el('matrix').hidden=!mesh;el('plot').hidden=mesh
+ el('footer').textContent=r.version+'   ·   Offline report   ·   '+(mesh?'Select a directed pair to inspect its measurements.':'Move across the plot, or use the slider to inspect individual samples. Missing readings appear as —.')
+ update()
+}
+function update(){
+ metric=el('metric').value
+ rows=r.rows.filter(x=>!el('group').value||x.group===el('group').value)
+ groups=unique(rows.map(x=>x.group))
+ slider.max=Math.max(0,rows.length-1)
+ el('legend').replaceChildren()
+ if(!mesh)groups.forEach((g,i)=>{let n=make('span',el('legend'));make('i',n).style.background=colors[i%colors.length];n.append(g)})
+ if(metric==='Peak throughput (%)')make('span',el('legend'),'– –  95% cutoff')
+ if(metric==='Packets/s'&&r.feature==='Packet rate')make('span',el('legend'),'– –  Target')
+ el('count').textContent='Measurements ('+rows.length+')'
+ const data=rows.map(value).filter(Number.isFinite)
+ const low=data.reduce((a,b)=>Math.min(a,b),Infinity),high=data.reduce((a,b)=>Math.max(a,b),-Infinity)
+ el('scaling').style.display=!mesh&&low>0&&high>low?'flex':'none'
+ el('stats').replaceChildren()
+ for(const [k,v] of [['Minimum',low],['Mean',data.reduce((a,b)=>a+b,0)/data.length],['Maximum',high]]){
+   const n=make('div',el('stats'));make('small',n,k);make('strong',n,fmt(v))
+ }
+ const preferred=rows.findIndex(x=>x.status==='Recommended'&&Number.isFinite(value(x)))
+ picked=preferred<0?Math.max(0,rows.findIndex(x=>Number.isFinite(value(x)))):preferred
+ if(mesh)matrix(low,high)
+ else draw()
+ pick(picked);table()
+}
+function matrix(lo,hi){
+ el('matrix').replaceChildren()
+ const table=make('table',el('matrix')),tr=make('tr',table)
+ make('th',tr,'Source ↓   /   To →')
+ groups.forEach(g=>make('th',tr,g))
+ for(const source of groups){
+  const tr=make('tr',table);make('th',tr,source)
+  for(const dest of groups){
+   const td=make('td',tr),i=rows.findIndex(x=>x.group===source&&x.label===dest)
+   if(i<0){td.textContent='—';continue}
+   const v=value(rows[i]),b=make('button',td,fmt(v))
+   b.style.background=Number.isFinite(v)?'rgba(25,173,147,'+(.1+.45*(v-lo)/(hi-lo||1))+')':'#ffebe5'
+   b.dataset.index=i;b.onclick=()=>pick(i)
+   b.title=source+' → '+dest+' · '+metric
+  }
+ }
+}
+function mark(name,attrs,text){
+ const n=document.createElementNS('http://www.w3.org/2000/svg',name)
+ for(const [key,v] of Object.entries(attrs))n.setAttribute(key,v)
+ if(text!==undefined)n.textContent=text
+ chart.append(n);return n
+}
+function draw(){
+ if(mesh||!r)return
+ chart.replaceChildren();points=[]
+ chart.setAttribute('aria-label',metric+' by '+r.axis)
+ const w=chart.clientWidth,h=chart.clientHeight,L=w<420?54:78,R=w-15,B=h-32,T=15
+ // A tab or viewport transition can briefly collapse the SVG. ResizeObserver redraws it.
+ if(R<=L||B<=T)return
+ const cats=unique(rows.map(x=>x.label)),indexes=new Map(cats.map((v,i)=>[v,i]))
+ const line=['History','One-way delay','Connections','Failover','Soak','Stream optimizer','TCP timeline','UDP sequence','Packet rate','RTT deadlines'].includes(r.feature)||cats.length>35
+ const data=rows.map(value).filter(Number.isFinite)
+ const targets=new Map()
+ if(metric==='Packets/s'&&r.feature==='Packet rate')for(const row of rows){
+   const target=row.metrics.find(m=>m.name==='Target packets/s')?.value
+   if(Number.isFinite(target)){targets.set(row.label,target);data.push(target)}
+ }
+ if(metric==='Peak throughput (%)')data.push(95)
+ const low=data.reduce((a,b)=>Math.min(a,b),Infinity),high=data.reduce((a,b)=>Math.max(a,b),-Infinity)
+ el('axis').textContent=r.axis
+ if(!data.length){mark('text',{x:w/2,y:h/2,'text-anchor':'middle'},'No readings for this selection');return}
+ const log=el('log').checked&&low>0&&high>low
+ const scale=v=>log?Math.log10(v):v
+ const pad=line?Math.max((high-low)*.12,Math.abs(high)*.002,1e-8):(Math.abs(high)*.08||1)
+ const min=log?Math.floor(scale(low))-.25:line&&low>0?Math.max(0,low-pad):Math.min(0,low)
+ const max=log?Math.ceil(scale(high))+.2:Math.max(high+pad,0)
+ const Y=v=>B-(B-T)*(scale(v)-min)/(max-min||1)
+ const zero=log?B:Y(0)
+ const step=(R-L)/Math.max(1,cats.length),X=k=>L+step*(indexes.get(k)+.5)
+ const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumSignificantDigits:5})
+ const tick=v=>v!==0&&Math.abs(v)<.001?v.toExponential(2):compact.format(v)
+ for(let i=0;i<=4;i++){
+  let v=min+i*(max-min)/4,y=B-(B-T)*i/4
+  if(log)v=10**v
+  mark('line',{x1:L,y1:y,x2:R,y2:y,stroke:'#dce5ea'})
+  mark('text',{x:L-8,y:y+4,'text-anchor':'end'},tick(v))
+ }
+ const stride=Math.max(1,Math.ceil(60/step))
+ cats.forEach((k,i)=>{
+  if(i%stride)return
+  let text=r.feature==='History'?String(i+1):k
+  if(Number.isFinite(Number(text)))text=r.feature==='Buffer optimizer'?compact.format(+text):String(+Number(text).toPrecision(5))
+  mark('text',{x:Math.min(R-9,Math.max(L+6,X(k))),y:B+20,'text-anchor':'middle'},text)
+ })
+ if(targets.size)mark('polyline',{points:[...targets].map(([k,t])=>X(k)+','+Y(t)).join(' '),fill:'none',stroke:'#415c74','stroke-dasharray':'5 4','stroke-width':1.6})
+ if(metric==='Peak throughput (%)')mark('line',{x1:L,y1:Y(95),x2:R,y2:Y(95),stroke:'#925019','stroke-dasharray':'5 4','stroke-width':1.8})
+ const recommended=rows.find(x=>x.status==='Recommended')
+ if(recommended)mark('line',{x1:X(recommended.label),x2:X(recommended.label),y1:T,y2:B,stroke:'#1ea78b','stroke-width':Math.max(6,step*.85),opacity:0.12})
+ const bw=Math.min(70,step*.75/groups.length)
+ for(const [g,group] of groups.entries()){
+   const color=colors[g%colors.length],series=[]
+   rows.forEach((row,i)=>{
+    if(row.group!==group)return
+    let v=value(row),x=X(row.label)+(line?0:(g-(groups.length-1)/2)*bw)
+    let pt={i,x,y:Number.isFinite(v)?Y(v):B,v}
+    series.push(pt);points.push(pt)
+   })
+   if(line){
+    let d='',move=true
+    for(const p of series){
+      if(!Number.isFinite(p.v)){move=true;continue}
+      d+=(move?'M':'L')+p.x.toFixed(2)+' '+p.y.toFixed(2);move=false
+    }
+    mark('path',{d,stroke:color,fill:'none','stroke-width':2,'stroke-linejoin':'round'})
+   }
+   for(const {i,x,y,v} of series){
+    if(!Number.isFinite(v)){
+      if(series.length<1000)mark('text',{x,y:B-5,'text-anchor':'middle'},'×')
+      continue
+    }
+    if(['Fail','Unavailable','Excess loss','Sender shortfall'].includes(rows[i].status))mark('circle',{cx:x,cy:y,r:6,fill:'#b43a26'})
+    if(!line)mark('rect',{x:x-bw*.44,y:Math.min(y,zero)-1,width:bw*.88,height:Math.max(2,Math.abs(y-zero)),rx:3,fill:color})
+    else if(series.length<250)mark('circle',{cx:x,cy:y,r:3,fill:color,stroke:'white'})
+   }
+ }
+ mark('line',{id:'hair',y1:T,y2:B,stroke:'#678397','stroke-dasharray':'4 4'})
+ mark('circle',{id:'cursor',cy:0,cx:0,r:5,fill:'white',stroke:'#10253b','stroke-width':2})
+ highlight()
+}
+function highlight(){
+ if(mesh){
+  el('matrix').querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed',+n.dataset.index===picked))
+  return
+ }
+ const pt=points.find(p=>p.i===picked)
+ if(!pt||!el('hair'))return
+ el('hair').setAttribute('x1',pt.x);el('hair').setAttribute('x2',pt.x)
+ el('cursor').setAttribute('cx',pt.x);el('cursor').setAttribute('cy',pt.y)
+}
+function pick(i){
+ if(!rows.length)return
+ picked=Math.max(0,Math.min(rows.length-1,i));slider.value=picked
+ el('prev').disabled=picked===0;el('next').disabled=picked===rows.length-1
+ const x=rows[picked]
+ el('chosen').textContent=x.group+(mesh?' → ':'  ·  '+r.axis+'  ')+x.label
+ el('unit').textContent=metric;el('value').textContent=fmt(value(x))
+ el('status').textContent=x.status
+ el('status').dataset.alert=String(/Fail|Unavailable|Excess|shortfall/.test(x.status))
+ el('inspect').replaceChildren()
+ x.metrics.forEach(m=>{if(m.name!==metric){make('dt',el('inspect'),m.name);make('dd',el('inspect'),fmt(m.value))}})
+ highlight()
+ if(el('details').open){
+  if(!el('row'+picked))table()
+  el('table').querySelector('.picked')?.classList.remove('picked')
+  el('row'+picked)?.classList.add('picked')
+ }
+}
+function table(){
+ el('table').replaceChildren()
+ if(!el('details').open)return
+ const tbl=make('table',el('table')),head=make('tr',tbl)
+ for(const k of ['Series',r.axis,'Status',...keys])make('th',head,k)
+ const start=Math.floor(picked/200)*200
+ rows.slice(start,start+200).forEach((x,j)=>{
+  const i=j+start,tr=make('tr',tbl);tr.id='row'+i;if(i===picked)tr.className='picked'
+  make('button',make('td',tr),x.group).onclick=()=>pick(i)
+  make('td',tr,x.label);make('td',tr,x.status)
+  keys.forEach(k=>make('td',tr,fmt(x.metrics.find(m=>m.name===k)?.value)))
+ })
+ if(rows.length>200)make('p',el('table'),'Showing samples '+(start+1)+'–'+Math.min(start+200,rows.length)+'. Move the slider to change pages.')
+}
+function inspect(e){
+ const box=chart.getBoundingClientRect(),bar=!!chart.querySelector('rect')
+ let best=Infinity,index=picked
+ for(const pt of points){
+  const d=(pt.x+box.left-e.clientX)**2*5+(bar?0:(pt.y+box.top-e.clientY)**2)
+  if(d<best){best=d;index=pt.i}
+ }
+ if(index!==picked)pick(index)
+}
+el('metric').onchange=el('group').onchange=update
+el('log').onchange=draw
+el('details').ontoggle=table
+slider.oninput=()=>pick(+slider.value)
+el('prev').onclick=()=>pick(picked-1);el('next').onclick=()=>pick(picked+1)
+chart.onpointermove=e=>{if(e.pointerType==='mouse')inspect(e)}
+chart.onclick=inspect
+el('save').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}))
+ a.download='BloodyiPerf-'+r.feature+'.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1500)
+}
+if(reports.length>1)reports.forEach((run,i)=>{
+ el('jump').hidden=false
+ el('jump').append(new Option(run.feature,String(i)))
+ const button=make('button',el('nav'),run.feature)
+ button.onclick=()=>openReport(i);button.title=run.started+' · '+run.target
+})
+else el('nav').style.display='none'
+el('jump').onchange=()=>openReport(Number(el('jump').value))
+openReport(0)
+new ResizeObserver(draw).observe(chart)
+</script>
+</body>
+</html>

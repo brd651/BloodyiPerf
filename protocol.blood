@@ -1,0 +1,112 @@
+namespace bloodyiperf
+
+priv const SECOND: u64 = 1000000000
+priv const MAX_COUNT: u64 = 10000000
+priv const MAX_SIZE: u64 = 65507
+
+@derive(Copy, Eq)
+priv struct Plan {
+    count: u64 = 50000,
+    size: u64 = 1200,
+}
+
+priv fn valid(plan: Plan) -> bool {
+    plan.count > 0 && plan.count <= MAX_COUNT && plan.size >= 24 && plan.size <= MAX_SIZE
+}
+
+// Big-endian u64 words. The first word contains "PBNC", version 1 and a type.
+// All messages start with the type and a random run ID. DATA carries a zero-based
+// sequence number followed by padding. The last three control words are
+// HELLO/READY (count, size, 0), FINISH (count, send time in ns, 0),
+// REPORT (unique, duplicates, receive span in ns) or ACK (0, 0, 0).
+priv const HELLO: u64 = 0x50424e4300010001
+priv const READY: u64 = 0x50424e4300010002
+priv const DATA: u64 = 0x50424e4300010003
+priv const FINISH: u64 = 0x50424e4300010004
+priv const REPORT: u64 = 0x50424e4300010005
+priv const ACK: u64 = 0x50424e4300010006
+priv const CONTROL_SIZE: u64 = 40
+
+priv fn control(kind: u64, id: u64, a: u64, b: u64, c: u64) -> std.bytes.Bytes {
+    let buf = std.bytes.Bytes.with_capacity(CONTROL_SIZE)
+    buf.push_u64_be(kind)
+    buf.push_u64_be(id)
+    buf.push_u64_be(a)
+    buf.push_u64_be(b)
+    buf.push_u64_be(c)
+    buf
+}
+
+priv fn matches(buf: [u8], kind: u64, id: u64) -> bool {
+    buf.len() == CONTROL_SIZE && std.bytes.load_u64_be(buf, 0) == kind &&
+        std.bytes.load_u64_be(buf, 8) == id
+}
+
+priv fn hello_fields(buf: [u8]) -> Plan {
+    Plan { count: std.bytes.load_u64_be(buf, 16), size: std.bytes.load_u64_be(buf, 24) }
+}
+
+priv fn hello(buf: [u8]) -> Option<Plan> {
+    if buf.len() != CONTROL_SIZE || std.bytes.load_u64_be(buf, 0) != HELLO { return .None }
+    let plan = hello_fields(buf)
+    if valid(plan) { .Some(plan) } else { .None }
+}
+
+@derive(Copy, Eq)
+priv struct Stats {
+    received: u64 = 0,
+    duplicates: u64 = 0,
+    span_ns: u64 = 0,
+}
+
+priv struct Tracker {
+    seen: std.BitSet,
+    first_ns: u64 = 0,
+    stats: Stats = Stats {},
+}
+
+// Check size and session before reading the sequence or growing the bitset.
+priv fn record(mut t: Tracker, buf: [u8], id: u64, plan: Plan, now: u64) -> bool {
+    if buf.len() != plan.size || std.bytes.load_u64_be(buf, 0) != DATA ||
+        std.bytes.load_u64_be(buf, 8) != id { return false }
+    let seq = std.bytes.load_u64_be(buf, 16)
+    if seq >= plan.count { return false }
+    if t.seen.get(seq) {
+        t.stats.duplicates += 1
+        return false
+    }
+    let _ = t.seen.set(seq)
+    if t.stats.received == 0 { t.first_ns = now }
+    t.stats.received += 1
+    t.stats.span_ns = now - t.first_ns
+    true
+}
+
+@derive(Copy, Eq)
+priv struct Summary {
+    plan: Plan,
+    sent_ns: u64,
+    stats: Stats,
+}
+
+priv fn rates(packets: u64, size: u64, ns: u64) -> str {
+    let seconds = std.text.fmt_f64_fixed(ns.to_f64() / 1e9, 6)
+    let pps = packets.to_f64() * 1e9 / ns.to_f64()
+    let mbps = pps * size.to_f64() * 8.0 / 1e6
+    "$packets packets in $seconds s  ${std.text.fmt_f64_fixed(pps, 0)} pkt/s  ${std.text.fmt_f64_fixed(mbps, 2)} Mbit/s"
+}
+
+priv fn summary(s: Summary) -> str {
+    let sent = s.plan.count
+    let size = s.plan.size
+    let rx = s.stats.received
+    let lost = sent - rx
+    let percent = std.text.fmt_f64_fixed(lost.to_f64() * 100.0 / sent.to_f64(), 3)
+    // Avoid inflating delivery rate when the first or last packets are lost.
+    let rx_ns = std.num.max(s.sent_ns, s.stats.span_ns)
+    let out = "UDP payload  $size bytes/packet\n"
+    out.push("TX   ${rates(sent, size, s.sent_ns)}\n")
+    out.push("RX   ${rates(rx, size, rx_ns)}\n")
+    out.push("Lost $lost ($percent%)  Duplicates ${s.stats.duplicates}\n")
+    out
+}

@@ -1,0 +1,408 @@
+namespace bloodyiperf
+
+priv const MAX_PARALLEL: u64 = 32
+
+// JSON names here are part of the iperf3 control protocol.
+@derive(std.Json)
+priv struct Parameters {
+    tcp: bool = true,
+    udp: bool = false,
+    parallel: u64 = 1,
+    reverse: bool = false,
+    bidirectional: bool = false,
+    latency_load: bool = false,
+    monitor_sockets: bool = false,
+    controlled_buffers: bool = false,
+    timeline_ms: u64 = 0,
+    live_tcp: bool = false,
+    sequence: bool = false,
+    drain_udp: bool = false,
+    strict_udp: bool = false,
+    mtu_limit: u64 = 0,
+    classes: Vec<u64> = [],
+    one_way: bool = false,
+    connect_only: bool = false,
+    mesh_to: str = "",
+    time: u64 = 10,
+    omit: u64 = 0,
+    num: u64 = 0,
+    blockcount: u64 = 0,
+    len: u64 = 131072,
+    bandwidth: u64 = 0,
+    reverse_bandwidth: u64 = 0,
+    burst: u64 = 0,
+    window: u64 = 0,
+    MSS: u64 = 0,
+    TOS: u64 = 0,
+    nodelay: bool = false,
+    zerocopy: u64 = 0,
+    copy_tx: bool = false,
+    skip_rx_copy: u64 = 0,
+    congestion: str = "",
+    extra_data: str = "",
+    dont_fragment: u64 = 0,
+    fqrate: u64 = 0,
+    udp_counters_64bit: u64 = 0,
+    repeating_payload: u64 = 0,
+    get_server_output: u64 = 0,
+    client_version: str = PRODUCT_VERSION,
+}
+
+priv fn stream_count(p: Parameters) -> u64 {
+    if p.bidirectional { p.parallel * 2 } else { p.parallel }
+}
+
+priv fn upload(p: Parameters, i: u64) -> bool {
+    !p.reverse && i < p.parallel
+}
+
+priv fn valid_parameters(p: Parameters) -> bool {
+    if !p.classes.is_empty() {
+        if p.classes.len() != p.parallel || !p.udp { return false }
+        for tos in p.classes { if tos > 252 || tos % 4 != 0 { return false } }
+    }
+    if p.controlled_buffers && (!p.tcp || !p.monitor_sockets) { return false }
+    if p.drain_udp && (!p.udp || p.time == 0) { return false }
+    if p.strict_udp && (!p.drain_udp || p.sequence || p.udp_counters_64bit != 1) { return false }
+    if p.sequence && !valid_sequence(p) { return false }
+    if p.live_tcp && (p.timeline_ms == 0 || p.latency_load) { return false }
+    if p.timeline_ms > 0 && (!p.tcp || p.time == 0 || p.time > 3600 || p.timeline_ms < 100 ||
+        p.timeline_ms > 60000 || p.time * 1000 > p.timeline_ms * 3600) { return false }
+    let limits = (p.time > 0 && p.num == 0 && p.blockcount == 0) ||
+        (p.time == 0 && ((p.num > 0) != (p.blockcount > 0)))
+    let minimum: u64 = if p.udp_counters_64bit == 1 { 16 } else { 12 }
+    (!p.one_way || p.latency_load) && (p.mtu_limit == 0 || (p.mtu_limit >= 64 && p.mtu_limit <= 65535 && p.udp)) &&
+        limits && (!p.latency_load || p.time > 0) && p.tcp != p.udp && !(p.reverse && p.bidirectional) &&
+        p.time <= 3600 && p.omit <= 60 && p.parallel >= 1 && p.parallel <= MAX_PARALLEL &&
+        p.len > 0 && p.len <= 1048576 && (!p.udp || (p.len >= minimum && p.len <= MAX_SIZE)) &&
+        p.window <= 536870912 && p.MSS <= 65535 && p.TOS <= 255 && p.udp_counters_64bit <= 1 &&
+        p.bandwidth <= 10000000000000 && p.burst <= 1000 && p.fqrate <= 17179869176 &&
+        (p.reverse_bandwidth == 0 || (p.reverse_bandwidth <= 10000000000000 &&
+            p.bandwidth > 0 && p.bidirectional && p.latency_load)) &&
+        p.congestion.len() <= 15 && p.skip_rx_copy <= 1 && p.zerocopy <= 1 &&
+        !(p.copy_tx && (p.zerocopy == 1 || p.udp)) &&
+        (!p.udp || (p.zerocopy == 0 && p.MSS == 0 && !p.nodelay && p.congestion.is_empty() && p.skip_rx_copy == 0)) &&
+        p.num <= 1000000000000000 && p.blockcount <= 1000000000000
+}
+
+@derive(std.Json, Copy)
+priv struct CapacityOptions {
+    start_bps: u64 = 10000000,
+    max_bps: u64 = 100000000000,
+    steps: u64 = 20,
+    loss_percent: f64 = 1.0,
+    retransmit_percent: f64 = 1.0,
+    p95_increase_ms: f64 = 10.0,
+    jitter_ms: f64 = 5.0,
+}
+
+priv struct Config {
+    server: bool = false,
+    once: bool = false,
+    local_run: bool = false,
+    host: str = "",
+    bind_ip: str = "",
+    device: str = "",
+    keepalive: bool = false,
+    port: u64 = 5201,
+    cport: u64 = 0,
+    family: u64 = 0,
+    params: Parameters = Parameters {},
+    lab: LabOptions = LabOptions {},
+    json: bool = false,
+    lines: bool = false,
+    interval: u64 = SECOND,
+    scale: str = "m",
+    logfile: str = "",
+    latency_graph: str = "",
+    discover: bool = false,
+    capacity: CapacityOptions = CapacityOptions {},
+    capacity_graph: str = "",
+    auto_block: bool = false,
+    title: str = "",
+    idle: u64 = 0,
+    max_time: u64 = 0,
+    max_rate: u64 = 0,
+    connect_ms: u64 = 5000,
+    receive_ms: u64 = 120000,
+    send_ms: u64 = 0,
+    file: str = "",
+    log_id: Option<std.sys.FileId> = .None,
+    max_file_bytes: u64 = 0,
+    sync: bool = false,
+    timestamps: bool = false,
+    verbose: bool = false,
+    full: bool = false,
+}
+
+priv fn quantity(s: str, base: u64) -> u64 fails { Usage } {
+    if s.is_empty() { fail Usage { message: "empty number" } }
+    let factor: u64 = match s.byte(s.len() - 1) {
+        'K' | 'k' => base,
+        'M' | 'm' => base * base,
+        'G' | 'g' => base * base * base,
+        'T' | 't' => base * base * base * base,
+        _ => 1,
+    }
+    let end = if factor == 1 { s.len() } else { s.len() - 1 }
+    let n = std.num.parse_u64(s[0..end]) catch {
+        _ => fail Usage { message: "invalid number '$s'" }
+    }
+    if n > std.u64.MAX / factor { fail Usage { message: "number too large '$s'" } }
+    n * factor
+}
+
+priv fn traffic_class(value: str, dscp: bool) -> u64 fails { Usage } {
+    let s = std.text.ascii_lower_str(value)
+    if dscp {
+        match s {
+            "ef" => return 184,
+            "va" => return 176,
+            "lowdelay" => return 16,
+            "throughput" => return 8,
+            "reliability" => return 4,
+            _ => {}
+        }
+        if s.len() == 3 && s.starts_with("cs") && s.byte(2) >= '0' && s.byte(2) <= '7' {
+            return (s.byte(2) - '0').to_u64() * 32
+        }
+        if s.len() == 4 && s.starts_with("af") && s.byte(2) >= '1' && s.byte(2) <= '4' &&
+            s.byte(3) >= '1' && s.byte(3) <= '3' {
+            return (s.byte(2) - '0').to_u64() * 32 + (s.byte(3) - '0').to_u64() * 8
+        }
+    }
+    let hex = s.starts_with("0x")
+    let base: u8 = if hex { 16 } else if s.starts_with("0") { 8 } else { 10 }
+    let digits = if hex { s[2..s.len()].clone() } else { s.clone() }
+    let code = std.num.parse_u64_radix(digits, base) catch { _ => fail Usage { message: "invalid traffic class" } }
+    if code > 255 || (dscp && code > 63) { fail Usage { message: "traffic class out of range" } }
+    if dscp { code * 4 } else { code }
+}
+
+priv fn capacity_limit(value: str, maximum: f64) -> f64 fails { Usage } {
+    let n = std.num.parse_f64(value) ?? -1.0
+    if !(n >= 0.0 && n <= maximum) { fail Usage { message: "invalid capacity threshold '$value'" } }
+    n
+}
+
+priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
+    let c = Config {}
+    let p = Parameters {}
+    let i: u64 = 0
+    let roles: u64 = 0
+    let limits: u64 = 0
+    let sized = false
+    let rated = false
+    let tuning = false
+    let lab = LabOptions {}
+    while i < args.len() {
+        let flag = args[i]
+        i += 1
+        match flag {
+            "-s" | "--server" => { c.server = true; roles += 1; continue }
+            "--local" => { c.local_run = true; roles += 1; continue }
+            "-1" | "--one-off" => { c.once = true; continue }
+            "-4" | "--version4" => { c.family = 4; continue }
+            "-6" | "--version6" => { c.family = 6; continue }
+            "-u" | "--udp" => { p.udp = true; p.tcp = false; continue }
+            "-R" | "--reverse" => { p.reverse = true; continue }
+            "--bidir" => { p.bidirectional = true; continue }
+            "--latency-load" => { p.latency_load = true; continue }
+            "--one-way" => { select_lab(mut lab, "One-way delay")?; continue }
+            "--failover" => { select_lab(mut lab, "Failover")?; continue }
+            "--fairness" => { select_lab(mut lab, "Fairness")?; continue }
+            "--optimize-streams" => { select_lab(mut lab, "Stream optimizer")?; continue }
+            "--tcp-timeline" => { select_lab(mut lab, "TCP timeline")?; continue }
+            "--optimize-buffers" => { select_lab(mut lab, "Buffer optimizer")?; continue }
+            "--udp-sequence" | "--udp-forensics" => { select_lab(mut lab, "UDP sequence")?; continue }
+            "--compare-cc" => { select_lab(mut lab, "Congestion control")?; continue }
+            "--discover-pps" => { select_lab(mut lab, "Packet rate")?; continue }
+            "--duplex-penalty" => { select_lab(mut lab, "Duplex penalty")?; continue }
+            "--dual-stack" => { select_lab(mut lab, "Dual stack")?; continue }
+            "--latency-budget" => { select_lab(mut lab, "RTT deadlines")?; continue }
+            "--discover-mtu" => { select_lab(mut lab, "MTU")?; continue }
+            "--discover-capacity" => { c.discover = true; continue }
+            "-N" | "--no-delay" => { p.nodelay = true; continue }
+            "-Z" | "--zerocopy" => { p.zerocopy = 1; continue }
+            "--copy-tx" => { p.copy_tx = true; continue }
+            "--skip-rx-copy" => { p.skip_rx_copy = 1; continue }
+            "--cntl-ka" => { c.keepalive = true; continue }
+            "--dont-fragment" => { p.dont_fragment = 1; continue }
+            "--sync" => { c.sync = true; continue }
+            "--timestamps" => { c.timestamps = true; continue }
+            "--forceflush" => continue,
+            "-V" | "--verbose" => { c.verbose = true; continue }
+            "--json-stream-full-output" => { c.full = true; continue }
+            "--repeating-payload" => { p.repeating_payload = 1; continue }
+            "--udp-counters-64bit" => { p.udp_counters_64bit = 1; continue }
+            "--get-server-output" => { p.get_server_output = 1; continue }
+            "-J" | "--json" => { c.json = true; continue }
+            "--json-stream" => { c.lines = true; continue }
+            _ => {}
+        }
+        if i >= args.len() { fail Usage { message: "unknown option or missing value '$flag'" } }
+        let value = args[i]
+        i += 1
+        if flag.starts_with("--capacity-") { tuning = true }
+        match flag {
+            "-c" | "--client" => { c.host = value.clone(); roles += 1 }
+            "-p" | "--port" => c.port = quantity(value, 1)?,
+            "-B" | "--bind" => c.bind_ip = value.clone(),
+            "--bind-dev" => c.device = value.clone(),
+            "-C" | "--congestion" => p.congestion = value.clone(),
+            "-F" | "--file" => c.file = value.clone(),
+            "--cport" => c.cport = quantity(value, 1)?,
+            "-P" | "--parallel" => { p.parallel = quantity(value, 1)?; lab.parallel_set = true }
+            "-t" | "--time" => { p.time = quantity(value, 1)?; limits += 1 }
+            "-O" | "--omit" => p.omit = quantity(value, 1)?,
+            "-l" | "--length" => { p.len = quantity(value, 1024)?; sized = true }
+            "-n" | "--bytes" => { p.num = quantity(value, 1024)?; p.time = 0; limits += 1 }
+            "-k" | "--blockcount" => { p.blockcount = quantity(value, 1024)?; p.time = 0; limits += 1 }
+            "-w" | "--window" => p.window = quantity(value, 1024)?,
+            "--fq-rate" => p.fqrate = quantity(value, 1000)?,
+            "-M" | "--set-mss" => p.MSS = quantity(value, 1)?,
+            "-S" | "--tos" => p.TOS = traffic_class(value, false)?,
+            "--dscp" => p.TOS = traffic_class(value, true)?,
+            "-b" | "--bitrate" => {
+                let parts = value.split("/")
+                if parts.len() > 2 { fail Usage { message: "invalid bitrate" } }
+                p.bandwidth = quantity(parts[0], 1000)?
+                if parts.len() == 2 { p.burst = quantity(parts[1], 1)? }
+                rated = true
+            }
+            "-i" | "--interval" => {
+                let secs = std.num.parse_f64(value) ?? -1.0
+                if !(secs == 0.0 || (secs >= 0.1 && secs <= 60.0)) {
+                    fail Usage { message: "interval must be 0 or 0.1 to 60 seconds" }
+                }
+                c.interval = (secs * 1e9).to_u64()
+            }
+            "-f" | "--format" => c.scale = value.clone(),
+            "-T" | "--title" => c.title = value.clone(),
+            "--extra-data" => p.extra_data = value.clone(),
+            "--logfile" => c.logfile = value.clone(),
+            "--dashboard" => { select_lab(mut lab, "Dashboard")?; lab.files = value.split(","); roles += 1; c.local_run = true }
+            "--mesh" => { select_lab(mut lab, "Mesh")?; lab.names = value.split(","); roles += 1; c.local_run = true }
+            "--mesh-peers" => lab.peers = value.split(","),
+            "--mesh-controller" => lab.controller = value.clone(),
+            "--stream-sweep" => { select_lab(mut lab, "Stream optimizer")?; lab.values = lab_numbers(value, 1, MAX_PARALLEL)? }
+            "--window-sweep" => { select_lab(mut lab, "Buffer optimizer")?; lab.values = buffer_values(value)? }
+            "--ipv6-peer" => { select_lab(mut lab, "Dual stack")?; lab.v6_host = value.clone() }
+            "--cc-sweep" => { select_lab(mut lab, "Congestion control")?; lab.names = value.split(",") }
+            "--pps-start" => { select_lab(mut lab, "Packet rate")?; lab.pps.start = quantity(value, 1000)? }
+            "--pps-max" => { select_lab(mut lab, "Packet rate")?; lab.pps.ceiling = quantity(value, 1000)? }
+            "--pps-loss" => { select_lab(mut lab, "Packet rate")?; lab.pps.loss = capacity_limit(value, 100.0)? }
+            "--pps-steps" => { select_lab(mut lab, "Packet rate")?; lab.pps.steps = quantity(value, 1)? }
+            "--deadlines-ms" => { select_lab(mut lab, "RTT deadlines")?; lab.thresholds = deadline_values(value)? }
+            "--sla" => { select_lab(mut lab, "SLA")?; lab.sla = parse_sla(value)? }
+            "--connections" => { select_lab(mut lab, "Connections")?; lab.attempts = quantity(value, 1)? }
+            "--clock-error-us" => { select_lab(mut lab, "One-way delay")?; lab.clock_us = quantity(value, 1)? }
+            "--qos" => { select_lab(mut lab, "QoS")?; lab.names = value.split(",") }
+            "--profile" => { select_lab(mut lab, "Profiles")?; lab.names = value.split(",") }
+            "--microburst" => { select_lab(mut lab, "Microburst")?; lab.values = lab_numbers(value, 1, 1000)? }
+            "--soak" => { select_lab(mut lab, "Soak")?; lab.duration = quantity(value, 1)? }
+            "--history" => { select_lab(mut lab, "History")?; lab.files = value.split(","); roles += 1; c.local_run = true }
+            "--metric" => lab.metric_name = value.clone(),
+            "--max-drop-pct" => lab.drop = capacity_limit(value, 100.0)?,
+            "--max-rise-pct" => lab.rise = capacity_limit(value, 1000000.0)?,
+            "--graph" => lab.graph = value.clone(),
+            "--mtu-max" => { select_lab(mut lab, "MTU")?; lab.limit = quantity(value, 1)? }
+            "--packet-sizes" => { select_lab(mut lab, "MTU")?; lab.values = lab_numbers(value, 64, 65535)? }
+            "--capacity-graph" => {
+                if value.is_empty() { fail Usage { message: "provide a new HTML file path" } }
+                c.capacity_graph = value.clone()
+                c.discover = true
+            }
+            "--capacity-start" => c.capacity.start_bps = quantity(value, 1000)?,
+            "--capacity-max" => c.capacity.max_bps = quantity(value, 1000)?,
+            "--capacity-steps" => c.capacity.steps = quantity(value, 1)?,
+            "--capacity-loss" => c.capacity.loss_percent = capacity_limit(value, 100.0)?,
+            "--capacity-retrans" => c.capacity.retransmit_percent = capacity_limit(value, 100.0)?,
+            "--capacity-rtt" => c.capacity.p95_increase_ms = capacity_limit(value, 1000.0)?,
+            "--capacity-jitter" => c.capacity.jitter_ms = capacity_limit(value, 1000.0)?,
+            "--latency-graph" => {
+                if value.is_empty() { fail Usage { message: "provide a new SVG file path" } }
+                c.latency_graph = value.clone()
+                p.latency_load = true
+            }
+            "--idle-timeout" => c.idle = quantity(value, 1)?,
+            "--server-max-duration" => c.max_time = quantity(value, 1)?,
+            "--server-max-file-bytes" => {
+                c.max_file_bytes = quantity(value, 1024)?
+                if c.max_file_bytes == 0 { fail Usage { message: "file budget must be positive" } }
+            }
+            "--server-bitrate-limit" => c.max_rate = quantity(value, 1000)?,
+            "--connect-timeout" => c.connect_ms = quantity(value, 1)?,
+            "--rcv-timeout" => c.receive_ms = quantity(value, 1)?,
+            "--snd-timeout" => c.send_ms = quantity(value, 1)?,
+            _ => fail Usage { message: "unsupported option '$flag'" }
+        }
+    }
+    c.lab = lab
+    lab_defaults(mut c, mut p, sized, rated, limits)?
+    if p.udp {
+        if !sized && c.lab.mode.is_empty() { p.len = 1200 }
+        if !rated && c.lab.mode.is_empty() { p.bandwidth = 1000000 }
+    }
+    if roles != 1 || (!c.server && !c.local_run && c.host.is_empty()) {
+        fail Usage { message: "specify exactly one of -c HOST, -s, --local" }
+    }
+    if c.port == 0 || c.port > 65535 || c.cport > 65535 || c.idle > 86400 ||
+        c.connect_ms == 0 || c.connect_ms > 3600000 || c.receive_ms == 0 || c.receive_ms > 3600000 ||
+        c.scale.len() != 1 || !"kmgtKMGT".contains(c.scale) {
+        fail Usage { message: "invalid port, format or timeout" }
+    }
+    if !c.file.is_empty() && c.file == c.logfile { fail Usage { message: "use separate transfer and log files" } }
+    if c.server && !c.file.is_empty() {
+        if c.max_file_bytes == 0 { c.max_file_bytes = 1073741824 }
+    } else if c.max_file_bytes > 0 { fail Usage { message: "--server-max-file-bytes requires -s -F" } }
+    if c.sync && c.file.is_empty() { fail Usage { message: "--sync requires a receiver file" } }
+    if tuning && !c.discover { fail Usage { message: "capacity options require --discover-capacity" } }
+    if c.discover {
+        if c.server || p.time == 0 || rated || !c.file.is_empty() || p.fqrate > 0 || c.cport > 0 ||
+            !c.latency_graph.is_empty() || p.get_server_output == 1 {
+            fail Usage { message: "capacity discovery needs a timed client or --local without -b, -F, --fq-rate, --cport, --latency-graph or --get-server-output" }
+        }
+        if !c.capacity_graph.is_empty() && c.capacity_graph == c.logfile {
+            fail Usage { message: "use separate files for the graph and log" }
+        }
+        let settings = c.capacity
+        if settings.steps == 0 || settings.steps > 40 || settings.start_bps == 0 ||
+            settings.max_bps < settings.start_bps || settings.max_bps > 10000000000000 {
+            fail Usage { message: "use 1..40 capacity steps and 0 < start <= maximum <= 10T" }
+        }
+        if limits == 0 { p.time = 3 }
+        p.latency_load = true
+        c.auto_block = p.tcp && !sized
+    }
+    if p.udp && (c.discover || c.lab.mode == "SLA" || c.lab.mode == "Packet rate") {
+        p.strict_udp = true
+        p.udp_counters_64bit = 1
+        p.drain_udp = true
+    }
+    if p.latency_load && (c.server || p.time == 0) {
+        fail Usage { message: "--latency-load requires a timed client or --local test" }
+    }
+    if !c.latency_graph.is_empty() && (c.latency_graph == c.logfile || c.latency_graph == c.file) {
+        fail Usage { message: "use a separate new file for the latency graph" }
+    }
+    if c.device.len() > 15 { fail Usage { message: "interface name too long" } }
+    if !c.file.is_empty() && (p.udp || p.parallel > 1 || p.bidirectional || (c.sync && !c.server && !p.reverse) ||
+        (p.skip_rx_copy == 1 && p.reverse)) {
+        fail Usage { message: "-F requires a single one-way TCP stream, --sync requires a receiver" }
+    }
+    if c.server && (limits > 0 || p.udp || p.reverse || p.bidirectional || p.parallel != 1 || rated || sized || p.copy_tx) {
+        fail Usage { message: "set protocol, duration, rate and streams on the client" }
+    }
+    if c.send_ms > 2147483647 || limits > 1 || !valid_parameters(p) || c.cport + stream_count(p) > 65536 {
+        fail Usage { message: "invalid stream settings or conflicting limits" }
+    }
+    if c.discover {
+        p.bandwidth = c.capacity.start_bps / p.parallel
+        if p.bandwidth * p.time < 8 * (if c.auto_block { 64u64 } else { p.len }) {
+            fail Usage { message: "capacity start must allow at least one block per stream in -t" }
+        }
+    }
+    c.params = p
+    c
+}

@@ -1,0 +1,131 @@
+namespace bloodyiperf
+
+priv fn sample_report() -> LabReport {
+    LabReport { feature: "Test", started: "Now", target: "Loopback", protocol: "TCP", axis: "Sample" }
+}
+
+test "MTU discovery bounds the search and sends only negotiated options" {
+    let c = parse_config(["--local", "--packet-sizes", "64,1280,9000", "--mtu-max", "1500", "--graph", "private.html", "--bidir"])?
+    assert c.params.udp && c.lab.values.len() == 3 && c.params.time == 1
+    assert !parameters_json(c).contains("private.html")
+    c.params.mtu_limit = c.lab.limit
+    assert negotiate(Config {}, parameters_json(c))?.mtu_limit == 1500
+    assert (try parse_config(["--local", "--packet-sizes", "63"])).is_err()
+    assert (try parse_config(["--local", "--packet-sizes", "64,64"])).is_err()
+    assert (try parse_config(["--local", "--mtu-max", "65536"])).is_err()
+    assert (try parse_config(["--local", "--discover-mtu", "--fairness"])).is_err()
+    assert (try parse_config(["-s", "--discover-mtu"])).is_err()
+    assert (try parse_config(["--local", "--discover-mtu", "-l", "10"])).is_err()
+    assert (try parse_config(["--local", "--discover-mtu", "--graph", "x", "--logfile", "x"])).is_err()
+}
+
+test "IPv6 MTU scans both paths using 16 payload bytes at the lower limit" {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let c = parse_config(["--local", "-6", "--bidir", "--discover-mtu"])?
+        c.params.mtu_limit = 1500
+        let m = client_session(c, std.sys.SocketAddr.localhost_v6(0))?
+        assert m.mtu.len() == 2 && m.mtu[0].up && !m.mtu[1].up
+        for path in m.mtu { assert path.verified == 1500 && path.attempts == 2 }
+    }
+}
+
+test "soak, thresholds, burst plans and fairness reject incompatible options" {
+    assert parse_config(["--local", "--soak", "86400"])?.params.latency_load
+    assert (try parse_config(["--local", "--soak", "604801"])).is_err()
+    assert (try parse_config(["--local", "--soak", "1", "-n", "1M"])).is_err()
+    assert (try parse_config(["--local", "--max-rise-pct", "2"])).is_err()
+    assert (try parse_config(["--local", "--microburst", "0,1"])).is_err()
+    assert (try parse_config(["--local", "--microburst", "1,2", "-b", "0"])).is_err()
+    assert (try parse_config(["--local", "--fairness", "-P", "1"])).is_err()
+    assert parse_config(["--local", "--fairness"])?.params.parallel == 4
+    assert jain(40.0, 400.0, 4) == 1.0 && jain(20.0, 400.0, 4) == 0.25
+    assert jain(0.0, 0.0, 4) < 0.0
+}
+
+test "history uses the saved baseline and rejects a drop above the limit" {
+    provide { std.sys.Host } {
+        let c = parse_config(["--history", "results/2026-12-24-queues/raw/bloodyiperf-tcp8-1.json,results/2026-12-24-queues/raw/bloodyiperf-tcp8-2.json",
+            "--max-drop-pct", "1"])?
+        let r = sample_report()
+        history_trials(c, mut r)?
+        assert !r.passed && r.rows.len() == 2 && r.rows[1].status == "Regression"
+        assert r.rows[0].metrics[0].value > 240000.0
+    }
+}
+
+test "DSCP classes survive negotiation, duplication is rejected and profile overrides work" {
+    let c = parse_config(["--local", "--bidir", "--qos", "CS0,EF,AF41"])?
+    let p = negotiate(Config {}, parameters_json(c))?
+    assert p.parallel == 3 && stream_params(p, 1).TOS == 184 && stream_params(p, 5).TOS == 136
+    assert (try parse_config(["--local", "--qos", "EF,46"])).is_err()
+    assert (try parse_config(["--local", "--qos", "CS0,EF", "-P", "4"])).is_err()
+    assert (try parse_config(["--local", "--profile", "arbitrary"])).is_err()
+    let cfg = parse_config(["--local", "--profile", "all", "-l", "512", "-b", "3M"])?
+    assert cfg.lab.names.len() == 5
+    let profile = profile_params(cfg.params, cfg.lab, "voip")
+    assert profile.udp && profile.len == 512 && profile.bandwidth == 3000000
+    assert profile_params(Parameters {}, LabOptions {}, "video").burst == 8
+    assert profile_params(Parameters {}, LabOptions {}, "file").tcp
+}
+
+test "DSCP marking is observed by both UDP receivers" {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let c = parse_config(["--local", "--bidir", "--qos", "CS0,EF", "-b", "1M"])?
+        let m = client_session(lab_trial(c), std.sys.SocketAddr.localhost(0))?
+        assert m.local.streams[2].observed_dscp == 0 && m.local.streams[3].observed_dscp == 46
+        assert m.peer.streams[0].observed_dscp == 0 && m.peer.streams[1].observed_dscp == 46
+        assert m.local.rss_sample_mib > 0.0
+    }
+}
+
+test "clock bounds, missing replies and recovery require three consecutive replies" {
+    assert (try parse_config(["-c", "localhost", "--one-way"])).is_err()
+    let c = parse_config(["-c", "localhost", "--one-way", "--clock-error-us", "100"])?
+    assert negotiate(Config {}, parameters_json(c))?.one_way
+    let log = ProbeLog { origin: 0, measured: 0, loaded: 0, stopped: SECOND, finish: SECOND }
+    for i in 0..6 {
+        let at = PROBE_STEP_NS * (i + 1)
+        log.samples.push(Probe { sent: at, span: PROBE_STEP_NS, reply: if i == 1 || i == 2 { 0 } else { at + 2000000 },
+            forward_ns: -200000, backward_ns: 2200000 })
+    }
+    let l = latency_report(log)
+    let f = sample_report()
+    failover_points(l, 1.0, 2.0, mut f)
+    assert f.passed && f.rows[5].status == "Recovered"
+    let (gap, count) = mean_reading(f, "Recovery (ms)")
+    assert count == 1 && gap == 202.0
+    let r = sample_report()
+    delay_points(c, l, 1.0, 2.0, mut r)
+    assert !r.passed && r.rows.len() == 12 && r.rows[2].status == "Missing echo"
+}
+
+test "connection setup, mesh and dashboard validate roles and bounds" {
+    assert parse_config(["--local", "--connections", "3"])?.params.connect_only
+    assert (try parse_config(["--local", "--connections", "10001"])).is_err()
+    assert (try parse_config(["--mesh", "127.0.0.1,127.0.0.1:5201"])).is_err()
+    assert (try parse_config(["--mesh", "127.0.0.1,127.0.0.2", "-b", "0"])).is_err()
+    assert (try parse_config(["-s", "--mesh-peers", "127.0.0.2"])).is_err()
+    let c = parse_config(["--mesh", "[::1]:5201,[::1]:5202", "-6"])?
+    assert c.lab.names.len() == 2 && c.params.bandwidth == 10000000
+    assert (try parse_config(["--dashboard", "a,b"])).is_err()
+    let page = lab_html("[{\"feature\":\"</script><img>\"}]")
+    assert page.contains("\\u003c/script>") && !page.contains("<img>") && page.contains("ResizeObserver")
+}
+
+test "MTU binary search separates local rejection from silent drops and handles the ceiling" {
+    let err = std.sys.io_of(90, "EMSGSIZE")
+    assert err.kind == .Other { code: 90 }
+    for limit in [0u64, 64u64, 65u64, 1280u64, 1499u64, 1500u64, 9000u64, 65534u64, 65535u64] {
+        let path = MtuPath { up: true }
+        let size = 64u64
+        let high = 65536u64
+        for _ in 0..20 {
+            let code = if size <= limit { 1u8 } else if size > 9000 { 2u8 } else { 0u8 }
+            let next = next_mtu(mut path, mut high, size, 65535, code)
+            size = next
+            if size == 0 { break }
+        }
+        assert size == 0 && path.verified == limit
+        if limit == 1500 { assert path.rejected > 0 && path.silent > 0 }
+    }
+}

@@ -1,0 +1,131 @@
+namespace bloodyiperf
+
+priv fn dial(addr: std.sys.SocketAddr) -> std.os.Fd from {}
+    needs { std.sys.Net } fails { std.sys.IoError } {
+    std.sys.Net.connect(addr, .Some(std.os.Timespec { sec: 5, nsec: 0 }))?
+}
+
+// Data connections carry a single registration frame. Persistent control
+// connections reuse the same poll registration and scratch space throughout.
+priv fn read_frame(fd: std.os.Fd, len: u64) -> std.bytes.Bytes
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let r = reader(fd)?
+    defer std.sys.Poll.close(mut r.poll)?
+    frame_into(fd, mut r, len)?
+    r.buf
+}
+
+priv fn control_byte(fd: std.os.Fd, mut r: Reader) -> u8
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    frame_into(fd, mut r, 1)?
+    r.buf.view_of()[0]
+}
+
+priv fn frame_into(fd: std.os.Fd, mut r: Reader, len: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    r.buf.clear()
+    let deadline = std.sys.Clock.now() + IDLE_NS
+    while r.buf.len() < len {
+        if !readable(mut r, deadline)? { fail std.sys.io(.TimedOut, "TCP control message") }
+        let left = len - r.buf.len()
+        let n = std.sys.Net.recv_upto(fd, mut r.buf, left) catch {
+            std.sys.IoError { kind, .. } if kind == .WouldBlock || kind.is_interrupted() => continue,
+            err => fail err,
+        }
+        if n == 0 { fail std.sys.io(.UnexpectedEof, "TCP control message") }
+    }
+}
+
+priv fn expect_frame(fd: std.os.Fd, mut input: Reader, kind: u64, id: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    frame_into(fd, mut input, CONTROL_SIZE)?
+    if !matches(input.buf, kind, id) {
+        fail std.sys.io(.Invalid, "TCP handshake")
+    }
+}
+
+priv fn accept_stream(listener: std.os.Fd, mut incoming: Reader, deadline: u64) -> std.os.Fd from {}
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    while readable(mut incoming, deadline)? {
+        let fd = std.sys.Net.accept_nonblocking(listener) catch {
+            std.sys.IoError { kind, .. } if kind == .WouldBlock || kind.is_interrupted() => continue,
+            err => fail err,
+        }
+        return fd
+    }
+    fail std.sys.io(.TimedOut, "accepting TCP connection")
+}
+
+priv fn close_streams(move fds: Vec<std.os.Fd>) needs { std.sys.Net } {
+    for fd in move fds { std.sys.Net.close_quiet(move fd) }
+}
+
+priv fn tcp_client(addr: std.sys.SocketAddr, p: TcpPlan) -> TcpResult
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { std.sys.IoError } {
+    let id = run_id()?
+    let ctrl = dial(addr)?
+    defer std.sys.Net.close_quiet(move ctrl)
+    let input = reader(ctrl)?
+    defer std.sys.Poll.close(mut input.poll)?
+    std.sys.Net.send(ctrl, tcp_request(id, p))?
+    expect_frame(ctrl, mut input, READY, id)?
+    let fds = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move fds)
+    for i in 0..streams(p) {
+        let fd = dial(addr)?
+        errdefer std.sys.Net.close_quiet(move fd)
+        std.sys.Net.send(fd, control(TCP_JOIN, id, i, 0, 0))?
+        std.sys.Net.set_nonblocking(fd, true)?
+        fds.push_linear(move fd)
+    }
+    tcp_run(ctrl, mut input, fds.view_linear(), p, id, true)?
+}
+
+priv fn tcp_server(listener: std.os.Fd, deadline: u64) -> TcpResult
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let incoming = reader(listener)?
+    defer std.sys.Poll.close(mut incoming.poll)?
+    let ctrl = accept_stream(listener, mut incoming, deadline)?
+    defer std.sys.Net.close_quiet(move ctrl)
+    let input = reader(ctrl)?
+    defer std.sys.Poll.close(mut input.poll)?
+    frame_into(ctrl, mut input, OPEN_SIZE)?
+    let p = parse_request(input.buf)?
+    let id = std.bytes.load_u64_be(input.buf, 8)
+    std.sys.Net.send(ctrl, control(READY, id, 0, 0, 0))?
+    let fds = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move fds)
+    let order: Vec<u64> = []
+    for _ in 0..streams(p) {
+        let fd = accept_stream(listener, mut incoming, std.sys.Clock.now() + IDLE_NS)?
+        errdefer std.sys.Net.close_quiet(move fd)
+        let join = read_frame(fd, CONTROL_SIZE)?
+        let index = std.bytes.load_u64_be(join, 16)
+        if !matches(join, TCP_JOIN, id) || index >= streams(p) || order.contains(index) {
+            fail std.sys.io(.Invalid, "TCP stream registration")
+        }
+        order.push(index)
+        fds.push_linear(move fd)
+    }
+    // The kernel may accept connections in a different order from the dials.
+    for i in 0..order.len() {
+        while order[i] != i {
+            let dest = order[i]
+            fds.swap(i, dest)
+            order.swap(i, dest)
+        }
+    }
+    tcp_run(ctrl, mut input, fds.view_linear(), p, id, false)?
+}
+
+priv fn tcp_loopback(p: TcpPlan) -> TcpResult
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+    defer std.sys.Net.close_quiet(move listener)
+    let addr = std.sys.SocketAddr.localhost(std.sys.Net.local_port(listener)?)
+    let deadline = std.sys.Clock.now() + IDLE_NS
+    let (server, client) = all { tcp_server(listener, deadline)?, tcp_client(addr, p)? }
+    if client != server { fail std.sys.io(.Invalid, "inconsistent TCP results") }
+    client
+}

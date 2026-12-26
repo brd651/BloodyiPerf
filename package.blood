@@ -1,0 +1,7 @@
+Package {
+    name: "bloodyiperf"
+    version: "1.6.0"
+    ffi: Ffi { symbols: ["setsockopt", "getsockopt", "recv", "memfd_create", "sendfile", "execve", "recvmsg", "memset"] }
+    toolchain: "0.0.22"
+    entry: "bloodyiperf.main"
+}

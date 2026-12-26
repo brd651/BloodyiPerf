@@ -1,0 +1,166 @@
+namespace bloodyiperf
+
+priv fn valid_sequence(p: Parameters) -> bool {
+    p.udp && p.udp_counters_64bit == 1 && p.parallel == 1 && p.omit == 0 &&
+        p.time > 0 && p.time <= 3600 && p.len >= 16 && p.len <= MAX_SIZE &&
+        p.bandwidth > 0 && p.bandwidth <= 10000000000000 && p.burst <= 1 &&
+        p.reverse_bandwidth == 0 && p.bandwidth * p.time <= MAX_COUNT * 8 * p.len
+}
+
+// Keep the bitset at the receiver. The sender's final count is known
+// only after results exchange, so finish trailing loss on the client.
+@derive(std.Json, Copy)
+priv struct DeliveryBin {
+    extent: u64 = 0,
+    duplicates: u64 = 0,
+    reordered: u64 = 0,
+    depth: u64 = 0,
+    missing: u64 = 0,
+    leading: u64 = 0,
+    trailing: u64 = 0,
+    longest: u64 = 0,
+}
+
+priv struct SequenceState {
+    seen: std.BitSet = std.BitSet.new(),
+    largest: u64 = 0,
+    bins: Vec<DeliveryBin> = [],
+}
+
+priv fn sequence_width(p: Parameters) -> u64 {
+    let count = (p.time * p.bandwidth + 8 * p.len - 1) / (8 * p.len)
+    std.num.max(100, (count + 99) / 100)
+}
+
+priv fn note_sequence(mut audit: SequenceState, seq: u64, width: u64) fails { std.sys.IoError } {
+    if seq == 0 || seq > MAX_COUNT { fail std.sys.io(.Invalid, "UDP sequence outside audit limit") }
+    let index = std.num.min(99, (seq - 1) / width)
+    if audit.bins.len() <= index {
+        audit.bins.reserve(index + 1 - audit.bins.len())
+        while audit.bins.len() <= index { audit.bins.push(DeliveryBin {}) }
+    }
+    if audit.seen.get(seq - 1) {
+        audit.bins[index].duplicates += 1
+        return
+    }
+    let _ = audit.seen.set(seq - 1)
+    if seq < audit.largest {
+        audit.bins[index].reordered += 1
+        audit.bins[index].depth = std.num.max(audit.bins[index].depth, audit.largest - seq)
+    }
+    audit.largest = std.num.max(seq, audit.largest)
+}
+
+priv fn finish_sequence(audit: SequenceState, width: u64) -> Vec<DeliveryBin> {
+    let bins = audit.bins.clone()
+    for pos in 0..audit.largest {
+        let i = std.num.min(99, pos / width)
+        bins[i].extent += 1
+        if audit.seen.get(pos) { bins[i].trailing = 0; continue }
+        bins[i].missing += 1
+        bins[i].trailing += 1
+        if bins[i].missing == bins[i].extent { bins[i].leading += 1 }
+        bins[i].longest = std.num.max(bins[i].longest, bins[i].trailing)
+    }
+    bins
+}
+
+priv fn complete_bin(partial: DeliveryBin, size: u64) -> DeliveryBin fails { std.sys.IoError } {
+    if partial.extent > size || partial.missing > partial.extent || partial.leading > partial.missing ||
+        partial.trailing > partial.missing || partial.longest > partial.missing ||
+        partial.duplicates > MAX_COUNT || partial.reordered > size || partial.depth > MAX_COUNT {
+        fail std.sys.io(.Invalid, "invalid UDP sequence report")
+    }
+    let bin = partial
+    let extra = size - bin.extent
+    bin.extent = size
+    bin.missing += extra
+    bin.trailing += extra
+    if bin.missing == size { bin.leading = size }
+    bin.longest = std.num.max(bin.longest, bin.trailing)
+    bin
+}
+
+priv fn delivery_rows(m: Measurement, up: bool, mut report: LabReport) fails { std.sys.IoError } {
+    let i = if up || !m.start.bidirectional { 0u64 } else { 1u64 }
+    let sent = if up { m.local.streams[i].packets } else { m.peer.streams[i].packets }
+    let bins = if up { m.peer.delivery } else { m.local.delivery }
+    let width = sequence_width(m.start)
+    let n = std.num.min(100, (sent + width - 1) / width)
+    if sent == 0 || sent > MAX_COUNT || bins.len() > n { fail std.sys.io(.Invalid, "invalid UDP packet count") }
+    let carry = 0u64
+    let longest = 0u64
+    let missing = 0u64
+    let late = 0u64
+    let duplicates = 0u64
+    let side = side_label(up)
+    for j in 0..n {
+        let start = width * j
+        let size = if j + 1 == n { sent - start } else { width }
+        let partial = if j < bins.len() { bins[j] } else { DeliveryBin {} }
+        let bin = complete_bin(partial, size)?
+        let run = if bin.leading > 0 { std.num.max(bin.longest, carry + bin.leading) } else { bin.longest }
+        longest = std.num.max(longest, run)
+        carry = if bin.missing == size { carry + size } else { bin.trailing }
+        missing += bin.missing
+        late += bin.reordered
+        duplicates += bin.duplicates
+        let row = LabRow { group: side.clone(), label: "${start + 1}" }
+        metric(mut row, "Loss (%)", bin.missing.to_f64() * 100.0 / size.to_f64())
+        metric(mut row, "Missing packets", bin.missing.to_f64())
+        metric(mut row, "Longest loss run", run.to_f64())
+        metric(mut row, "Reordered packets", bin.reordered.to_f64())
+        metric(mut row, "Maximum reorder depth", bin.depth.to_f64())
+        metric(mut row, "Duplicates", bin.duplicates.to_f64())
+        metric(mut row, "Unique packets", (size - bin.missing).to_f64())
+        metric(mut row, "Last sequence", (start + size).to_f64())
+        resources(mut row, m.local.cpu_util_total, m.local.rss_sample_mib)
+        report.rows.push(row)
+    }
+    report.notes.push("$side · $sent sent, $missing missing after drain, $late reordered, $duplicates duplicates. Longest loss run $longest packets.")
+}
+
+priv fn sequence_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let m = client_session(lab_trial(c), addr)?
+    report.axis = "First sequence"
+    for up in [true, false] {
+        if active_side(m.start, up) { delivery_rows(m, up, mut report)? }
+    }
+    report.notes.push("Each point covers up to ${sequence_width(m.start)} packets except the final bin. Runs carry across bins. A 200 ms receive window follows the load.")
+}
+
+// Both senders have been told to stop. Only data sockets registered for
+// receiving are drained, under one shared deadline for all streams.
+priv fn drain_delivery(fds: [std.os.Fd], mut m: Measurement, mut flows: Vec<Flow>,
+    mut audit: SequenceState, client: bool, deadline: u64, mut budget: TransferBudget)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let poll = std.sys.Poll.open()?
+    defer std.sys.Poll.close(mut poll)?
+    let p = m.start
+    for i in 0..fds.len() {
+        if upload(p, i) != client { register(fds[i], mut poll, i, false)? }
+    }
+    let events: Vec<std.sys.PollEvent> = []
+    let buf = std.bytes.Bytes.with_capacity(p.len)
+    loop {
+        let now = std.sys.Clock.now()
+        if now >= deadline { break }
+        let _ = std.sys.Poll.wait(mut poll, mut events, .Some(deadline - now))?
+        for event in events {
+            let i = event.token.raw
+            buf.clear()
+            let n = std.sys.Net.recv_upto(fds[i], mut buf, p.len) catch {
+                std.sys.IoError { kind, .. } if kind == .WouldBlock || kind.is_interrupted() => continue,
+                e => fail e,
+            }
+            charge(mut budget, n, std.sys.Clock.now())?
+            if n != p.len { continue }
+            if !receive_udp(mut m.local.streams[i], mut flows[i], buf, std.sys.Clock.now(), p, false) { continue }
+            m.local.streams[i].bytes += n
+            if p.sequence { note_sequence(mut audit, std.bytes.load_u64_be(buf, 8), sequence_width(p))? }
+        }
+    }
+}

@@ -1,0 +1,14 @@
+.blood/
+.tools/
+/bloodyiperf
+/bench/monitor
+/dist/
+*.o
+
+# Keep host-identifying iperf3 output and per-run system logs local.
+/results/**/iperf3-*.json
+/results/**/*.server.txt
+/results/**/iperf3-*.csv
+/results/**/bloodyiperf-*.csv
+# This example is linked from the original disk utilization report.
+!/results/2026-12-24/raw/bloodyiperf-tcp4-3.csv

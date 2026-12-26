@@ -1,0 +1,223 @@
+namespace bloodyiperf
+
+// std.os.SockValue stops at byte 128, before Linux's extended TCP counters.
+@repr(C)
+priv struct TcpInfoBuffer {
+    bytes: [u8; 232],
+}
+
+// Linux socket operations that need a string option or flags. The standard
+// library's integer option and buffered receive interfaces cover other cases.
+shareable extern service SocketFlags {
+    fn send_file_part(socket: i32, file: i32, mut offset: i64, count: u64) -> i64 fails { std.os.Errno } = "sendfile";
+    fn tcp_stats(fd: i32, level: i32, name: i32, mut info: TcpInfoBuffer, mut len: std.os.SockLen) -> i32 fails { std.os.Errno } = "getsockopt";
+    fn memory_file(name: std.ffi.CStr, flags: u32) -> i32 fails { std.os.Errno } = "memfd_create";
+    fn set_text(fd: i32, level: i32, name: i32, bytes: std.os.SockValue, size: u32) -> i32 fails { std.os.Errno } = "setsockopt";
+    fn clear_control(@ptr mut data: [u8], byte: i32, len: u64) -> u64 = "memset";
+    fn peek_mark(fd: i32, mut msg: MarkMessage, flags: i32) -> i64 fails { std.os.Errno } = "recvmsg";
+    fn discard(fd: i32, data: [u8], flags: i32) -> i64 fails { std.os.Errno } = "recv";
+}
+
+priv fn text_option(fd: std.os.Fd, level: i32, name: i32, value: str) needs { SocketFlags } fails { std.sys.IoError } {
+    if value.len() > 15 { fail std.sys.io(.Invalid, "socket option") }
+    let data = std.os.SockValue { bytes: [0u8; 128] }
+    for i in 0..value.len() {
+        if value.byte(i) == 0 { fail std.sys.io(.Invalid, "socket option") }
+        data.bytes[i] = value.byte(i)
+    }
+    let _ = SocketFlags.set_text(fd.borrow().raw_fd(), level, name, data, (value.len() + 1).to_u32()) catch {
+        e => fail std.sys.io_of(e.code, "socket option $level/$name")
+    }
+}
+
+priv fn bind_device(fd: std.os.Fd, device: str) needs { SocketFlags } fails { std.sys.IoError } {
+    if !device.is_empty() { text_option(fd, std.os.SOL_SOCKET, 25, device)? }
+}
+
+priv fn discard_tcp(fd: std.os.Fd, buf: std.bytes.Bytes) -> u64 needs { SocketFlags } fails { std.sys.IoError } {
+    // Linux TCP MSG_TRUNC consumes bytes without copying the payload.
+    let n = SocketFlags.discard(fd.borrow().raw_fd(), buf.view_of(), 32) catch {
+        e => fail std.sys.io_of(e.code, "TCP MSG_TRUNC")
+    }
+    n.to_u64()
+}
+
+priv fn resolve_ip(host: str, port: u64, family: u64) -> std.sys.SocketAddr
+    needs { std.sys.Dns } fails { std.sys.IoError } {
+    let hosts = std.sys.Dns.resolve(host) catch { _ => fail std.sys.io(.NotFound, host) }
+    for ip in hosts {
+        let addr = std.sys.SocketAddr.parse_ip(ip, port.to_u16()) catch { std.Malformed { .. } => continue }
+        if family == 0 || (family == 4 && addr.is_v4()) || (family == 6 && addr.is_v6()) { return addr }
+    }
+    fail std.sys.io(.Invalid, "address family for $host")
+}
+
+priv fn server_address(c: Config) -> std.sys.SocketAddr
+    needs { std.sys.Dns } fails { std.sys.IoError } {
+    if !c.bind_ip.is_empty() { return resolve_ip(c.bind_ip, c.port, c.family)? }
+    if c.family == 6 { std.sys.SocketAddr.unspecified_v6(c.port.to_u16()) }
+    else { std.sys.SocketAddr.unspecified(c.port.to_u16()) }
+}
+
+priv fn peer_ip(fd: std.os.Fd) -> std.sys.IpAddr needs { std.os.Libc } fails { std.sys.IoError } {
+    let addr = std.os.sockaddr_in(0, 0)
+    let len = std.os.SockLen { len: 128 }
+    try {
+        let _ = std.os.Libc.getpeername(fd.borrow().raw_fd(), mut addr, mut len)?
+        std.os.sockaddr_decode(addr, len.len)?.ip()
+    } catch { err => fail std.sys.io_of(err.code, "control peer") }
+}
+
+priv fn option(fd: std.os.Fd, level: i32, name: i32, n: u64)
+    needs { std.os.Libc } fails { std.sys.IoError } {
+    std.os.set_option(fd, level, name, n.to_i32()) catch {
+        err => fail std.sys.io_of(err.code, "socket option $level/$name")
+    }
+}
+
+priv fn configure_socket(fd: std.os.Fd, p: Parameters, v6: bool)
+    needs { SocketFlags, std.os.Libc } fails { std.sys.IoError } {
+    if p.window > 0 {
+        option(fd, std.os.SOL_SOCKET, std.os.SO_RCVBUF, p.window)?
+        option(fd, std.os.SOL_SOCKET, std.os.SO_SNDBUF, p.window)?
+    }
+    if p.tcp {
+        if !p.congestion.is_empty() { text_option(fd, std.os.IPPROTO_TCP, 13, p.congestion)? }
+        option(fd, std.os.IPPROTO_TCP, std.os.TCP_NODELAY, if p.nodelay { 1 } else { 0 })?
+        if p.MSS > 0 { option(fd, std.os.IPPROTO_TCP, 2, p.MSS)? }
+    }
+    if !p.classes.is_empty() {
+        if v6 { option(fd, 41, 66, 1)? } else { option(fd, 0, 13, 1)? }
+    }
+    if p.TOS > 0 {
+        if v6 { option(fd, 41, 67, p.TOS)? } else { option(fd, 0, 1, p.TOS)? }
+    }
+    if p.fqrate > 0 { option(fd, std.os.SOL_SOCKET, 47, p.fqrate / 8)? }
+    if p.dont_fragment == 1 {
+        if p.tcp { fail std.sys.io(.Invalid, "--dont-fragment requires UDP") }
+        if v6 { option(fd, 41, 23, 2)? } else { option(fd, 0, 10, 2)? }
+    }
+}
+
+// Linux appends fields to struct tcp_info. Use only the returned prefix,
+// leaving unavailable counters at -1, even on kernels without DSACK stats.
+priv fn tcp_info(fd: std.os.Fd, sender: bool, mut sample: Sample) needs { SocketFlags } {
+    if !std.os.linux() { return }
+    let info = TcpInfoBuffer { bytes: [0u8; 232] }
+    let len = std.os.SockLen { len: 232 }
+    let rc = SocketFlags.tcp_stats(fd.borrow().raw_fd(), std.os.IPPROTO_TCP, std.os.TCP_INFO,
+        mut info, mut len) ?? -1
+    if rc < 0 || len.len > 232 { return }
+    decode_tcp_info(info.bytes[0..len.len.to_u64()], sender, mut sample)
+}
+
+priv fn decode_tcp_info(data: [u8], sender: bool, mut sample: Sample) {
+    if !sender {
+        if data.len() >= 228 { sample.out_of_order_segments = std.bytes.load_u32_le(data, 224).to_i64() }
+        return
+    }
+    if data.len() < 104 { return }
+    sample.snd_mss = std.bytes.load_u32_le(data, 16).to_u64()
+    sample.unacked = std.bytes.load_u32_le(data, 24).to_u64()
+    sample.rtt_us = std.bytes.load_u32_le(data, 68).to_u64()
+    sample.rttvar_us = std.bytes.load_u32_le(data, 72).to_u64()
+    sample.snd_cwnd = std.bytes.load_u32_le(data, 80).to_u64() * sample.snd_mss
+    sample.retransmits = std.bytes.load_u32_le(data, 100).to_i64()
+    if data.len() >= 216 { sample.retransmitted_bytes = std.bytes.load_u64_le(data, 208).to_i64() }
+    if data.len() >= 220 { sample.dsack_dups = std.bytes.load_u32_le(data, 216).to_i64() }
+}
+
+priv const LOCAL_SEGMENT: u64 = 2048
+
+priv fn is_loopback(ip: std.sys.IpAddr) -> bool {
+    match ip {
+        .V4(v4) => (v4.addr >> 24) == 127,
+        .V6(v6) => v6.hi == 0 && v6.lo == 1,
+    }
+}
+
+priv fn local_bulk(p: Parameters) -> bool {
+    std.os.linux() && p.tcp && !p.controlled_buffers && p.time > 0 && p.bandwidth == 0 &&
+        p.len >= 131072 && p.len % LOCAL_SEGMENT == 0 && !p.copy_tx &&
+        p.window == 0 && p.MSS == 0 && p.fqrate == 0 && !p.nodelay && p.congestion.is_empty()
+}
+
+// TCP_MAXSEG is negotiated at connect time. Allow for the padded TCP
+// timestamp option if it was negotiated on the control connection.
+priv fn local_maxseg(ctrl: std.os.Fd) -> u64 needs { std.os.Libc } {
+    let info = std.os.SockValue { bytes: [0u8; 128] }
+    let len = std.os.SockLen { len: 128 }
+    let rc = std.os.Libc.getsockopt(ctrl.borrow().raw_fd(), std.os.IPPROTO_TCP, std.os.TCP_INFO,
+        mut info, mut len) ?? -1
+    if rc < 0 || len.len < 6 { return 0 }
+    if (info.bytes[5] & 1) != 0 { LOCAL_SEGMENT + 12 } else { LOCAL_SEGMENT }
+}
+
+priv fn open_connection(c: Config, addr: std.sys.SocketAddr, udp: bool, port: u64, data: bool, maxseg: u64) -> std.os.Fd from {}
+    needs { SocketFlags, std.sys.Net, std.sys.Dns, std.os.Libc, std.sys.Poll } fails { std.sys.IoError } {
+    let preconfigure = data && (c.params.MSS > 0 || c.params.window > 0 || maxseg > 0)
+    if !udp && c.bind_ip.is_empty() && port == 0 && c.device.is_empty() && !preconfigure {
+        let timeout = std.os.Timespec {
+            sec: (c.connect_ms / 1000).to_i64(),
+            nsec: ((c.connect_ms % 1000) * 1000000).to_i64(),
+        }
+        return std.sys.Net.connect(addr, .Some(timeout))?
+    }
+    let fd = std.sys.Net.socket(addr.family(), if udp { .Datagram } else { .Stream })?
+    errdefer std.sys.Net.close_quiet(move fd)
+    bind_device(fd, c.device)?
+    if preconfigure && !udp { configure_socket(fd, c.params, addr.is_v6())? }
+    if maxseg > 0 { option(fd, std.os.IPPROTO_TCP, 2, maxseg)? }
+    if !c.bind_ip.is_empty() || port > 0 {
+        let local = if !c.bind_ip.is_empty() { resolve_ip(c.bind_ip, port, if addr.is_v4() { 4 } else { 6 })? }
+            else if addr.is_v4() { std.sys.SocketAddr.unspecified(port.to_u16()) }
+            else { std.sys.SocketAddr.unspecified_v6(port.to_u16()) }
+        std.sys.Net.bind(fd, local)?
+    }
+    if udp {
+        std.sys.Net.connect_fd(fd, addr)?
+    } else {
+        std.sys.Net.set_nonblocking(fd, true)?
+        std.os.connect_fd(fd, addr) catch {
+            e => {
+                if e.code != std.os.EINPROGRESS { fail std.sys.io_of(e.code, "TCP connect") }
+                let poll = std.sys.Poll.open()?
+                defer std.sys.Poll.close(mut poll)?
+                register(fd, mut poll, 1, true)?
+                let events: Vec<std.sys.PollEvent> = []
+                if std.sys.Poll.wait(mut poll, mut events, .Some(c.connect_ms * 1000000))? == 0 {
+                    fail std.sys.io(.TimedOut, "TCP connect")
+                }
+            }
+        }
+        std.os.tcp_connect_finish(fd) catch { e => fail std.sys.io_of(e.code, "TCP connect") }
+    }
+    fd
+}
+
+priv fn udp_listen(addr: std.sys.SocketAddr) -> std.os.Fd from {}
+    needs { std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
+    let fd = std.sys.Net.socket(addr.family(), .Datagram)?
+    errdefer std.sys.Net.close_quiet(move fd)
+    option(fd, std.os.SOL_SOCKET, std.os.SO_REUSEADDR, 1)?
+    std.sys.Net.bind(fd, addr)?
+    fd
+}
+
+priv fn udp_join(fd: std.os.Fd, expected: std.sys.IpAddr, client: bool)
+    needs { std.sys.Net, std.sys.Clock, std.sys.Poll } fails { std.sys.IoError } {
+    let r = reader(fd)?
+    defer std.sys.Poll.close(mut r.poll)?
+    if client { std.sys.Net.send(fd, "9876")? }
+    let deadline = std.sys.Clock.now() + IDLE_NS
+    while receive(fd, mut r, deadline)? is .Some(peer) {
+        if peer.ip() != expected || r.buf.len() != 4 { continue }
+        if client {
+            if std.bytes.eq(r.buf, "6789") { return }
+        } else if std.bytes.eq(r.buf, "9876") {
+            std.sys.Net.connect_fd(fd, peer)?
+            return
+        }
+    }
+    fail std.sys.io(.TimedOut, "UDP stream handshake")
+}

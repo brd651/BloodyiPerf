@@ -1,0 +1,291 @@
+namespace bloodyiperf
+
+priv const PRODUCT_VERSION: str = "BloodyiPerf 1.6.0"
+
+priv const HELP: str = """
+BloodyiPerf measures UDP packet loss and UDP or TCP payload throughput.
+
+iperf3-compatible mode (TCP by default)
+  bloodyiperf -s [-1] [-B IP] [-p PORT]
+  bloodyiperf -c HOST [options]
+  bloodyiperf --local [options]
+
+  -s, --server        Listen for iperf3 control connections (default port 5201)
+  -1, --one-off       Serve one test, then exit
+  --server-max-duration N  Maximum requested session seconds
+  --server-bitrate-limit N Aggregate data rate cap including warm-up
+  --server-max-file-bytes N  Receiver file limit with -s -F (default 1G)
+  --idle-timeout N    Seconds between sessions
+  -c, --client HOST   Connect to a BloodyiPerf or iperf3 server
+  --local             Run both endpoints on loopback
+  -p, --port N        Server port
+  -B, --bind HOST     Local address or hostname
+  --bind-dev NAME     Bind sockets to a Linux network interface
+  -4, -6              Select IPv4 or IPv6
+  -u, --udp           UDP data streams, default 1 Mbit/s per stream
+  -P, --parallel N    1 to 32 streams per direction
+  --bidir, -R         Simultaneous bidirectional or reverse-only
+                      Bulk TCP sizes the task pool automatically.
+                      Set BLOOD_THREADS to override the runtime width.
+  -t, --time N        Seconds (default 10), exclusive with -n and -k
+  -n, --bytes N       Target bytes per direction
+  -k, --blockcount N  Target blocks per direction
+  -l, --length N      Block or datagram bytes (TCP 128K, UDP 1200)
+  -b, --bitrate N     Bits/s per stream, optional /burst, zero for unlimited
+  -O, --omit N        Warm-up seconds excluded from results
+  --latency-load      Probe idle, loaded and recovery RTT, jitter and loss
+                      Timed tests between BloodyiPerf peers, UDP on same port
+  --latency-graph SVG Save a new SVG overlay (implies --latency-load)
+  --discover-capacity Search for a sustainable rate with a persistent server
+                      TCP or UDP, -R or --bidir, -t per trial (default 3 s)
+  --capacity-start N  Starting bit/s per direction across all streams (10M)
+  --capacity-max N    Maximum bit/s per direction (100G)
+  --capacity-steps N  Search rounds before confirmation (default 20, max 40)
+  --capacity-loss N   Maximum UDP payload or probe loss percent (1)
+  --capacity-retrans N  Maximum TCP retransmitted byte percent (1)
+  --capacity-rtt N    Maximum P95 RTT increase in milliseconds (10)
+  --capacity-jitter N Maximum probe jitter in milliseconds (5)
+  --capacity-graph HTML  New offline interactive report, enables discovery
+BloodyiPerf diagnostics (use a persistent BloodyiPerf server or --local)
+  --discover-mtu        Find the largest delivered unfragmented IP packet
+  --mtu-max BYTES       Set search ceiling, 64..65535 (default 65535)
+  --packet-sizes LIST   Sweep IP sizes, e.g. 64,512,1400,1500,9000
+  --soak SECONDS        Repeat load windows (-t 300 by default) for up to 7 days
+  --history JSON,JSON   Compare saved runs to the first, no -c or --local
+  --metric NAME         History metric, e.g. "P95 RTT (ms)"
+  --max-drop-pct N      Fail on larger drop (10 by default)
+  --max-rise-pct N      Fail on larger increase
+  --microburst LIST     Sweep UDP burst lengths in packets, e.g. 1,8,64,256
+  --fairness            Compare streams and Jain index (-P 4 by default)
+  --qos LIST            Concurrent UDP classes, e.g. CS0,AF41,EF
+  --profile LIST        voip,video,gaming,streaming,file or all
+  --one-way             Measure directional delays on synchronized clocks
+  --clock-error-us N    Combined clock uncertainty, required on remote tests
+  --failover            Track probe outages and session survival during -t
+  --connections N       Time 1..10000 verified TCP connection attempts
+  --mesh IP,IP          Test each directed pair of explicitly enabled agents
+  --mesh-controller IP  Authorize controller on -s -B IP with --mesh-peers LIST
+  --dashboard JSON,...  Combine saved runs, requires --graph and no client role
+  --optimize-streams    Test 1..32 streams, minimize CPU at 95% of peak
+  --stream-sweep LIST   Test selected counts, e.g. 1,2,4,8,16
+  --tcp-timeline        Sample TCP senders every -i seconds (default 1)
+  --optimize-buffers    Test auto and 64K..4M TCP buffer requests
+  --window-sweep LIST   Choose requests, e.g. auto,64K,256K,1M
+  --udp-sequence        Audit loss runs, duplicates and reordering
+  --compare-cc          Compare locally available TCP congestion controls
+  --cc-sweep LIST       Choose algorithms, e.g. reno,cubic,bbr
+  --discover-pps        Search for a repeatable UDP packet rate
+  --pps-start N         First packets/s per stream (1000)
+  --pps-max N           Ceiling per stream (100000), supports K/M
+  --pps-loss PCT        Maximum payload loss per direction (1)
+  --pps-steps N         Maximum search rounds (16, plus confirmation)
+  --duplex-penalty      Compare isolated and simultaneous directions
+  --dual-stack          Compare IPv4 and IPv6 to the same host
+  --ipv6-peer HOST      Specify the IPv6 endpoint separately for -c HOST
+  --latency-budget      Check RTT deadlines (1,5,10,20,50 ms)
+  --deadlines-ms LIST   Choose up to 32 RTT deadlines in milliseconds
+  --sla RATE,MS,MS,PCT  Minimum bit/s, maximum P95 RTT, jitter and loss %
+  --graph HTML          New offline interactive report for a diagnostic mode
+  -J                    Machine-readable report (also works with --graph)
+
+Reporting and socket options
+  -i, --interval N    Reporting seconds (0 disables periodic reports)
+  -J, --json          JSON summary, or --json-stream for live events
+  -f, --format UNIT   k/m/g/t for bits/s or K/M/G/T for bytes/s
+  -F, --file PATH     Single TCP file source or new receiver file
+  -Z, --zerocopy      Request sendfile even outside bulk TCP worker tests
+  --copy-tx           Use ordinary TCP sends for synthetic data
+  --skip-rx-copy      Discard received TCP payload with MSG_TRUNC
+  -C, --congestion A  Select a Linux TCP congestion control algorithm
+  -w, --window N      Set send and receive socket buffers
+  -N, --no-delay      Disable Nagle's algorithm
+  -M, --set-mss N     Request TCP maximum segment size
+  -S, --tos N         Traffic class, or --dscp CODE (numeric or symbolic)
+  -T, --title TEXT    Label output
+  -V, --verbose       Show startup details
+  -v, --version       Show version
+
+See man bloodyiperf and man bloodyiperf-monitor for options and examples.
+
+Original BloodyiPerf protocol (UDP by default)
+  bloodyiperf [loopback] [options]
+  bloodyiperf listen [IP:PORT] [--tcp]
+  bloodyiperf send IP:PORT [options]
+
+  --tcp             Use TCP on both endpoints (default UDP)
+  -h, --help        Show this help
+
+UDP options
+  --count N         Packets to send, 1 to 10000000 (default 50000)
+  --size N          UDP payload bytes, 24 to 65507 (default 1200)
+  --pps N           Target packets/s, 0 for unpaced (default 0 locally, 10000 for send)
+
+TCP options for loopback and send
+  -P, --parallel N  Concurrent streams per direction, 1 to 32 (default 1)
+  --bidir           Transfer in both directions simultaneously
+  -R, --reverse     Transfer from server to client only
+  -t, --time N      Run for 1 to 3600 seconds (default 5)
+  --count N         Transfer 1 to 10000000 blocks per stream instead of timing the run
+  --size N          Block size in bytes, 1 to 1048576 (default 65536)
+
+The listener handles one run and defaults to 127.0.0.1:5202.
+Use [IPv6]:PORT for IPv6. Test only networks you have permission to use.
+"""
+
+@derive(Copy, Eq)
+priv enum Action {
+    Loopback,
+    Listen(std.sys.SocketAddr),
+    Send(std.sys.SocketAddr),
+    Help,
+}
+
+priv struct Options {
+    action: Action = .Loopback,
+    plan: Plan = Plan {},
+    pps: u64 = 0,
+    tcp: Option<TcpPlan> = .None,
+}
+
+priv struct Usage { message: str }
+
+priv fn address(s: str) -> std.sys.SocketAddr fails { Usage } {
+    let addr = std.sys.SocketAddr.parse(s) catch {
+        std.Malformed { .. } => fail Usage { message: "expected IP:PORT, got '$s'" }
+    }
+    if addr.port() == 0 { fail Usage { message: "port must be greater than zero" } }
+    addr
+}
+
+priv fn parse_action(args: Vec<str>) -> (Action, u64) fails { Usage } {
+    if args.is_empty() { return (.Loopback, 0) }
+    if args[0] == "listen" {
+        if args.len() > 2 { fail Usage { message: "listen takes only an optional bind address and --tcp" } }
+        let addr = if args.len() == 2 { address(args[1])? } else { std.sys.SocketAddr.localhost(5202) }
+        return (.Listen(addr), args.len())
+    }
+    if args[0] == "send" {
+        if args.len() < 2 { fail Usage { message: "send requires a receiver IP:PORT" } }
+        return (.Send(address(args[1])?), 2)
+    }
+    (.Loopback, if args[0] == "loopback" { 1 } else { 0 })
+}
+
+priv fn parse(raw: Vec<str>) -> Options fails { Usage } {
+    if raw.contains("--help") || raw.contains("-h") { return Options { action: .Help } }
+    let tcp = raw.contains("--tcp")
+    let args = [arg.clone() for arg in raw if arg != "--tcp"]
+    let (action, i) = parse_action(args)?
+    let opts = Options { action }
+    if !tcp && action is .Send(_) { opts.pps = 10000 }
+    let test_plan = TcpPlan {}
+    if args.contains("--count") && (args.contains("--time") || args.contains("-t")) {
+        fail Usage { message: "choose either --time or --count" }
+    }
+    while i < args.len() {
+        let flag = args[i]
+        i += 1
+        if flag == "--bidir" || flag == "-R" || flag == "--reverse" {
+            if !tcp { fail Usage { message: "$flag requires --tcp" } }
+            if test_plan.direction != .Forward {
+                fail Usage { message: "choose one TCP direction option" }
+            }
+            test_plan.direction = if flag == "--bidir" { .Both } else { .Reverse }
+            continue
+        }
+        let parallel = flag == "--parallel" || flag == "-P"
+        let timed = flag == "--time" || flag == "-t"
+        if (parallel || timed) && !tcp { fail Usage { message: "$flag requires --tcp" } }
+        if flag == "--pps" && tcp { fail Usage { message: "--pps is only available for UDP" } }
+        if flag != "--count" && flag != "--size" && flag != "--pps" && !parallel && !timed {
+            fail Usage { message: "unknown argument '$flag'" }
+        }
+        if i == args.len() { fail Usage { message: "missing value for $flag" } }
+        let n = std.num.parse_u64(args[i]) catch {
+            std.Malformed { .. } | std.Overflow { .. } => fail Usage { message: "expected an unsigned integer for $flag" }
+        }
+        if parallel { test_plan.parallel = n }
+        if timed { test_plan.seconds = n }
+        if flag == "--count" {
+            if tcp {
+                test_plan.count = n
+                test_plan.seconds = 0
+            } else { opts.plan.count = n }
+        }
+        if flag == "--size" {
+            if tcp { test_plan.size = n } else { opts.plan.size = n }
+        }
+        if flag == "--pps" { opts.pps = n }
+        i += 1
+    }
+    if tcp {
+        if !valid_tcp(test_plan) { fail Usage { message: "TCP settings out of range" } }
+        opts.tcp = .Some(test_plan)
+    } else if !valid(opts.plan) {
+        fail Usage { message: "packet count or payload size is out of range" }
+    }
+    opts
+}
+
+priv fn run(opts: Options)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    if opts.tcp is .Some(p) {
+        let result = match opts.action {
+            .Help => return std.sys.Stdio.write_out("$HELP\n")?,
+            .Loopback => tcp_loopback(p)?,
+            .Send(addr) => tcp_client(addr, p)?,
+            .Listen(addr) => {
+                let fd = std.sys.Net.listen(addr, std.sys.ListenOptions {})?
+                defer std.sys.Net.close_quiet(move fd)
+                std.sys.Stdio.write_out("Listening on ${addr.text()} for one TCP test\n")?
+                tcp_server(fd, 0)?
+            }
+        }
+        return std.sys.Stdio.write_out(tcp_summary(result))?
+    }
+    let result = match opts.action {
+        .Help => return std.sys.Stdio.write_out("$HELP\n")?,
+        .Loopback => loopback(opts.plan, opts.pps)?,
+        .Send(addr) => send(addr, opts.plan, opts.pps)?,
+        .Listen(addr) => {
+            let fd = std.sys.bind_udp(addr)?
+            defer std.sys.Net.close_quiet(move fd)
+            std.sys.Stdio.write_out("Listening on ${addr.text()} for one UDP test\n")?
+            serve(fd, 0)?
+        }
+    }
+    std.sys.Stdio.write_out(summary(result))?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        try {
+            let args = std.os.args()
+            if args.contains("-v") || args.contains("--version") {
+                std.sys.Stdio.write_out("$PRODUCT_VERSION\n")?
+            } else if args.contains("--help") || args.contains("-h") {
+                std.sys.Stdio.write_out("$HELP\n")?
+            } else if args.contains("-s") || args.contains("--server") || args.contains("-c") ||
+                args.contains("--client") || args.contains("--mesh") || args.contains("--dashboard") || args.contains("--history") || args.contains("--local") {
+                let config = parse_config(args)?
+                provide { PoolStartup } { prepare_pool(config) }
+                run_iperf(config)?
+            } else {
+                run(parse(args)?)?
+            }
+            0
+        } catch {
+            Usage { message } => {
+                std.sys.Stdio.eprintln("BloodyiPerf: $message\n\n$HELP")
+                2
+            }
+            std.sys.IoError { path, kind } => {
+                let context = if path.is_empty() { "BloodyiPerf" } else { "BloodyiPerf ($path)" }
+                if path == "diagnostic failed, see report" { std.sys.Stdio.eprintln("BloodyiPerf diagnostic failed. See the saved results.") }
+                else { std.sys.Stdio.eprintln("$context: ${kind.message()}") }
+                1
+            }
+        }
+    }
+}

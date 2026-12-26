@@ -1,0 +1,399 @@
+namespace bloodyiperf
+
+priv struct LabOptions {
+    mode: str = "",
+    pps: PpsOptions = PpsOptions {},
+    v6_host: str = "",
+    thresholds: Vec<f64> = [],
+    sla: ServiceTargets = ServiceTargets {},
+    parallel_set: bool = false,
+    names: Vec<str> = [],
+    peers: Vec<str> = [],
+    controller: str = "",
+    sized: bool = false,
+    rated: bool = false,
+    graph: str = "",
+    limit: u64 = 65535,
+    values: Vec<u64> = [],
+    duration: u64 = 0,
+    attempts: u64 = 0,
+    clock_us: u64 = std.u64.MAX,
+    files: Vec<str> = [],
+    drop: f64 = -1.0,
+    rise: f64 = -1.0,
+    metric_name: str = "",
+}
+
+priv fn select_lab(mut lab: LabOptions, name: str) fails { Usage } {
+    if !lab.mode.is_empty() && lab.mode != name { fail Usage { message: "choose one diagnostic mode" } }
+    lab.mode = name.clone()
+}
+
+priv fn lab_numbers(value: str, low: u64, high: u64) -> Vec<u64> fails { Usage } {
+    let numbers: Vec<u64> = []
+    for part in value.split(",") {
+        let n = quantity(part, 1)?
+        if n < low || n > high || numbers.contains(n) || numbers.len() >= 32 {
+            fail Usage { message: "use up to 32 unique values in $low..$high" }
+        }
+        numbers.push(n)
+    }
+    numbers
+}
+
+priv fn lab_defaults(mut c: Config, mut p: Parameters, sized: bool, rated: bool, limits: u64) fails { Usage } {
+    let mode = c.lab.mode
+    if mode != "History" && (c.lab.drop >= 0.0 || c.lab.rise >= 0.0 || !c.lab.metric_name.is_empty()) {
+        fail Usage { message: "use --history for comparison thresholds" }
+    }
+    if !c.lab.peers.is_empty() || !c.lab.controller.is_empty() {
+        if !c.server || c.lab.peers.is_empty() || c.lab.controller.is_empty() || c.bind_ip.is_empty() || !c.file.is_empty() {
+            fail Usage { message: "mesh agents need -s -B IP --mesh-controller IP --mesh-peers IP,IP without -F" }
+        }
+        let _ = std.sys.SocketAddr.parse_ip(c.lab.controller, 0) catch { _ => fail Usage { message: "use a numeric controller IP" } }
+        let _ = std.sys.SocketAddr.parse_ip(c.bind_ip, 0) catch { _ => fail Usage { message: "use a numeric agent bind IP" } }
+        check_nodes(c.lab.peers, c.port, 1)?
+    }
+    if mode.is_empty() {
+        if !c.lab.graph.is_empty() { fail Usage { message: "--graph needs a diagnostic mode" } }
+        return
+    }
+    if c.server || c.discover || c.lines || p.time == 0 || !c.file.is_empty() || c.cport != 0 ||
+        !c.latency_graph.is_empty() || (!c.lab.graph.is_empty() && c.lab.graph == c.logfile) {
+        fail Usage { message: "use one timed diagnostic with -J or text output and separate --graph and --logfile paths" }
+    }
+    if limits == 0 { p.time = 1 }
+    if mode == "Dashboard" && c.lab.graph.is_empty() { fail Usage { message: "provide --graph for the dashboard" } }
+    if mode == "Mesh" {
+        check_nodes(c.lab.names, c.port, 2)?
+        if p.reverse || p.bidirectional || p.parallel != 1 || p.omit > 0 || p.latency_load || sized || p.time > 60 ||
+            (rated && (p.bandwidth == 0 || p.burst != 0)) {
+            fail Usage { message: "mesh tests use one paced stream per ordered pair, -t 1..60 and -b RATE" }
+        }
+        if !rated { p.bandwidth = 10000000 }
+        if !p.udp { p.len = 16384 }
+    }
+    if mode == "Stream optimizer" {
+        if c.lab.parallel_set { fail Usage { message: "choose stream counts with --stream-sweep, omit -P" } }
+        if c.lab.values.is_empty() {
+            for i in 1..(MAX_PARALLEL + 1) { c.lab.values.push(i) }
+        }
+        // Reserve the pool for the largest trial once, before opening sockets.
+        for count in c.lab.values { p.parallel = std.num.max(p.parallel, count) }
+        p.monitor_sockets = true
+    }
+    if mode == "TCP timeline" {
+        if p.udp || c.interval == 0 || c.interval % 1000000 != 0 {
+            fail Usage { message: "use TCP and -i 0.1..60 seconds in whole milliseconds" }
+        }
+        if limits == 0 { p.time = 5 }
+        p.timeline_ms = c.interval / 1000000
+        p.live_tcp = !c.json
+        if p.time > 3600 || p.time * 1000 > p.timeline_ms * 3600 { fail Usage { message: "limit TCP traces to 3600 intervals" } }
+    }
+    if mode == "Buffer optimizer" {
+        p.controlled_buffers = true
+        if p.udp || p.window != 0 { fail Usage { message: "use TCP without -w for buffer optimization" } }
+        if c.lab.values.is_empty() { c.lab.values = buffer_values("auto,64K,128K,256K,512K,1M,2M,4M")? }
+        p.monitor_sockets = true
+    }
+    if mode == "UDP sequence" {
+        p.udp = true
+        p.tcp = false
+        p.sequence = true
+        p.drain_udp = true
+        p.udp_counters_64bit = 1
+        if !rated { p.bandwidth = 10000000 }
+        if !sized { p.len = 1200 }
+        if !valid_sequence(p) {
+            fail Usage { message: "use one paced UDP stream per direction without -O or bursts, up to 10 million packets per direction" }
+        }
+    }
+    if mode == "Congestion control" {
+        if p.udp || !p.congestion.is_empty() || c.lab.names.len() > 16 {
+            fail Usage { message: "use up to 16 TCP algorithms without -C" }
+        }
+        let seen: Vec<str> = []
+        for name in c.lab.names {
+            if name.is_empty() || name.len() > 15 || seen.contains(name) { fail Usage { message: "invalid or repeated congestion control" } }
+            seen.push(name.clone())
+        }
+    }
+    if mode == "Packet rate" {
+        let options = c.lab.pps
+        let size = if sized { p.len } else { 1200u64 }
+        if rated || options.steps == 0 || options.steps > 40 || options.start == 0 || options.start > options.ceiling ||
+            options.ceiling > 1000000000 || size > MAX_SIZE || options.ceiling * 8 * size > 10000000000000 {
+            fail Usage { message: "use 0 < start <= max <= 1G packets/s, up to 10T bit/s per stream, 1..40 steps and no -b" }
+        }
+        p.udp = true
+        p.tcp = false
+        p.udp_counters_64bit = 1
+        p.drain_udp = true
+    }
+    if mode == "Duplex penalty" {
+        if p.reverse || p.bidirectional { fail Usage { message: "duplex comparison already tests both directions" } }
+        p.bidirectional = true
+    }
+    if mode == "Dual stack" {
+        if c.local_run && !c.lab.v6_host.is_empty() { fail Usage { message: "--ipv6-peer needs -c HOST" } }
+        if c.family != 0 || !c.bind_ip.is_empty() { fail Usage { message: "dual stack needs both families, omit -4, -6 and -B" } }
+        p.latency_load = true
+    }
+    if mode == "RTT deadlines" || mode == "SLA" {
+        if limits == 0 { p.time = 5 }
+        p.latency_load = true
+        if mode == "RTT deadlines" && c.lab.thresholds.is_empty() { c.lab.thresholds = [1.0, 5.0, 10.0, 20.0, 50.0] }
+        if mode == "SLA" && p.udp { p.drain_udp = true }
+    }
+    if mode == "Connections" {
+        if c.lab.attempts == 0 || c.lab.attempts > 10000 || p.udp || p.bidirectional || p.reverse ||
+            p.parallel != 1 || limits > 0 || rated || sized || p.latency_load {
+            fail Usage { message: "use --connections 1..10000 without load options" }
+        }
+        p.connect_only = true
+    }
+    if mode == "One-way delay" || mode == "Failover" {
+        if limits == 0 { p.time = if mode == "Failover" { 30 } else { 5 } }
+        if mode == "One-way delay" {
+            if c.local_run && c.lab.clock_us == std.u64.MAX { c.lab.clock_us = 0 }
+            if c.lab.clock_us > 10000000 { fail Usage { message: "provide the combined clock uncertainty with --clock-error-us 0..10000000" } }
+            p.one_way = true
+        }
+        p.latency_load = true
+        if !rated && p.tcp { p.bandwidth = 10000000 }
+        if !sized && p.tcp { p.len = 16384 }
+    }
+    if mode == "QoS" {
+        if c.lab.names.len() < 2 || c.lab.names.len() > MAX_PARALLEL || c.lab.parallel_set || p.TOS != 0 {
+            fail Usage { message: "QoS uses one stream per DSCP, specify 2..32 classes without -P or --dscp" }
+        }
+        p.parallel = c.lab.names.len()
+        for name in c.lab.names {
+            let code = traffic_class(name, true)?
+            if p.classes.contains(code) { fail Usage { message: "duplicate DSCP" } }
+            p.classes.push(code)
+        }
+        p.udp = true
+        p.tcp = false
+    }
+    if mode == "Profiles" {
+        if p.udp || c.lab.names.len() > 5 { fail Usage { message: "profiles select their own protocol, use up to five names" } }
+        c.lab.sized = sized
+        c.lab.rated = rated
+        if c.lab.names.len() == 1 && c.lab.names[0] == "all" {
+            c.lab.names = ["voip", "video", "gaming", "streaming", "file"]
+        }
+        for name in c.lab.names {
+            let trial = profile_params(p, c.lab, name)
+            if trial.len == 0 || !valid_parameters(trial) { fail Usage { message: "unknown profile or incompatible settings for $name" } }
+        }
+    }
+    if mode == "Microburst" {
+        if rated && (p.bandwidth == 0 || p.burst != 0) { fail Usage { message: "microbursts need a positive -b without /burst" } }
+        p.udp = true
+        p.tcp = false
+    }
+    if mode == "Fairness" {
+        if !c.lab.parallel_set { p.parallel = 4 }
+        if p.parallel < 2 { fail Usage { message: "fairness needs at least two streams" } }
+    }
+    if mode == "Soak" {
+        if limits == 0 { p.time = 300 }
+        if c.lab.duration == 0 || c.lab.duration > 604800 || p.time > 3600 || c.lab.duration > p.time * 10000 {
+            fail Usage { message: "use 1..604800 soak seconds across at most 10000 sessions" }
+        }
+        p.latency_load = true
+    }
+    if mode == "MTU" {
+        if sized || c.lab.limit < 64 || c.lab.limit > 65535 { fail Usage { message: "use --packet-sizes and --mtu-max 64..65535" } }
+        if c.lab.values.is_empty() { c.lab.values = [64, 512, 1400, 1500, 9000] }
+        p.udp = true
+        p.tcp = false
+    }
+    if p.udp {
+        if !sized { p.len = 1200 }
+        if !rated { p.bandwidth = 10000000 }
+    }
+}
+
+@derive(std.Json)
+priv struct Reading {
+    name: str,
+    value: f64,
+}
+
+@derive(std.Json)
+priv struct LabRow {
+    group: str,
+    label: str,
+    status: str = "Measured",
+    metrics: Vec<Reading> = [],
+}
+
+// Keep comparison inputs separate from labels, timestamps and measured results.
+@derive(std.Json)
+priv struct TestSettings {
+    params: Parameters,
+    duration: u64 = 0,
+    mtu_limit: u64 = 0,
+    clock_bound: u64 = 0,
+    limits: Vec<f64> = [],
+}
+
+priv fn settings_for(p: Parameters) -> TestSettings {
+    let params = p.clone()
+    params.client_version = ""
+    params.extra_data = ""
+    params.get_server_output = 0
+    params.live_tcp = false
+    TestSettings { params }
+}
+
+priv fn lab_settings(c: Config) -> TestSettings {
+    let s = settings_for(c.params)
+    s.duration = c.lab.duration
+    if c.lab.mode == "MTU" { s.mtu_limit = c.lab.limit }
+    if c.lab.mode == "One-way delay" { s.clock_bound = c.lab.clock_us }
+    if c.lab.mode == "Packet rate" {
+        let p = c.lab.pps
+        s.limits = [p.start.to_f64(),p.ceiling.to_f64(),p.loss,p.steps.to_f64()]
+    }
+    if c.lab.mode == "SLA" {
+        let a = c.lab.sla
+        s.limits = [a.bps.to_f64(),a.rtt,a.jitter,a.loss]
+    }
+    s
+}
+
+@derive(std.Json)
+priv struct LabReport {
+    setup: Option<TestSettings> = .None,
+    version: str = PRODUCT_VERSION,
+    feature: str,
+    axis: str,
+    target: str,
+    started: str,
+    protocol: str,
+    passed: bool = true,
+    recommendation: str = "",
+    streams: u64 = 1,
+    load_seconds: u64 = 0,
+    mtu: Vec<MtuPath> = [],
+    notes: Vec<str> = [],
+    rows: Vec<LabRow> = [],
+}
+
+priv fn metric(mut row: LabRow, name: str, value: f64) {
+    row.metrics.push(Reading { name: name.clone(), value })
+}
+
+priv fn active_side(p: Parameters, up: bool) -> bool { p.bidirectional || up != p.reverse }
+priv fn side_label(up: bool) -> str { if up { "Upload" } else { "Download" } }
+
+priv fn lab_trial(c: Config) -> Config {
+    let t = c.clone()
+    t.json = true
+    t.interval = 0
+    t
+}
+
+priv fn rss_mib() -> f64 needs { std.sys.Fs } {
+    let status = std.sys.Fs.read_text("/proc/self/status") ?? ""
+    for line in status.lines() {
+        if line.starts_with("VmRSS:") {
+            let parts = std.text.split_whitespace(line)
+            if parts.len() > 1 { return (std.num.parse_f64(parts[1]) ?? 0.0) / 1024.0 }
+        }
+    }
+    0.0
+}
+
+priv fn resources(mut row: LabRow, cpu: f64, rss: f64) {
+    if cpu >= 0.0 { metric(mut row, "CPU (%)", cpu) }
+    if rss > 0.0 { metric(mut row, "RSS (MiB)", rss) }
+}
+
+priv fn rate_row(m: Measurement, up: bool, label: str) -> LabRow {
+    let row = LabRow { group: side_label(up), label: label.clone() }
+    let rx = totals(m, true, up, false)
+    let tx = totals(m, true, up, true)
+    metric(mut row, "Received (Mbit/s)", rx.bits_per_second / 1e6)
+    metric(mut row, "Sent (Mbit/s)", tx.bits_per_second / 1e6)
+    if m.start.udp {
+        metric(mut row, "Packets/s", rx.bits_per_second / 8.0 / m.start.len.to_f64())
+        if rx.lost_percent >= 0.0 { metric(mut row, "Loss (%)", rx.lost_percent) }
+        if rx.jitter_ms >= 0.0 { metric(mut row, "Jitter (ms)", rx.jitter_ms) }
+    } else if tx.retransmits >= 0 { metric(mut row, "Retransmits", tx.retransmits.to_f64()) }
+    if m.latency_load is .Some(l) {
+        if l.loaded.p95_ms >= 0.0 { metric(mut row, "P95 RTT (ms)", l.loaded.p95_ms) }
+        metric(mut row, "Probe loss (%)", l.loaded.loss_percent)
+    }
+    resources(mut row, m.local.cpu_util_total, m.local.rss_sample_mib)
+    if m.local.cpu_util_total > 0.0 {
+        metric(mut row, "Mbit/s per CPU core", rx.bits_per_second / 10000.0 / m.local.cpu_util_total)
+    }
+    row
+}
+
+priv fn lab_output(c: Config, reports: Vec<LabReport>) needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let body = if reports.len() == 1 { std.json.encode(reports[0]) } else { std.json.encode(reports) }
+    if !c.lab.graph.is_empty() {
+        let file = std.sys.Fs.open(c.lab.graph, .CreateNew)?
+        defer std.sys.Fs.close_quiet(move file)
+        std.sys.Fs.write_all(file, lab_html(body))?
+    }
+    if c.json { output(c, "$body\n")?; return }
+    for report in reports {
+        output(c, "${report.feature} · ${report.target} · ${report.protocol}\n")?
+        for note in report.notes { output(c, "$note\n")? }
+        for row in report.rows {
+            let text = "${row.group}  ${report.axis} ${row.label}  ${row.status}"
+            for item in row.metrics { text.push("  ${item.name} ${fixed(item.value)}") }
+            output(c, "$text\n")?
+        }
+    }
+}
+
+priv fn run_lab(c: Config, addr: std.sys.SocketAddr)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    if !c.lab.graph.is_empty() && std.sys.Fs.exists(c.lab.graph)? {
+        fail std.sys.io(.Exists, "choose a new --graph file")
+    }
+    if c.lab.mode == "Dashboard" {
+        lab_output(c, load_reports(c.lab.files)?)?
+        return
+    }
+    let report = LabReport {
+        feature: c.lab.mode.clone(), axis: "IP bytes", started: std.time.format_rfc3339(std.sys.Clock.wall()),
+        target: if c.local_run { "Loopback" } else { addr.text() },
+        protocol: if c.params.udp { "UDP" } else { "TCP" },
+    }
+    report.streams = c.params.parallel
+    if c.lab.mode != "History" { report.setup = .Some(lab_settings(c)) }
+    if c.lab.mode != "Connections" && c.lab.mode != "History" { report.load_seconds = c.params.time }
+    if c.local_run { report.target = if addr.is_v6() { "IPv6 loopback" } else { "IPv4 loopback" } }
+    if c.lab.mode == "TCP timeline" { trace_tcp(c, addr, mut report)? }
+    if c.lab.mode == "Stream optimizer" || c.lab.mode == "Buffer optimizer" { optimize_trials(c, addr, mut report)? }
+    if c.lab.mode == "UDP sequence" { sequence_trials(c, addr, mut report)? }
+    if c.lab.mode == "Congestion control" { congestion_trials(c, addr, mut report)? }
+    if c.lab.mode == "Packet rate" { pps_trials(c, addr, mut report)? }
+    if c.lab.mode == "Duplex penalty" { duplex_trials(c, addr, mut report)? }
+    if c.lab.mode == "Dual stack" { family_trials(c, mut report) }
+    if c.lab.mode == "RTT deadlines" || c.lab.mode == "SLA" { service_trials(c, addr, mut report)? }
+    if c.lab.mode == "MTU" { mtu_trials(c, addr, mut report)? }
+    if c.lab.mode == "Soak" { soak_trials(c, addr, mut report)? }
+    if c.lab.mode == "Microburst" { burst_trials(c, addr, mut report)? }
+    if c.lab.mode == "Profiles" { profile_trials(c, addr, mut report)? }
+    if c.lab.mode == "Fairness" || c.lab.mode == "QoS" { stream_trials(c, addr, mut report)? }
+    if c.lab.mode == "One-way delay" || c.lab.mode == "Failover" { timing_trials(c, addr, mut report)? }
+    if c.lab.mode == "Connections" { connection_trials(c, addr, mut report) }
+    if c.lab.mode == "History" { history_trials(c, mut report)? }
+    else if c.lab.mode == "Mesh" { mesh_trials(c, mut report)? }
+    else if c.local_run { report.notes.push("CPU and resident memory cover both endpoints in this process.") }
+    let passed = report.passed
+    lab_output(c, [report])?
+    if !passed { fail std.sys.io(.Invalid, "diagnostic failed, see report") }
+}

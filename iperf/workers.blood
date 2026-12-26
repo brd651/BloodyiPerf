@@ -1,0 +1,276 @@
+namespace bloodyiperf
+
+// One writer per counter. The coordinator reads counters without putting a
+// mutex on the hot path. Each reader owns its receive buffer. Writers
+// share one immutable block for the whole test.
+priv struct Workers {
+    send_chunk: u64 = 0,
+    started: std.sync.Atomic<bool> = std.sync.Atomic.new(false),
+    stop: std.sync.Atomic<bool> = std.sync.Atomic.new(false),
+    joined: std.sync.Atomic<bool> = std.sync.Atomic.new(false),
+    bytes: Vec<std.sync.Atomic<u64>> = [],
+}
+
+priv fn stop_workers(w: Workers) {
+    w.stop.store(true, .Release)
+}
+
+// A send already in progress can still publish bytes after the stop flag.
+// The group acknowledges only after all stream tasks have returned.
+priv fn join_counters(w: Workers) needs { std.sys.Clock } {
+    stop_workers(w)
+    while !w.joined.load(.Acquire) { std.sys.Clock.sleep(std.time.nanos(50000)) }
+}
+
+// Only used inside the scoped SIGPIPE guard for Linux loopback. Each
+// sender uses its own offset into the shared, mirrored payload. Preserve
+// any progress Linux reports through the offset on a short transfer.
+priv fn send_loopback(fd: std.os.Fd, file: std.os.Fd, offset: u64, size: u64) -> u64
+    needs { SocketFlags } fails { std.sys.IoError } {
+    let pos = offset.to_i64()
+    let n = SocketFlags.send_file_part(fd.borrow().raw_fd(), file.borrow().raw_fd(), mut pos, size) catch {
+        e => {
+            if pos > offset.to_i64() { return pos.to_u64() - offset }
+            fail std.sys.io_of(e.code, "sendfile")
+        }
+    }
+    n.to_u64()
+}
+
+priv fn stream_worker(fd: std.os.Fd, i: u64, p: Parameters, client: bool, w: Workers,
+    tx: std.bytes.Bytes, files: [std.os.Fd])
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
+    errdefer stop_workers(w)
+    let writer = upload(p, i) == client
+    let poll = std.sys.Poll.open()?
+    defer std.sys.Poll.close(mut poll)?
+    let events: Vec<std.sys.PollEvent> = []
+    register(fd, mut poll, 1, writer)?
+    let rx = std.bytes.Bytes.with_capacity(if writer || p.skip_rx_copy == 1 { 0 } else { p.len })
+    let count: u64 = 0
+    while !w.started.load(.Acquire) {
+        if w.stop.load(.Acquire) { return }
+        std.sys.Clock.sleep(std.time.millis(1))
+    }
+    while !w.stop.load(.Acquire) {
+        let result = if writer && files.len() > 0 {
+                let offset = count % p.len
+                if w.send_chunk > 0 { try send_loopback(fd, files[0], offset, w.send_chunk) }
+                else { try std.sys.Net.sendfile(fd, files[0], offset, p.len - offset) }
+            } else if writer { try std.sys.Net.send_from(fd, tx, 0) }
+            else if p.skip_rx_copy == 1 { try discard_tcp(fd, tx) }
+            else { rx.clear(); try std.sys.Net.recv_upto(fd, mut rx, p.len) }
+        match result {
+            .Ok(n) => {
+                if n == 0 { fail std.sys.io(.UnexpectedEof, "TCP worker") }
+                count += n
+                write_bytes(w, i, count)
+            }
+            .Err(e) => {
+                if e.is_interrupted() { continue }
+                if e.kind != .WouldBlock { fail e }
+                let _ = std.sys.Poll.wait(mut poll, mut events, .Some(2000000))?
+            }
+        }
+    }
+}
+
+// Linux SO_RCVLOWAT controls when poll wakes a reader. Continue doing
+// nonblocking reads of at most -l bytes, including after the 2 ms poll
+// timeout. A slow connection can therefore make progress below this mark.
+priv fn receive_batch(p: Parameters) -> u64 {
+    if p.controlled_buffers || p.window != 0 || p.fqrate != 0 { return 0 }
+    std.num.min(p.len * 4, 524288)
+}
+
+// An anonymous file supplies the same read-only random block to parallel
+// sendfile calls. Each call specifies its own offset. No filesystem path,
+// persistent file or additional per-stream copy is needed.
+priv fn memory_payload(tx: std.bytes.Bytes, mirror: bool) -> std.os.Fd from {}
+    needs { SocketFlags, std.sys.Fs } fails { std.sys.IoError } {
+    let raw = SocketFlags.memory_file(c"bloodyiperf", 1) catch {
+        e => fail std.sys.io_of(e.code, "memfd_create")
+    }
+    let file = std.os.from_raw(raw)
+    errdefer std.sys.Fs.close_quiet(move file)
+    std.sys.Fs.write_all(file, tx)?
+    // A short write may leave the next send anywhere in the block. Mirror
+    // it once so even a wrapping send can use one contiguous file range.
+    if mirror { std.sys.Fs.write_all(file, tx)? }
+    file
+}
+
+priv fn share_payload(p: Parameters, tx: std.bytes.Bytes, mirror: bool, mut files: Vec<std.os.Fd>)
+    needs { SocketFlags, std.sys.Fs } fails { std.sys.IoError } {
+    if p.copy_tx || (!mirror && p.zerocopy == 0 && (p.parallel == 1 || p.len < 32768)) { return }
+    let file = memory_payload(tx, mirror) catch {
+        e => {
+            if p.zerocopy == 1 { fail e }
+            return
+        }
+    }
+    files.push_linear(move file)
+}
+
+priv fn workers(fds: [std.os.Fd], p: Parameters, client: bool, w: Workers, tx: std.bytes.Bytes,
+    files: [std.os.Fd])
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { std.sys.IoError } {
+    defer w.joined.store(true, .Release)
+    if w.send_chunk == 0 { return run_streams(fds, p, client, w, tx, files)? }
+    // Avoid changing the signal mask around every send. The runtime
+    // reference-counts concurrent guards (including both --local sides).
+    let guard = std.sys.ignore_sigpipe_scoped() catch {
+        e => { stop_workers(w); fail std.sys.io_of(e.code, "guard sendfile") }
+    }
+    defer std.sys.SigpipeGuard.restore(move guard)
+    run_streams(fds, p, client, w, tx, files)?
+}
+
+priv fn run_streams(fds: [std.os.Fd], p: Parameters, client: bool, w: Workers, tx: std.bytes.Bytes,
+    files: [std.os.Fd])
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError } {
+    let results = std.tasks.for_n_bounded(fds.len(), 64) { i =>
+        try stream_worker(fds[i], i, p, client, w, tx, files)
+    }
+    for result in results {
+        if result is .Err(e) { fail e.clone() }
+    }
+}
+
+priv fn use_workers(c: Config, p: Parameters) -> bool needs { std.tasks.Tasks } {
+    let slots = worker_slots(c, p)
+    slots > 0 && slots <= std.tasks.Tasks.width()
+}
+
+// Check actual data sockets on both endpoints before limiting any queues.
+priv fn aligned_sockets(fds: [std.os.Fd], p: Parameters) -> bool needs { std.os.Libc, SocketFlags } {
+    if !local_bulk(p) { return false }
+    for i in 0..fds.len() {
+        if (try peer_ip(fds[i])) is .Ok(peer) {
+            if !is_loopback(peer) { return false }
+        } else { return false }
+        let info = Sample {}
+        tcp_info(fds[i], true, mut info)
+        if info.snd_mss != LOCAL_SEGMENT { return false }
+    }
+    true
+}
+
+// Two batches of full segments, each below the 64 KiB segmentation limit.
+priv const LOCAL_CHUNK: u64 = 2 * (65536 - LOCAL_SEGMENT)
+
+@derive(Copy)
+priv struct LoopbackQueues {
+    wake: u64,
+    receive: u64,
+    unsent: u64 = 32768,
+    send: u64 = 1048576,
+}
+
+// Count data sockets on this endpoint, including both halves of duplex.
+// Below saturation, take more reads per wake-up. With many competing
+// workers, wake sooner and leave extra space for a delayed receiver.
+priv fn loopback_queues(p: Parameters) -> LoopbackQueues {
+    let q = LoopbackQueues { wake: 768 * 1024, receive: 2048 * 1024 }
+    if stream_count(p) > 16 {
+        q.wake = 512 * 1024
+        q.receive = 3072 * 1024
+    }
+    if p.parallel >= 4 && p.parallel < 8 {
+        q.unsent = 16 * 1024
+        q.send = 768 * 1024
+    }
+    q
+}
+
+// Blood's parallel branches cannot borrow the session's mutable poller.
+// Keep a single scratch reader local to the coordinator for the load phase.
+priv fn parallel_coordinate(ctrl: std.os.Fd, fds: [std.os.Fd], c: Config, p: Parameters, client: bool,
+    w: Workers, probes: [std.os.Fd], tag: u64, trace: ProbeLog) -> Measurement
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Random }
+    fails { std.sys.IoError } {
+    errdefer stop_workers(w)
+    let input = reader(ctrl)?
+    defer std.sys.Poll.close(mut input.poll)?
+    coordinate(ctrl, mut input, fds, c, p, client, w, probes, tag, trace)?
+}
+
+priv fn measure(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Config, p: Parameters, client: bool,
+    probes: [std.os.Fd], tag: u64) -> Measurement
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let w = Workers {}
+    let n = stream_count(p)
+    if c.lines && (client || !c.local_run) {
+        output(c, "{\"event\":\"start\",\"data\":${std.json.encode(p)}}\n")?
+    }
+    // Collect the baseline before creating workers. Their start barrier
+    // wakes once per millisecond, which would disturb an idle measurement.
+    let trace = ProbeLog { one_way: p.one_way }
+    if p.latency_load {
+        if client && !c.json && !c.lines {
+            output(c, "Probing idle latency for 2 s, then ${p.time} s of measured load and 3 s of recovery\n")?
+        }
+        probe_phase(ctrl, mut input, probes[0], tag, client, false, mut trace)?
+    }
+    if use_workers(c, p) {
+        let aligned = aligned_sockets(fds, p)
+        let queues = loopback_queues(p)
+        let writer = p.bidirectional || upload(p, 0) == client
+        let receiver = p.bidirectional || !writer
+        let (lowat, rcvbuf) = if !receiver { (0u64, 0u64) }
+            else if aligned { (queues.wake, queues.receive) }
+            else { (receive_batch(p), 0u64) }
+        for i in 0..n {
+            if upload(p, i) != client {
+                if lowat > 0 { option(fds[i], std.os.SOL_SOCKET, 18, lowat)? }
+                if rcvbuf > 0 { option(fds[i], std.os.SOL_SOCKET, std.os.SO_RCVBUF, rcvbuf)? }
+            } else if aligned {
+                // TCP_NOTSENT_LOWAT limits the backlog of unsent bytes.
+                option(fds[i], std.os.IPPROTO_TCP, 25, queues.unsent)?
+                option(fds[i], std.os.SOL_SOCKET, std.os.SO_SNDBUF, queues.send)?
+            }
+        }
+        let tx = payload(p, client)
+        let files = Vec.new_linear<std.os.Fd>()
+        defer close_files(move files)
+        if writer { share_payload(p, tx, aligned, mut files)? }
+        if aligned && files.len_linear() > 0 && std.sys.allows_native_spawn() { w.send_chunk = LOCAL_CHUNK }
+        if files.len_linear() > 0 && p.skip_rx_copy == 0 { tx = std.bytes.Bytes.new() }
+        for _ in 0..n { w.bytes.push(std.sync.Atomic.new(0)) }
+        let (_, result) = all { workers(fds, p, client, w, tx, files.view_linear())?, parallel_coordinate(ctrl, fds, c, p, client, w, probes, tag, trace)? }
+        result.local.task_pool_width = std.tasks.Tasks.width()
+        result.local.stream_workers = n
+        result.local.receive_lowat_bytes = lowat
+        result.local.receive_buffer_request_bytes = rcvbuf
+        result.local.send_chunk_bytes = w.send_chunk
+        if aligned && writer {
+            result.local.notsent_lowat_bytes = queues.unsent
+            result.local.send_buffer_request_bytes = queues.send
+        }
+        if writer { result.local.tx_method = if files.len_linear() > 0 { "memfd-sendfile" } else { "send" } }
+        return result
+    }
+    let result = coordinate(ctrl, mut input, fds, c, p, client, w, probes, tag, trace)?
+    if worker_slots(c, p) > 0 { result.local.task_pool_width = std.tasks.Tasks.width() }
+    result
+}
+
+priv fn read_cell(cell: std.sync.Atomic<u64>) -> u64 {
+    cell.load(.Acquire)
+}
+
+priv fn write_cell(cell: std.sync.Atomic<u64>, count: u64) {
+    cell.store(count, .Release)
+}
+
+priv fn write_bytes(w: Workers, i: u64, count: u64) {
+    if w.bytes.get_view(i) is .Some(cell) { write_cell(cell, count) }
+}
+
+priv fn worker_bytes(w: Workers, i: u64) -> u64 {
+    if w.bytes.get_view(i) is .Some(cell) {
+        return read_cell(cell)
+    }
+    0
+}

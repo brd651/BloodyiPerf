@@ -1,0 +1,161 @@
+Listening on 127.0.0.1:27806 for iperf3 clients
+TCP  2 stream(s) per direction
+Client -> server
+  [1] 250085376 bytes  1000.221 Mbit/s received
+  [2] 250085376 bytes  1000.221 Mbit/s received
+  [SUM] 2000.558 Mbit/s sent  2000.442 Mbit/s received  0 retransmits
+Server -> client
+  [1] 250085376 bytes  1000.279 Mbit/s received
+  [2] 250085376 bytes  1000.279 Mbit/s received
+  [SUM] 2000.442 Mbit/s sent  2000.558 Mbit/s received  0 retransmits
+CPU local 12.320%  peer 13.352%
+TCP  2 stream(s) per direction
+Client -> server
+  [1] 500039680 bytes  1999.968 Mbit/s received
+  [2] 500039680 bytes  1999.968 Mbit/s received
+  [SUM] 4000.045 Mbit/s sent  3999.935 Mbit/s received  0 retransmits
+Server -> client
+  [1] 500039680 bytes  2000.022 Mbit/s received
+  [2] 500039680 bytes  2000.022 Mbit/s received
+  [SUM] 3999.935 Mbit/s sent  4000.045 Mbit/s received  0 retransmits
+CPU local 22.115%  peer 25.622%
+TCP  2 stream(s) per direction
+Client -> server
+  [1] 1000079360 bytes  4000.022 Mbit/s received
+  [2] 999948288 bytes  3999.498 Mbit/s received
+  [SUM] 7999.818 Mbit/s sent  7999.520 Mbit/s received  0 retransmits
+Server -> client
+  [1] 999948288 bytes  3999.647 Mbit/s received
+  [2] 999948288 bytes  3999.647 Mbit/s received
+  [SUM] 8000.044 Mbit/s sent  7999.294 Mbit/s received  0 retransmits
+CPU local 40.888%  peer 47.199%
+TCP  2 stream(s) per direction
+Client -> server
+  [1] 2000027648 bytes  7999.286 Mbit/s received
+  [2] 2000027648 bytes  7999.286 Mbit/s received
+  [SUM] 15999.435 Mbit/s sent  15998.572 Mbit/s received  0 retransmits
+Server -> client
+  [1] 2000027542 bytes  7999.717 Mbit/s received
+  [2] 1999896576 bytes  7999.193 Mbit/s received
+  [SUM] 15998.572 Mbit/s sent  15998.910 Mbit/s received  0 retransmits
+CPU local 76.703%  peer 76.294%
+TCP  2 stream(s) per direction
+Client -> server
+  [1] 3092268219 bytes  12367.977 Mbit/s received
+  [2] 3092238093 bytes  12367.857 Mbit/s received
+  [SUM] 24737.034 Mbit/s sent  24735.834 Mbit/s received  2 retransmits
+Server -> client
+  [1] 3051893198 bytes  12207.084 Mbit/s received
+  [2] 3056410520 bytes  12225.152 Mbit/s received
+  [SUM] 24473.159 Mbit/s sent  24432.236 Mbit/s received  0 retransmits
+CPU local 84.927%  peer 87.250%
+TCP  2 stream(s) per direction
+Client -> server
+  [1] 2959053338 bytes  11835.174 Mbit/s received
+  [2] 2962131276 bytes  11847.485 Mbit/s received
+  [SUM] 23729.699 Mbit/s sent  23682.659 Mbit/s received  1 retransmits
+Server -> client
+  [1] 2959563310 bytes  11837.760 Mbit/s received
+  [2] 2958119610 bytes  11831.986 Mbit/s received
+  [SUM] 23672.061 Mbit/s sent  23669.746 Mbit/s received  0 retransmits
+CPU local 92.182%  peer 83.337%
+TCP  2 stream(s) per direction
+Client -> server
+  [1] 3045705803 bytes  12181.952 Mbit/s received
+  [2] 3075802250 bytes  12302.329 Mbit/s received
+  [SUM] 24485.234 Mbit/s sent  24484.281 Mbit/s received  0 retransmits
+Server -> client
+  [1] 3043481906 bytes  12173.531 Mbit/s received
+  [2] 3051944477 bytes  12207.380 Mbit/s received
+  [SUM] 24428.077 Mbit/s sent  24380.910 Mbit/s received  1 retransmits
+CPU local 83.423%  peer 88.116%
+TCP  2 stream(s) per direction
+Client -> server
+  [1] 3086872869 bytes  12346.399 Mbit/s received
+  [2] 3079908730 bytes  12318.545 Mbit/s received
+  [SUM] 24666.006 Mbit/s sent  24664.944 Mbit/s received  0 retransmits
+Server -> client
+  [1] 3078007977 bytes  12311.473 Mbit/s received
+  [2] 3078796847 bytes  12314.628 Mbit/s received
+  [SUM] 24661.272 Mbit/s sent  24626.101 Mbit/s received  0 retransmits
+CPU local 82.147%  peer 89.079%
+TCP  2 stream(s) per direction
+Client -> server
+  [1] 3083359459 bytes  12332.411 Mbit/s received
+  [2] 3097749730 bytes  12389.967 Mbit/s received
+  [SUM] 24761.966 Mbit/s sent  24722.379 Mbit/s received  0 retransmits
+Server -> client
+  [1] 3085376717 bytes  12340.996 Mbit/s received
+  [2] 3090574808 bytes  12361.787 Mbit/s received
+  [SUM] 24703.847 Mbit/s sent  24702.783 Mbit/s received  0 retransmits
+CPU local 84.004%  peer 88.345%
+TCP  2 stream(s) per direction
+Client -> server
+  [1] 3064454405 bytes  12256.675 Mbit/s received
+  [2] 3053277367 bytes  12211.971 Mbit/s received
+  [SUM] 24507.326 Mbit/s sent  24468.646 Mbit/s received  0 retransmits
+Server -> client
+  [1] 3047480092 bytes  12189.299 Mbit/s received
+  [2] 3057054072 bytes  12227.593 Mbit/s received
+  [SUM] 24417.957 Mbit/s sent  24416.891 Mbit/s received  1 retransmits
+CPU local 89.287%  peer 82.577%
+UDP  2 stream(s) per direction
+Server -> client
+  [1] 12500400 bytes  99.996 Mbit/s received
+  [2] 12500400 bytes  99.996 Mbit/s received
+  [SUM] 199.981 Mbit/s sent  199.992 Mbit/s received  0/20834 lost (0.000%)  jitter 0.018 ms
+CPU local 33.600%  peer 11.151%
+UDP  2 stream(s) per direction
+Server -> client
+  [1] 24997200 bytes  199.972 Mbit/s received
+  [2] 24997200 bytes  199.972 Mbit/s received
+  [SUM] 399.966 Mbit/s sent  399.943 Mbit/s received  4/41666 lost (0.010%)  jitter 0.019 ms
+CPU local 55.677%  peer 20.350%
+UDP  2 stream(s) per direction
+Server -> client
+  [1] 49992000 bytes  399.927 Mbit/s received
+  [2] 49990800 bytes  399.918 Mbit/s received
+  [SUM] 799.870 Mbit/s sent  799.845 Mbit/s received  5/83324 lost (0.006%)  jitter 0.011 ms
+CPU local 84.268%  peer 35.946%
+UDP  2 stream(s) per direction
+Server -> client
+  [1] 69853200 bytes  558.817 Mbit/s received
+  [2] 69853200 bytes  558.817 Mbit/s received
+  [SUM] 1117.662 Mbit/s sent  1117.634 Mbit/s received  6/116428 lost (0.005%)  jitter 0.007 ms
+CPU local 99.955%  peer 48.032%
+UDP  2 stream(s) per direction
+Server -> client
+  [1] 74703600 bytes  597.626 Mbit/s received
+  [2] 74702400 bytes  597.616 Mbit/s received
+  [SUM] 1195.372 Mbit/s sent  1195.242 Mbit/s received  7/124512 lost (0.006%)  jitter 0.012 ms
+CPU local 99.737%  peer 49.612%
+UDP  2 stream(s) per direction
+Server -> client
+  [1] 67574400 bytes  540.594 Mbit/s received
+  [2] 67573200 bytes  540.584 Mbit/s received
+  [SUM] 1081.254 Mbit/s sent  1081.179 Mbit/s received  7/112630 lost (0.006%)  jitter 0.013 ms
+CPU local 99.980%  peer 45.805%
+UDP  2 stream(s) per direction
+Server -> client
+  [1] 78404400 bytes  627.234 Mbit/s received
+  [2] 78404400 bytes  627.234 Mbit/s received
+  [SUM] 1254.528 Mbit/s sent  1254.468 Mbit/s received  6/130680 lost (0.005%)  jitter 0.010 ms
+CPU local 99.959%  peer 52.152%
+UDP  2 stream(s) per direction
+Server -> client
+  [1] 71518800 bytes  572.149 Mbit/s received
+  [2] 71517600 bytes  572.140 Mbit/s received
+  [SUM] 1144.323 Mbit/s sent  1144.289 Mbit/s received  5/119202 lost (0.004%)  jitter 0.008 ms
+CPU local 99.967%  peer 47.256%
+UDP  2 stream(s) per direction
+Server -> client
+  [1] 74275200 bytes  594.201 Mbit/s received
+  [2] 74275200 bytes  594.201 Mbit/s received
+  [SUM] 1188.433 Mbit/s sent  1188.401 Mbit/s received  6/123798 lost (0.005%)  jitter 0.002 ms
+CPU local 99.986%  peer 49.599%
+UDP  2 stream(s) per direction
+Server -> client
+  [1] 73224000 bytes  585.791 Mbit/s received
+  [2] 73222800 bytes  585.781 Mbit/s received
+  [SUM] 1171.612 Mbit/s sent  1171.573 Mbit/s received  5/122044 lost (0.004%)  jitter 0.010 ms
+CPU local 99.918%  peer 49.327%

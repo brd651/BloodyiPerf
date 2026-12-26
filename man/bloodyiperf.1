@@ -1,0 +1,410 @@
+.TH BLOODYIPERF 1 "2026-12-25" "BloodyiPerf 1.6.0" "User Commands"
+.SH NAME
+bloodyiperf \- measure TCP and UDP throughput, loss and latency
+.SH SYNOPSIS
+.B bloodyiperf \-s
+.RB [ \-1 ]
+.RB [ \-B " address" ]
+.RI [ options ]
+.br
+.B bloodyiperf \-c
+.I host
+.RI [ options ]
+.br
+.B bloodyiperf \-\-local
+.RI [ options ]
+.br
+.B bloodyiperf \-\-history
+.I file,file,...
+.RI [ options ]
+.br
+.B bloodyiperf \-\-dashboard
+.I file,file,...
+.B \-\-graph
+.I new.html
+.br
+.B bloodyiperf \-\-mesh
+.I ip,ip,...
+.RI [ options ]
+.br
+.B bloodyiperf
+.RB [ loopback " | " listen " [" ip:port "] | " send " " ip:port ]
+.RB [ \-\-tcp ]
+.RI [ options ]
+.SH DESCRIPTION
+Run one client and one server on authorized hosts, or use
+.B \-\-local
+to run both endpoints in one process on loopback.
+The default client workload sends TCP payloads to the server for 10 seconds.
+A test measures delivered payload, excluding protocol headers.
+Loopback measures the host and its network stack.
+.PP
+The client and server implement a subset of the iperf3 protocol.
+Use BloodyiPerf at both ends for diagnostics, and leave the server running
+for tests with multiple trials.
+The original protocol described below uses different commands and defaults.
+.PP
+Pass each option and its argument as separate words.
+Rate suffixes K, M, G and T use powers of 1000.
+Size suffixes use powers of 1024.
+.SH EXAMPLES
+Run four simultaneous streams in each direction after one warm-up second.
+.PP
+.EX
+bloodyiperf \-\-local \-P 4 \-\-bidir \-O 1 \-t 5
+.EE
+.PP
+Start a one-session server on the test interface.
+Substitute the server's interface address in both commands.
+.PP
+.EX
+bloodyiperf \-s \-1 \-B 192.0.2.10
+.EE
+.PP
+On the client, request two UDP streams at 10 Mbit/s each.
+.PP
+.EX
+bloodyiperf \-c 192.0.2.10 \-u \-P 2 \-b 10M \-t 5 \-J
+.EE
+.PP
+Collect two diagnostic reports and combine them offline.
+Use new output names.
+.PP
+.EX
+bloodyiperf \-\-local \-\-stream\-sweep 1,4,8 \-J > streams.json
+bloodyiperf \-\-local \-\-discover\-mtu \-J > mtu.json
+bloodyiperf \-\-dashboard streams.json,mtu.json \-\-graph tests.html
+.EE
+.SH ENDPOINTS
+.TP
+.BR \-s ", " \-\-server
+Serve one session at a time. The default bind address covers all IPv4
+interfaces, or all IPv6 interfaces with
+.BR \-6 .
+.TP
+.BR \-1 ", " \-\-one\-off
+Exit after one server session.
+.TP
+.BR \-c ", " \-\-client " " \fIhost\fR
+Connect to a server by address or name.
+.TP
+.B \-\-local
+Run a client and server on a private loopback port.
+.TP
+.BR \-p ", " \-\-port " " \fIport\fR
+Use this port for TCP control and TCP or UDP data. Default 5201.
+.TP
+.BR \-B ", " \-\-bind " " \fIaddress\fR
+Bind to a local address or hostname.
+.TP
+.BI \-\-bind\-dev " interface"
+Bind sockets to a Linux network interface.
+.TP
+.BI \-\-cport " port"
+Set the first client data port. Subsequent sockets increment it.
+.TP
+.BR \-4 ", " \-\-version4
+Use IPv4.
+.TP
+.BR \-6 ", " \-\-version6
+Use IPv6.
+.SH TRAFFIC OPTIONS
+.TP
+.BR \-u ", " \-\-udp
+Use UDP data streams. Control still uses TCP.
+.TP
+.BR \-P ", " \-\-parallel " " \fIn\fR
+Use 1 to 32 streams per direction. Default 1.
+.TP
+.BR \-R ", " \-\-reverse
+Send data from server to client only.
+.TP
+.B \-\-bidir
+Run both directions simultaneously. Incompatible with
+.BR \-R .
+.TP
+.BR \-t ", " \-\-time " " \fIseconds\fR
+Measure for 1 to 3600 seconds. Choose only one of
+.BR \-t ", " \-n " and " \-k .
+.TP
+.BR \-n ", " \-\-bytes " " \fIn\fR
+Target at least this many aggregate bytes per direction.
+In-flight data can cause overshoot.
+.TP
+.BR \-k ", " \-\-blockcount " " \fIn\fR
+Target this many aggregate blocks per direction.
+.TP
+.BR \-l ", " \-\-length " " \fIbytes\fR
+Set the TCP block size (default 128 KiB, maximum 1 MiB)
+or UDP payload (default 1200, maximum 65507).
+.TP
+.BR \-O ", " \-\-omit " " \fIseconds\fR
+Exclude 0 to 60 warm-up seconds from results.
+.TP
+.BR \-b ", " \-\-bitrate " " \fIrate\fR[\fI/burst\fR]
+Target bits/s per stream per direction with an optional burst length.
+TCP defaults to unlimited and UDP to 1 Mbit/s. Zero disables pacing.
+.TP
+.BI \-\-fq\-rate " rate"
+Request Linux socket pacing in bits/s.
+.TP
+.B \-\-repeating\-payload
+Send a zero-filled payload.
+.TP
+.B \-\-udp\-counters\-64bit
+Use 64-bit sequence numbers. This requires at least 16 UDP payload bytes.
+.TP
+.B \-\-dont\-fragment
+Prohibit source fragmentation for UDP.
+.SH SOCKET OPTIONS
+.TP
+.BR \-w ", " \-\-window " " \fIbytes\fR
+Request send and receive socket buffers. Kernel limits can change actual sizes.
+.TP
+.BR \-C ", " \-\-congestion " " \fIname\fR
+Choose a TCP congestion control algorithm.
+.TP
+.BR \-N ", " \-\-no\-delay
+Disable Nagle's algorithm.
+.TP
+.BR \-M ", " \-\-set\-mss " " \fIbytes\fR
+Request a TCP maximum segment size.
+.TP
+.BR \-S ", " \-\-tos " " \fIn\fR
+Set the IP traffic class.
+.TP
+.BI \-\-dscp " code"
+Set a numeric or symbolic DSCP.
+.TP
+.B \-\-cntl\-ka
+Use TCP keepalive on the control connection with system defaults.
+.TP
+.BI \-\-connect\-timeout " ms"
+Set connection timeout in milliseconds. Default 5000.
+.TP
+.BI \-\-rcv\-timeout " ms"
+Set data inactivity timeout in milliseconds. Default 120000.
+.TP
+.BI \-\-snd\-timeout " ms"
+Set the TCP user timeout in milliseconds.
+.SH FILES AND DATA MOVEMENT
+.TP
+.BR \-F ", " \-\-file " " \fIpath\fR
+Use one unidirectional TCP stream. A forward client repeats a nonempty
+source file. A reverse client or a forward server creates a new destination.
+The destination includes warm-up traffic. Interrupted transfers can leave
+a partial file. Keep the log and payload files separate.
+.TP
+.B \-\-sync
+Synchronize receiver file writes at MiB boundaries and at completion.
+.TP
+.BR \-Z ", " \-\-zerocopy
+Request sendfile for TCP.
+.TP
+.B \-\-copy\-tx
+Use ordinary sends for synthetic TCP data. Incompatible with
+.BR \-Z .
+.TP
+.B \-\-skip\-rx\-copy
+Discard received TCP data using Linux MSG_TRUNC.
+.SH SERVER LIMITS
+.TP
+.BI \-\-idle\-timeout " seconds"
+Limit the wait for the next session.
+.TP
+.BI \-\-server\-max\-duration " seconds"
+Limit requested session duration including warm-up.
+A configured limit rejects count-only tests.
+.TP
+.BI \-\-server\-bitrate\-limit " rate"
+Require an explicit rate within the aggregate limit in bits/s.
+The server charges payload across both directions, including warm-up,
+with a burst allowance and 5% refill tolerance.
+.TP
+.BI \-\-server\-max\-file\-bytes " bytes"
+Limit receiver file writes with
+.BR "\-s \-F" .
+Default 1 GiB.
+.SH REPORTING
+.TP
+.BR \-i ", " \-\-interval " " \fIseconds\fR
+Report every 0.1 to 60 seconds. Default 1. Zero disables intervals.
+.TP
+.BR \-f ", " \-\-format " " \fIunit\fR
+Use k, m, g or t for bits/s, and K, M, G or T for bytes/s.
+.TP
+.BR \-J ", " \-\-json
+Write a JSON report.
+.TP
+.B \-\-json\-stream
+Emit live JSON events for throughput tests.
+.B \-\-json\-stream\-full\-output
+includes the complete final document.
+.TP
+.BR \-T ", " \-\-title " " \fItext\fR
+Label output.
+.TP
+.BI \-\-extra\-data " text"
+Include user metadata.
+.TP
+.BI \-\-logfile " path"
+Append output to this file.
+.TP
+.B \-\-get\-server\-output
+Include the remote server's text summary.
+.TP
+.BR \-\-timestamps ", " \-V ", " \-\-verbose
+Request timestamps or verbose startup details.
+.TP
+.B \-\-forceflush
+Accepted for compatibility. Interval output is already immediate.
+.TP
+.BR \-h ", " \-\-help ", " \-v ", " \-\-version
+Print usage or version and exit.
+.SH DIAGNOSTICS
+Select one diagnostic mode per command.
+.BI \-\-graph " new.html"
+writes a standalone interactive report.
+Use
+.B \-J
+to retain the measurement as JSON.
+.TP
+.BR \-\-latency\-load ", " \-\-latency\-graph " " \fInew.svg\fR
+Probe idle, loaded and recovery RTT, jitter and loss.
+The SVG option enables the probes. Allow UDP on the server port.
+.TP
+.BR \-\-discover\-capacity ", " \-\-capacity\-graph " " \fInew.html\fR
+Search for sustainable throughput using probe and data limits.
+Use
+.BR \-\-capacity\-start ", " \-\-capacity\-max
+for the initial and ceiling rates per direction across all streams,
+.B \-\-capacity\-steps
+for the search rounds, and
+.BR \-\-capacity\-loss ", " \-\-capacity\-retrans ", " \-\-capacity\-rtt ", " \-\-capacity\-jitter
+for the loss and retransmitted byte percentages, P95 RTT increase and
+probe jitter in milliseconds, respectively.
+.TP
+.BR \-\-optimize\-streams ", " \-\-stream\-sweep " " \fIlist\fR
+Try 1 through 32 streams or a comma-separated subset.
+Choose the lowest CPU usage among complete trials reaching 95% of peak.
+.TP
+.BR \-\-optimize\-buffers ", " \-\-window\-sweep " " \fIlist\fR
+Compare TCP buffer requests using a constant transfer policy.
+The list accepts auto and sizes such as 64K,256K,1M.
+.TP
+.B \-\-tcp\-timeline
+Sample TCP sender statistics at the reporting interval.
+.TP
+.BR \-\-udp\-sequence ", " \-\-udp\-forensics
+Count UDP loss runs, duplicates and reordered packets.
+.TP
+.BR \-\-compare\-cc ", " \-\-cc\-sweep " " \fIlist\fR
+Compare locally available or specified TCP congestion controls.
+.TP
+.B \-\-discover\-pps
+Search for a repeatable UDP packet rate. Use
+.BR \-\-pps\-start ", " \-\-pps\-max ", " \-\-pps\-loss " and " \-\-pps\-steps
+for the starting and maximum packets/s per stream, loss percentage
+and search rounds.
+.TP
+.B \-\-duplex\-penalty
+Compare isolated directions with simultaneous traffic.
+.TP
+.B \-\-dual\-stack
+Compare IPv4 and IPv6. Use
+.BI \-\-ipv6\-peer " host"
+for a separate IPv6 address.
+.TP
+.B \-\-latency\-budget
+Check probe deadlines. Set a comma-separated list in milliseconds with
+.BR \-\-deadlines\-ms .
+.TP
+.BI \-\-sla " rate,rtt,jitter,loss"
+Check minimum bits/s, maximum loaded P95 RTT and jitter in milliseconds,
+and maximum loss percentage. Missing measurements fail the check.
+.TP
+.B \-\-discover\-mtu
+Probe unfragmented IP packet sizes. Use
+.BI \-\-mtu\-max " bytes"
+to set the ceiling and
+.BI \-\-packet\-sizes " list"
+to select sizes including headers.
+.TP
+.BI \-\-soak " seconds"
+Repeat timed load windows for the requested total load duration.
+.TP
+.BI \-\-microburst " list"
+Compare comma-separated UDP burst lengths in packets.
+.TP
+.B \-\-fairness
+Report per-stream throughput and Jain's fairness index.
+.TP
+.BI \-\-qos " list"
+Run concurrent UDP classes, for example CS0,AF41,EF.
+.TP
+.BI \-\-profile " list"
+Select voip, video, gaming, streaming, file or all.
+.TP
+.B \-\-one\-way
+Measure directional delay using synchronized clocks. Remote tests require
+.BI \-\-clock\-error\-us " microseconds"
+for the combined clock uncertainty.
+.TP
+.B \-\-failover
+Track probe outages, recovery and session survival.
+.TP
+.BI \-\-connections " n"
+Time 1 to 10000 verified TCP connection attempts.
+.TP
+.BI \-\-mesh " ip,ip,..."
+Test directed paths between agents. Each server requires
+.BR \-B ,
+.BI \-\-mesh\-controller " ip"
+and
+.BI \-\-mesh\-peers " list"
+to restrict the controller and peers.
+.TP
+.BI \-\-history " file,file,..."
+Compare matching saved runs with the first file as baseline.
+Set the measurement with
+.BI \-\-metric " name"
+and thresholds with
+.BR \-\-max\-drop\-pct " and " \-\-max\-rise\-pct .
+The default maximum drop is 10%.
+.TP
+.BI \-\-dashboard " file,file,..."
+Combine individual saved reports offline. Requires
+.BR \-\-graph .
+Omit client and server options for dashboard and history commands.
+.SH ORIGINAL PROTOCOL
+The bare command runs a UDP loopback test.
+.B listen
+serves one run on 127.0.0.1:5202 by default.
+.B send
+takes a numeric IP:port, with brackets around an IPv6 address.
+Use
+.B \-\-tcp
+on both ends for TCP.
+.B \-\-count
+sets packets or blocks per stream and
+.B \-\-size
+sets payload bytes.
+.B \-\-pps
+sets the UDP packet rate. TCP also supports
+.BR \-P ", " \-t ", " \-R " and " \-\-bidir .
+These commands use a separate wire protocol from
+.BR \-s " and " \-c .
+.SH ENVIRONMENT
+.TP
+.B BLOOD_THREADS
+Override automatic task pool sizing. Insufficient slots can cause a
+fallback to the event loop.
+.SH EXIT STATUS
+0 on success, 1 on a runtime error or failed diagnostic,
+2 for incorrect arguments. A failed diagnostic can still write its report.
+.SH NOTES
+The listener has no authentication. Restrict access to authorized peers.
+Unpaced tests can saturate a link. The application starts no background
+service during installation.
+.SH SEE ALSO
+.BR bloodyiperf\-monitor (1)

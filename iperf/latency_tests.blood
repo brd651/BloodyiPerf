@@ -1,0 +1,98 @@
+namespace bloodyiperf
+
+test "latency is opt-in and negotiated without transmitting the output path" {
+    let basic = parse_config(["--local"])?
+    assert !parameters_json(basic).contains("latency_load")
+    let c = parse_config(["-c", "localhost", "-P", "8", "--bidir", "-t", "2", "-O", "1",
+        "--latency-graph", "private.svg", "-i", "0"])?
+    let body = parameters_json(c)
+    assert c.params.latency_load && !body.contains("private.svg")
+    let p = negotiate(Config { server: true, max_time: 9 }, body)?
+    assert p.latency_load && stream_count(p) == 16
+    assert (try negotiate(Config { server: true, max_time: 8 }, body)).is_err()
+    assert (try parse_config(["-s", "--latency-load"])).is_err()
+    assert (try parse_config(["--local", "--latency-load", "-n", "1M"])).is_err()
+    assert (try parse_config(["--local", "--latency-graph", "x", "--logfile", "x"])).is_err()
+    assert (try negotiate(Config {}, "{\"tcp\":true,\"time\":0,\"num\":4,\"latency_load\":true}")).is_err()
+}
+
+test "probe identity, reordering, duplicates, timeout and loss" {
+    let samples: Vec<Probe> = [Probe { sent: 1 }, Probe { sent: 2 }, Probe { sent: 3 }]
+    record_reply(mut samples, 4, 1, 9)
+    record_reply(mut samples, 1, 2, 10)
+    record_reply(mut samples, 1, 2, 11)
+    record_reply(mut samples, 0, 1, 12)
+    record_reply(mut samples, 2, 4, 15)
+    record_reply(mut samples, 2, 3, PROBE_TIMEOUT_NS + 4)
+    assert samples[0].reply == 12 && samples[1].reply == 10 && samples[2].reply == 0
+    let s = phase_stats(samples, 1, 4)
+    assert s.sent == 3 && s.lost == 1 && s.received == 2
+    assert s.loss_percent > 33.3 && s.loss_percent < 33.4
+    let missing = phase_stats(samples, 3, 4)
+    assert missing.loss_percent == 100.0 && missing.avg_ms < 0.0 && missing.jitter_ms < 0.0
+}
+
+test "phase stats use nearest ranks and successive delay variation in send order" {
+    let samples: Vec<Probe> = []
+    for i in 0..100 {
+        let sent = (i + 1) * PROBE_STEP_NS
+        samples.push(Probe { sent, reply: sent + (100 - i) * 1000000 })
+    }
+    let s = phase_stats(samples, 0, 101 * PROBE_STEP_NS)
+    assert s.min_ms == 1.0 && s.avg_ms == 50.5 && s.max_ms == 100.0
+    assert s.p95_ms == 95.0 && s.p99_ms == 99.0 && s.jitter_ms == 1.0
+}
+
+test "latency includes the warm-up in the timeline only and confirms sustained recovery" {
+    let log = ProbeLog { origin: 0, loaded: SECOND, measured: 2 * SECOND, stopped: 3 * SECOND, finish: 6 * SECOND }
+    for i in 0..120 {
+        let at = i * PROBE_STEP_NS
+        let delay = if at < SECOND { 5u64 } else if at < 2 * SECOND { 200 }
+            else if at < 3 * SECOND { 25 } else { 6 }
+        let reply = if i == 62 { 0u64 } else { at + delay * 1000000 }
+        log.samples.push(Probe { sent: at, reply, span: PROBE_STEP_NS, bytes: if i >= 20 && i < 60 { 6250 } else { 0 } })
+    }
+    let r = latency_report(log)
+    assert r.idle.sent == 20 && r.loaded.sent == 20 && r.recovery.lost == 1
+    assert r.has_comparison && r.bufferbloat_ms == 20.0 && r.p95_increase_ms == 20.0
+    assert r.recovery_threshold_ms == 6.0 && r.recovery_ms == 256.0
+    assert r.timeline[20].rtt_ms == 200.0 && r.timeline[20].throughput_bps == 1000000.0
+    assert r.timeline[62].rtt_ms < 0.0
+    let bins = graph_bins(r, 120)
+    assert bins.bins[62].lost == 1 && bins.bins[62].sent == 1
+    let svg = latency_svg(r, Parameters {})
+    assert svg.contains("Warm-up") && svg.contains("Recovery 256.000 ms")
+    assert svg.contains("fill='#bd2b45'") && svg.contains("Peak RTT")
+    for i in 60..120 { log.samples[i].reply = 0 }
+    let timeout = latency_report(log)
+    assert timeout.recovery_ms < 0.0 && timeout.recovery.loss_percent == 100.0
+    for i in 0..20 { log.samples[i].reply = 0 }
+    let lost = latency_report(log)
+    assert !lost.has_comparison && lost.recovery_threshold_ms < 0.0
+}
+
+test "latency probes run through a bidirectional test with reporting intervals disabled" {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        provide { std.sys.Stdio.Capture } {
+            let c = parse_config(["--local", "-P", "2", "--bidir", "--latency-load", "-J", "-i", "0", "-t", "1"])?
+            run_iperf(c)?
+            let m = std.json.decode<Measurement>(std.sys.Stdio.Capture.stdout_text()?)?
+            assert m.intervals.is_empty() && m.local.streams.len() == 4
+            if m.latency_load is .Some(r) {
+                assert r.has_comparison && r.idle.received > 0 && r.loaded.received > 0 && r.recovery.received > 0
+                assert r.timeline.len() == r.idle.sent + r.loaded.sent + r.recovery.sent
+                assert r.load_start_ms >= 2000.0 && r.end_ms >= r.load_end_ms + 3000.0
+                let bytes = 0.0
+                for point in r.timeline {
+                    if point.time_ms < r.load_start_ms || point.time_ms >= r.load_end_ms {
+                        assert point.throughput_bps == 0.0
+                    }
+                    bytes += point.throughput_bps * point.span_ms / 8000.0
+                }
+                let total = 0u64
+                for s in m.local.streams { total += s.bytes }
+                assert std.f64.abs(total.to_f64() - bytes) < 1.0
+            } else { assert false }
+        }
+    }
+}

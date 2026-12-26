@@ -1,0 +1,53 @@
+namespace bloodyiperf
+
+test "UDP loopback exchanges real data and agrees on delivery" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let plan = Plan { count: 64, size: 128 }
+        let result = loopback(plan, 2000)?
+        assert result.plan == plan
+        assert result.sent_ns >= 31000000
+        assert result.stats.received == plan.count
+        assert result.stats.duplicates == 0
+    }
+}
+
+// Send four sequence numbers with #1 missing, #2 twice, and #3 after FINISH.
+// Request the report twice to simulate a lost response.
+priv fn simulate_loss(addr: std.sys.SocketAddr) -> (u64, u64)
+    needs { std.sys.Net, std.sys.Clock, std.sys.Poll } fails { std.sys.IoError } {
+    let fd = std.sys.dial_udp(addr)?
+    defer std.sys.Net.close_quiet(move fd)
+    let r = reader(fd)?
+    defer std.sys.Poll.close(mut r.poll)?
+    let id: u64 = 42
+    let start = control(HELLO, id, 4, 40, 0)
+    exchange(fd, mut r, start, READY, id)?
+    exchange(fd, mut r, start, READY, id)?
+    std.sys.Net.send(fd, control(DATA, id, 2, 0, 0))?
+    std.sys.Net.send(fd, control(DATA, id, 0, 0, 0))?
+    std.sys.Net.send(fd, control(DATA, id, 2, 0, 0))?
+    std.sys.Net.send(fd, control(DATA, id + 1, 1, 0, 0))?
+    let finish = control(FINISH, id, 4, SECOND, 0)
+    std.sys.Net.send(fd, finish)?
+    std.sys.Net.send(fd, control(DATA, id, 3, 0, 0))?
+    let .Some(_) = receive(fd, mut r, std.sys.Clock.now() + SECOND)? else {
+        fail std.sys.io(.TimedOut, "first report")
+    }
+    if !matches(r.buf, REPORT, id) { fail std.sys.io(.Invalid, "first report") }
+    exchange(fd, mut r, finish, REPORT, id)?
+    std.sys.Net.send(fd, control(ACK, id, 0, 0, 0))?
+    (std.bytes.load_u64_be(r.buf, 16), std.bytes.load_u64_be(r.buf, 24))
+}
+
+test "UDP loss, duplicates, late data and control retries" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let fd = std.sys.bind_udp(std.sys.SocketAddr.localhost(0))?
+        defer std.sys.Net.close_quiet(move fd)
+        let addr = std.sys.SocketAddr.localhost(std.sys.Net.local_port(fd)?)
+        let deadline = std.sys.Clock.now() + IDLE_NS
+        let (rx, counts) = all { serve(fd, deadline)?, simulate_loss(addr)? }
+        assert rx.stats.received == 3 && rx.stats.duplicates == 1
+        assert summary(rx).contains("Lost 1 (25.000%)")
+        assert counts.0 == 3 && counts.1 == 1
+    }
+}

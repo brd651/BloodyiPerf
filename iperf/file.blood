@@ -1,0 +1,76 @@
+namespace bloodyiperf
+
+priv fn close_files(move files: Vec<std.os.Fd>) needs { std.sys.Fs } {
+    for fd in move files { std.sys.Fs.close_quiet(move fd) }
+}
+
+priv fn file_identity(s: std.sys.Stat) -> std.sys.FileId fails { std.sys.IoError } {
+    if s.file_id() is .Some(id) { return id }
+    fail std.sys.io(.Invalid, "missing file identity")
+}
+
+priv fn check_payload(c: Config, s: std.sys.Stat) fails { std.sys.IoError } {
+    if c.log_id is .Some(log) {
+        if file_identity(s)? == log { fail std.sys.io(.Denied, "transfer and log alias") }
+    }
+}
+
+priv fn parent_id(path: str) -> std.sys.FileId needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = std.path.parent(path) ?? ""
+    let parent = std.path.OsPath.from_str(if dir.is_empty() { "." } else { dir })
+    file_identity(std.sys.Fs.stat_follow_os(parent)?)?
+}
+
+priv fn check_file_paths(data: str, log: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    // A new receiver file has no inode yet. Compare its directory and leaf.
+    if (std.path.file_name(data) ?? "") == (std.path.file_name(log) ?? "") &&
+        parent_id(data)? == parent_id(log)? { fail std.sys.io(.Denied, "transfer and log alias") }
+    let s = std.sys.Fs.stat(log) catch {
+        std.sys.IoError { kind: .NotFound, .. } => return,
+        e => fail e,
+    }
+    if s.kind != .File { fail std.sys.io(.Denied, "use a regular log file with -F") }
+    if std.sys.Fs.exists(data)? && file_identity(s)? == file_identity(std.sys.Fs.stat(data)?)? {
+        fail std.sys.io(.Denied, "transfer and log alias")
+    }
+}
+
+// File paths are local CLI options only. A remote peer cannot select a
+// source on the listener or cause an existing destination to be truncated.
+priv fn prepare_files(c: Config, p: Parameters, client: bool, tx: std.bytes.Bytes, mut files: Vec<std.os.Fd>) -> u64
+    needs { std.sys.Fs, std.os.Libc, std.sys.Random } fails { std.sys.IoError } {
+    if !c.file.is_empty() && (client || c.server) {
+        if client && !p.reverse {
+            let fd = std.sys.Fs.open(c.file, .ReadNonBlockNoFollow)?
+            errdefer std.sys.Fs.close_quiet(move fd)
+            let stat = std.sys.Fs.stat_fd(fd)?
+            check_payload(c, stat)?
+            if stat.kind != .File || stat.len == 0 { fail std.sys.io(.Invalid, "source must be a nonempty file") }
+            files.push_linear(move fd)
+            return stat.len
+        }
+        let fd = std.sys.Fs.open(c.file, .CreateNew)?
+        errdefer std.sys.Fs.close_quiet(move fd)
+        if c.log_id.is_some() { check_payload(c, std.sys.Fs.stat_fd(fd)?)? }
+        files.push_linear(move fd)
+    } else if p.zerocopy == 1 && (p.bidirectional || upload(p, 0) == client) {
+        let path = "/tmp/bloodyiperf-${run_id()?}"
+        let fd = std.sys.Fs.open(path, .ReadWriteCreateNew)?
+        errdefer std.sys.Fs.close_quiet(move fd)
+        std.os.unlink(path) catch { err => fail std.sys.io_of(err.code, "temporary send buffer") }
+        std.sys.Fs.write_all(fd, tx)?
+        files.push_linear(move fd)
+        return p.len
+    }
+    0
+}
+
+priv fn send_file(sock: std.os.Fd, file: std.os.Fd, len: u64, sent: u64, mut buf: std.bytes.Bytes, p: Parameters) -> u64
+    needs { std.sys.Net, std.sys.Fs } fails { std.sys.IoError } {
+    let offset = sent % len
+    let size = std.num.min(len - offset, p.len)
+    if p.zerocopy == 1 { return std.sys.Net.sendfile(sock, file, offset, size)? }
+    buf.clear()
+    let _ = std.sys.Fs.read_at(file, offset, size, mut buf)?
+    std.sys.Net.send_from(sock, buf, 0)?
+}

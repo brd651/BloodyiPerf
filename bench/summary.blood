@@ -1,0 +1,119 @@
+namespace monitor
+
+priv const SUMMARY: str = "run,sample_count,window_s,received_mbps,reverse_received_mbps,server_cpu_pct,client_cpu_pct,combined_cpu_pct,peak_combined_rss_mib,guest_cpu_pct,min_available_mib,lo_rx_mbps,lo_tx_mbps,lo_drops,nic_rx_mbps,nic_tx_mbps,nic_drops,disk_read_mib_s,disk_write_mib_s,disk_busy_pct,process_read_mib_s,process_write_mib_s\n"
+
+priv struct Window {
+    keys: Vec<str>,
+    first: Vec<u64> = [],
+    last: Vec<u64> = [],
+    peak: u64 = 0,
+    available: u64 = std.u64.MAX,
+}
+
+priv fn delta(w: Window, key: str) -> f64 fails { std.sys.IoError } {
+    let i = w.keys.index_of(key) catch { _ => fail std.sys.io(.Invalid, key) }
+    if w.last[i] < w.first[i] { fail std.sys.io(.Invalid, "counter reset in $key") }
+    (w.last[i] - w.first[i]).to_f64()
+}
+
+priv fn window(csv: str, omit: u64) -> (Window, u64) fails { std.sys.IoError } {
+    let lines = csv.lines()
+    // The first sample is at 200 ms. Drop the warmup and last sample
+    // to exclude startup and possible endpoint shutdown.
+    if omit > 120 || lines.len() < omit * 5 + 4 || lines[0] != header().lines()[0] {
+        fail std.sys.io(.Invalid, "missing or incompatible samples")
+    }
+    let w = Window { keys: lines[0].split(",") }
+    let server = w.keys.index_of("server_rss_kib") ?? 0
+    let client = w.keys.index_of("client_rss_kib") ?? 0
+    let mem = w.keys.index_of("mem_available_kib") ?? 0
+    for i in (omit * 5 + 1)..(lines.len() - 1) {
+        let fields = lines[i].split(",")
+        if fields.len() != w.keys.len() { fail std.sys.io(.Invalid, "sample width") }
+        let values: Vec<u64> = []
+        for v in fields {
+            let n = std.num.parse_u64(v) catch { _ => fail std.sys.io(.Invalid, "sample value") }
+            values.push(n)
+        }
+        w.peak = std.num.max(w.peak, values[server] + values[client])
+        w.available = std.num.min(w.available, values[mem])
+        if w.first.is_empty() { w.first = values.clone() }
+        w.last = move values
+    }
+    (move w, lines.len() - 1)
+}
+
+priv fn throughput(json: str) -> (f64, f64) fails { std.json.Bad } {
+    let end = std.json.Cursor.new(json).field("end")?
+    let main = end.field("sum_received")?.field("bits_per_second")?.as_f64()? / 1e6
+    if end.get_field("sum_received_bidir_reverse")? is .Some(reverse) {
+        return (main, reverse.field("bits_per_second")?.as_f64()? / 1e6)
+    }
+    (main, 0.0)
+}
+
+priv fn add_column(mut line: str, value: f64) {
+    line.push(",${std.text.fmt_f64_fixed(value, 6)}")
+}
+
+priv fn summarize(prefix: str, hz: u64, omit: u64) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if prefix.contains(",") || prefix.contains("\n") || prefix.contains("\"") {
+        fail std.sys.io(.Invalid, "use a simple file prefix")
+    }
+    let (w, count) = window(read("$prefix.csv")?, omit)?
+    let (primary, reverse) = throughput(read("$prefix.json")?) catch { _ => fail std.sys.io(.Invalid, "$prefix.json") }
+    let t = delta(w, "monotonic_ns")? / 1e9
+    if t == 0.0 || hz == 0 { fail std.sys.io(.Invalid, "timebase") }
+    let line = "$prefix,$count"
+    add_column(mut line, t)
+    add_column(mut line, primary)
+    add_column(mut line, reverse)
+    let combined = 0.0
+    for p in ["server", "client"] {
+        let ticks = delta(w, "${p}_user_ticks")? + delta(w, "${p}_system_ticks")?
+        let pct = 100.0 * ticks / (hz.to_f64() * t)
+        add_column(mut line, pct)
+        combined += pct
+    }
+    add_column(mut line, combined)
+    add_column(mut line, w.peak.to_f64() / 1024.0)
+    let busy = 0.0
+    for key in ["cpu_user", "cpu_nice", "cpu_system", "cpu_irq", "cpu_softirq", "cpu_steal"] {
+        busy += delta(w, key)?
+    }
+    let idle = delta(w, "cpu_idle")? + delta(w, "cpu_iowait")?
+    add_column(mut line, 100.0 * busy / std.num.max(1.0, busy + idle))
+    add_column(mut line, w.available.to_f64() / 1024.0)
+    for d in ["lo", "nic"] {
+        add_column(mut line, delta(w, "${d}_rx_bytes")? * 8.0 / t / 1e6)
+        add_column(mut line, delta(w, "${d}_tx_bytes")? * 8.0 / t / 1e6)
+        add_column(mut line, delta(w, "${d}_rx_drop")? + delta(w, "${d}_tx_drop")?)
+    }
+    add_column(mut line, delta(w, "disk_sectors_read")? / 2048.0 / t)
+    add_column(mut line, delta(w, "disk_sectors_written")? / 2048.0 / t)
+    add_column(mut line, delta(w, "disk_busy_ms")? / (10.0 * t))
+    for op in ["read", "write"] {
+        let bytes = delta(w, "server_${op}_bytes")? + delta(w, "client_${op}_bytes")?
+        add_column(mut line, bytes / 1048576.0 / t)
+    }
+    line.push("\n")
+    line
+}
+
+priv fn summary(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let hz = std.num.parse_u64(args[1]) ?? 0
+    let omit = std.num.parse_u64(args[2]) ?? 121
+    std.sys.Stdio.write_out(SUMMARY)?
+    for i in 3..args.len() {
+        std.sys.Stdio.write_out(summarize(args[i], hz, omit)?)?
+    }
+}
+
+test "summary extracts both receiver rates and refuses counter resets" {
+    let (a,b) = throughput("{\"end\":{\"sum_received\":{\"bits_per_second\":2000000},\"sum_received_bidir_reverse\":{\"bits_per_second\":1000000}}}")?
+    assert a == 2.0 && b == 1.0
+    let w = Window { keys: ["a", "b"], first: [2, 10], last: [8, 5] }
+    assert delta(w, "a")? == 6.0
+    assert (try delta(w, "b")).is_err()
+    assert (try window("", 0)).is_err()
+}

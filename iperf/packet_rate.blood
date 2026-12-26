@@ -1,0 +1,84 @@
+namespace bloodyiperf
+
+@derive(Copy)
+priv struct PpsOptions {
+    start: u64 = 1000,
+    ceiling: u64 = 100000,
+    loss: f64 = 1.0,
+    steps: u64 = 16,
+}
+
+// Grow until a failure bounds the search, then bisect down to 1% or one
+// packet per second. A first-round failure must still allow a lower trial.
+priv fn next_pps(low: u64, high: u64, ceiling: u64) -> u64 {
+    if low == ceiling { return 0 }
+    if high == 0 { return std.num.min(ceiling, low * 2) }
+    if high <= low + std.num.max(1, low / 100) { return 0 }
+    (low + high) / 2
+}
+
+priv fn pps_verdict(tx: f64, wanted: f64, loss: f64, limit: f64) -> str {
+    if loss < 0.0 { return "Delivery unavailable" }
+    if tx < wanted * 0.99 { return "Sender shortfall" }
+    if loss > limit || loss >= 100.0 { return "Excess loss" }
+    "Pass"
+}
+
+priv fn pps_round(c: Config, addr: std.sys.SocketAddr, mut report: LabReport, target: u64, confirm: bool) -> bool
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let t = lab_trial(c)
+    t.params.bandwidth = target * t.params.len * 8
+    let m = client_session(t, addr)?
+    let round = report.rows.len() / (if m.start.bidirectional { 2u64 } else { 1u64 }) + 1
+    let passed = true
+    for up in [true, false] {
+        if !active_side(m.start, up) { continue }
+        let tx = totals(m, true, up, true)
+        let rx = totals(m, true, up, false)
+        let offered = tx.bits_per_second / (8.0 * m.start.len.to_f64())
+        let wanted = target.to_f64() * m.start.parallel.to_f64()
+        let row = rate_row(m, up, "$round")
+        metric(mut row, "Target packets/s", wanted)
+        metric(mut row, "Sent packets/s", offered)
+        metric(mut row, "Target per stream", target.to_f64())
+        row.status = pps_verdict(offered, wanted, rx.lost_percent, c.lab.pps.loss)
+        if row.status != "Pass" { passed = false }
+        if confirm { row.status = "Confirm · ${row.status}" }
+        report.rows.push(row)
+    }
+    passed
+}
+
+priv fn pps_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    report.axis = "Trial"
+    let limits = c.lab.pps
+    let low = 0u64
+    let high = 0u64
+    let rate = limits.start
+    let passes: Vec<u64> = []
+    for _ in 0..limits.steps {
+        if pps_round(c, addr, mut report, rate, false)? {
+            low = rate
+            passes.push(rate)
+        } else { high = rate }
+        rate = next_pps(low, high, limits.ceiling)
+        if rate == 0 { break }
+    }
+    report.notes.push("Each direction must send at least 99% of target and stay within ${fixed(limits.loss)}% data loss. Plot rates include all streams per direction.")
+    for i in 0..std.num.min(2, passes.len()) {
+        let candidate = passes[passes.len()-1-i]
+        if !pps_round(c, addr, mut report, candidate, true)? { continue }
+        let result = if candidate == limits.ceiling { "Search ceiling reached" } else if i > 0 { "Lower rate confirmed" }
+            else if rate != 0 { "Search budget reached" } else { "Rate bracketed" }
+        report.recommendation = "$candidate packets/s per stream"
+        report.notes.push("$result. Confirmed ${candidate * c.params.parallel} packets/s per direction at ${c.params.len} payload bytes, ${report.recommendation}.")
+        return
+    }
+    report.passed = false
+    report.notes.push("No repeatable passing packet rate. Inspect sender shortfalls and loss separately.")
+}

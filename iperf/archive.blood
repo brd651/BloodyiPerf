@@ -1,0 +1,49 @@
+namespace bloodyiperf
+
+// Older client JSON has no timestamp or endpoint. Preserve the source file
+// name, avoid substituting today's date and never sample this reader's RSS.
+priv fn archived_lab(body: str, path: str) -> LabReport fails { std.sys.IoError } {
+    let parts = path.split("/")
+    let file = parts[parts.len()-1]
+    let report = LabReport { feature: "Throughput", axis: "Run", started: file.clone(),
+        target: "Archived endpoint", protocol: "TCP" }
+    if (try std.json.Cursor.new(body).field("trials")).is_ok() {
+        let cap = std.json.decode<CapacityReport>(body) catch { _ => fail std.sys.io(.Invalid, "capacity JSON in $path") }
+        report.feature = "Capacity"
+        report.axis = "Trial"
+        report.protocol = cap.protocol.clone()
+        report.streams = cap.parallel
+        report.load_seconds = cap.seconds
+        report.version = cap.version.clone()
+        for t in cap.trials {
+            for up in [true, false] {
+                let side = if up { t.upload } else { t.download }
+                if side.offered_bps == 0 { continue }
+                let row = LabRow { group: side_label(up), label: "${t.number}",
+                    status: if side.passed { t.stage.clone() } else { side.reason.clone() } }
+                metric(mut row, "Received (Mbit/s)", side.received_bps / 1e6)
+                metric(mut row, "Offered (Mbit/s)", side.offered_bps.to_f64() / 1e6)
+                if t.loaded.p95_ms >= 0.0 { metric(mut row, "P95 RTT (ms)", t.loaded.p95_ms) }
+                if side.loss_percent >= 0.0 { metric(mut row, "Loss (%)", side.loss_percent) }
+                if side.retransmits >= 0 { metric(mut row, "Retransmits", side.retransmits.to_f64()) }
+                resources(mut row, t.client_cpu_pct, 0.0)
+                report.rows.push(row)
+            }
+        }
+    } else {
+        let m = std.json.decode<Measurement>(body) catch { _ => fail std.sys.io(.Invalid, "expected BloodyiPerf JSON in $path") }
+        if !valid_parameters(m.start) { fail std.sys.io(.Invalid, "archived settings in $path") }
+        validate_streams(m.local, m.start)?
+        validate_streams(m.peer, m.start)?
+        report.setup = .Some(settings_for(m.start))
+        report.version = m.start.client_version.clone()
+        report.streams = m.start.parallel
+        report.load_seconds = m.start.time
+        if m.start.udp { report.protocol = "UDP" }
+        for up in [true, false] {
+            if active_side(m.start, up) { report.rows.push(rate_row(m, up, "1")) }
+        }
+    }
+    report.notes.push("Imported $file. Verify the endpoint and conditions before comparing archived runs.")
+    report
+}

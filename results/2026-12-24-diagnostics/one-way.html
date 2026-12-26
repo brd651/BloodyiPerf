@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>BloodyiPerf · Diagnostics</title>
+<style>
+:root{--bg:#eef2f5;--ink:#10253b;--dim:#586b7c;--line:#d9e1e8;--paper:white;--accent:#11645f;--blue:#265fce;--soft:#e9f6f3;--warn:#b43a26}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#10253b;color:#fff}
+main,.bar{width:min(1320px,94%);margin:auto}
+.bar,.flex,nav,.tools,.key{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar{padding:17px 0}.bar b{font-size:19px;letter-spacing:-.04em}.bar span{font-size:12px;color:#bcd0df}
+.bar svg{width:35px}.bar button{margin-left:auto;color:#fff;border-color:#6c8499;background:transparent}
+nav{margin:20px 0 0;gap:7px}
+button,select{color:inherit;border:1px solid #c1ced9;background:var(--paper);border-radius:7px;padding:9px 13px;font:inherit;font-weight:560;cursor:pointer;max-width:100%}
+button:hover,select:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+nav button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+:focus-visible{outline:3px solid #39a394;outline-offset:2px}
+h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(26px,3vw,37px);line-height:1.18;letter-spacing:-.045em}
+h2{font-size:16px}small,dt,.muted,.axis{color:var(--dim);font-size:12px}
+.heading{justify-content:space-between;margin:25px 0 18px}
+.heading p{color:var(--dim);margin-top:6px;overflow-wrap:anywhere}
+.badge{color:var(--accent);background:var(--soft);border-radius:30px;padding:6px 12px;font-weight:650}
+.bad{background:#ffebe5;color:var(--warn)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 318px;gap:16px;align-items:start}
+section,aside,details{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+.tools{justify-content:space-between;padding-bottom:14px}
+.tools label{font-size:12px;font-weight:650;color:var(--dim);max-width:100%;display:flex;align-items:center;gap:8px}
+.tools select{color:var(--ink);font-size:14px;min-width:0}
+#chart{width:100%;height:315px;display:block;cursor:crosshair;overflow:visible}
+#chart text{font-size:11px;fill:var(--dim)}.axis{text-align:center}
+.key{margin-bottom:8px;gap:16px;color:var(--dim);font-size:13px}
+.key i{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+#stats{border-top:1px solid var(--line);margin-top:16px;padding-top:15px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#stats strong{display:block;font-size:20px;font-weight:650}
+#chosen{font-size:15px;overflow-wrap:anywhere;margin:12px 0 3px}
+#value{color:var(--accent);font-size:28px;letter-spacing:-.035em;font-weight:700}
+#status{margin:4px 0 10px;font-size:13px;color:var(--dim)}
+#slider{accent-color:var(--accent);width:100%;margin:10px 0 16px}
+#inspect{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:baseline}
+#inspect dd{font-weight:600;text-align:right}#inspect dt{overflow-wrap:anywhere}
+aside button{font-size:18px;line-height:1;padding:7px 12px}
+aside .flex{justify-content:space-between}
+#notes,details{margin-top:16px}#notes p{margin-top:7px;color:#43586a}
+summary{font-weight:650;cursor:pointer}.scroll{overflow:auto;max-height:420px}
+table{width:100%;text-align:right;border-collapse:collapse;font-size:13px;white-space:nowrap;margin-top:10px}
+td,th{padding:9px;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:#f5f8fa}
+td:first-child,th:first-child{text-align:left}td button{padding:4px 8px;font-size:13px}
+tr.picked{background:var(--soft)}#matrix td,#matrix th{text-align:center;padding:4px;border:none}
+#matrix td button{min-width:95px;width:100%;color:var(--ink);border-color:transparent;padding:16px 8px}
+#matrix button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+footer{margin:19px 0 36px;font-size:12px;color:var(--dim)}
+@media(max-width:1100px){#stats strong{font-size:15px}}
+@media(max-width:900px){.grid{grid-template-columns:1fr}#chart{height:270px}}
+@media(max-width:520px){.bar span{display:none}section,aside,details{padding:13px}#stats{grid-template-columns:1fr}#stats div{display:flex;align-items:center;justify-content:space-between}#stats strong{font-size:16px}button{padding:8px 10px}nav{gap:5px}nav button{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<svg viewBox="0 0 36 28" aria-hidden="true"><path d="M1 16h8l4-11 6 19 5-14 3 6h8" fill="none" stroke="#66dfc7" stroke-width="3" stroke-linejoin="round"/></svg>
+<b>BloodyiPerf</b><span>Network diagnostics</span><button id="save">Save JSON ↓</button>
+</div></header>
+<main>
+<nav id="nav" aria-label="Reports"></nav>
+<div class="flex heading"><div><h1 id="title"></h1><p id="meta"></p></div><span class="badge" id="badge"></span></div>
+<div class="grid">
+<section>
+<div class="tools">
+<label>Metric<select id="metric"></select></label>
+<label id="scaling"><input id="log" type="checkbox"> Log scale</label>
+<label id="filter">Series<select id="group"></select></label>
+</div>
+<div class="key" id="legend"></div>
+<div id="plot"><svg id="chart" role="img"></svg><div class="axis" id="axis"></div></div>
+<div class="scroll" id="matrix"></div>
+<div id="stats"></div>
+</section>
+<aside>
+<div class="flex"><h2>Sample details</h2><div>
+<button id="prev" aria-label="Previous sample">←</button> <button id="next" aria-label="Next sample">→</button></div></div>
+<h2 id="chosen"></h2><div id="value"></div><p id="unit" class="muted"></p><p id="status"></p>
+<input type="range" min="0" id="slider" aria-label="Selected sample"><dl id="inspect"></dl>
+</aside>
+</div>
+<section id="notes"></section>
+<details id="details"><summary id="count"></summary><div id="table" class="scroll"></div></details>
+<footer id="footer"></footer>
+</main>
+<script type="application/json" id="data">{"version":"BloodyiPerf 1.0.0","feature":"One-way delay","axis":"Elapsed (ms)","target":"IPv6 loopback","started":"2026-12-24T21:31:22.688184012Z","protocol":"TCP","passed":true,"streams":1,"load_seconds":3,"mtu":[],"notes":["Combined clock uncertainty ±0.000 ms, supplied for this run. Delays use wall clocks and include host scheduling.","Apparent clock offset at minimum RTT -0.006 ms assuming symmetric delay. No correction applied.","0 directional samples outside timing tolerance. 0 missing echoes cannot be attributed to a direction.","CPU and resident memory cover both endpoints in this process."],"rows":[{"group":"Upload","label":"0.311","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.022192},{"name":"RTT (ms)","value":0.056919},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"0.311","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.034627},{"name":"RTT (ms)","value":0.056919},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"50.087","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.056562},{"name":"RTT (ms)","value":0.104929},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"50.087","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048117},{"name":"RTT (ms)","value":0.104929},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"100.084","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.053981},{"name":"RTT (ms)","value":0.101909},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"100.084","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.047738},{"name":"RTT (ms)","value":0.101909},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"150.082","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.055731},{"name":"RTT (ms)","value":0.103569},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"150.082","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.047658},{"name":"RTT (ms)","value":0.103569},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"200.082","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.052452},{"name":"RTT (ms)","value":0.101009},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"200.082","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048367},{"name":"RTT (ms)","value":0.101009},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"250.073","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.041871},{"name":"RTT (ms)","value":0.081059},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"250.073","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.038678},{"name":"RTT (ms)","value":0.081059},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"300.085","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.055641},{"name":"RTT (ms)","value":0.106619},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"300.085","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.050788},{"name":"RTT (ms)","value":0.106619},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"350.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049512},{"name":"RTT (ms)","value":0.098659},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"350.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048907},{"name":"RTT (ms)","value":0.098659},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"400.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049001},{"name":"RTT (ms)","value":0.089949},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"400.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.040728},{"name":"RTT (ms)","value":0.089949},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"450.161","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.163449},{"name":"RTT (ms)","value":0.243488},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"450.161","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.079549},{"name":"RTT (ms)","value":0.243488},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"500.076","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.044359},{"name":"RTT (ms)","value":0.080669},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"500.076","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.0361},{"name":"RTT (ms)","value":0.080669},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"550.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.059452},{"name":"RTT (ms)","value":0.109969},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"550.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.050277},{"name":"RTT (ms)","value":0.109969},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"600.085","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.059782},{"name":"RTT (ms)","value":0.109499},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"600.085","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049527},{"name":"RTT (ms)","value":0.109499},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"650.078","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.045242},{"name":"RTT (ms)","value":0.084999},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"650.078","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.039617},{"name":"RTT (ms)","value":0.084999},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"700.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.052562},{"name":"RTT (ms)","value":0.101299},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"700.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048547},{"name":"RTT (ms)","value":0.101299},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"750.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.055182},{"name":"RTT (ms)","value":0.103379},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"750.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.047957},{"name":"RTT (ms)","value":0.103379},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"800.082","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.053322},{"name":"RTT (ms)","value":0.092849},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"800.082","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.039377},{"name":"RTT (ms)","value":0.092849},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"850.096","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.056201},{"name":"RTT (ms)","value":0.104469},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"850.096","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048078},{"name":"RTT (ms)","value":0.104469},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"900.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.059522},{"name":"RTT (ms)","value":0.108639},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"900.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048937},{"name":"RTT (ms)","value":0.108639},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"950.082","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.057492},{"name":"RTT (ms)","value":0.106209},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"950.082","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048477},{"name":"RTT (ms)","value":0.106209},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1000.150","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.056761},{"name":"RTT (ms)","value":0.142268},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1000.150","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.085297},{"name":"RTT (ms)","value":0.142268},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1050.078","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048292},{"name":"RTT (ms)","value":0.094959},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1050.078","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.046477},{"name":"RTT (ms)","value":0.094959},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1100.087","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.046312},{"name":"RTT (ms)","value":0.087849},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1100.087","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.041387},{"name":"RTT (ms)","value":0.087849},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1150.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.055231},{"name":"RTT (ms)","value":0.103349},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1150.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.047928},{"name":"RTT (ms)","value":0.103349},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1200.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.051752},{"name":"RTT (ms)","value":0.087809},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1200.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.035907},{"name":"RTT (ms)","value":0.087809},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1250.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.055982},{"name":"RTT (ms)","value":0.104709},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1250.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048527},{"name":"RTT (ms)","value":0.104709},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1300.081","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.052082},{"name":"RTT (ms)","value":0.099029},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1300.081","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.046767},{"name":"RTT (ms)","value":0.099029},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1350.133","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.072179},{"name":"RTT (ms)","value":0.095669},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1350.133","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.02329},{"name":"RTT (ms)","value":0.095669},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1400.084","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.053372},{"name":"RTT (ms)","value":0.090779},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1400.084","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.037207},{"name":"RTT (ms)","value":0.090779},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1450.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.050361},{"name":"RTT (ms)","value":0.088039},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1450.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.037468},{"name":"RTT (ms)","value":0.088039},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1500.089","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.053001},{"name":"RTT (ms)","value":0.096649},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1500.089","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.043418},{"name":"RTT (ms)","value":0.096649},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1550.095","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.062772},{"name":"RTT (ms)","value":0.112659},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1550.095","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049647},{"name":"RTT (ms)","value":0.112659},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1600.094","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048912},{"name":"RTT (ms)","value":0.085179},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1600.094","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.036127},{"name":"RTT (ms)","value":0.085179},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1650.085","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.058662},{"name":"RTT (ms)","value":0.108419},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1650.085","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049567},{"name":"RTT (ms)","value":0.108419},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1700.081","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049402},{"name":"RTT (ms)","value":0.092589},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1700.081","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.043027},{"name":"RTT (ms)","value":0.092589},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1750.095","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.059902},{"name":"RTT (ms)","value":0.109269},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1750.095","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049187},{"name":"RTT (ms)","value":0.109269},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1800.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.057182},{"name":"RTT (ms)","value":0.105699},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1800.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048327},{"name":"RTT (ms)","value":0.105699},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1850.080","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.052851},{"name":"RTT (ms)","value":0.101319},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1850.080","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048278},{"name":"RTT (ms)","value":0.101319},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1900.085","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.062922},{"name":"RTT (ms)","value":0.113029},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1900.085","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049867},{"name":"RTT (ms)","value":0.113029},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"1950.109","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.065622},{"name":"RTT (ms)","value":0.115539},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"1950.109","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049677},{"name":"RTT (ms)","value":0.115539},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2000.146","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.051212},{"name":"RTT (ms)","value":0.09996},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2000.146","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048568},{"name":"RTT (ms)","value":0.09996},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2050.084","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.051952},{"name":"RTT (ms)","value":0.099569},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2050.084","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.047427},{"name":"RTT (ms)","value":0.099569},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2100.081","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.051162},{"name":"RTT (ms)","value":0.097889},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2100.081","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.046547},{"name":"RTT (ms)","value":0.097889},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2150.081","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.045072},{"name":"RTT (ms)","value":0.092139},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2150.081","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.046877},{"name":"RTT (ms)","value":0.092139},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2200.094","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.060217},{"name":"RTT (ms)","value":0.108949},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2200.094","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048552},{"name":"RTT (ms)","value":0.108949},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2250.087","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.057572},{"name":"RTT (ms)","value":0.105789},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2250.087","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.047977},{"name":"RTT (ms)","value":0.105789},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2300.078","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048552},{"name":"RTT (ms)","value":0.096329},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2300.078","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.047257},{"name":"RTT (ms)","value":0.096329},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2350.096","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.04382},{"name":"RTT (ms)","value":0.08105},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2350.096","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.03703},{"name":"RTT (ms)","value":0.08105},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2400.091","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049402},{"name":"RTT (ms)","value":0.100311},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2400.091","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.050559},{"name":"RTT (ms)","value":0.100311},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2450.108","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.069694},{"name":"RTT (ms)","value":0.112509},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2450.108","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.042615},{"name":"RTT (ms)","value":0.112509},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2500.090","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.0604},{"name":"RTT (ms)","value":0.135509},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2500.090","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.074829},{"name":"RTT (ms)","value":0.135509},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2550.093","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.052479},{"name":"RTT (ms)","value":0.091419},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2550.093","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.03874},{"name":"RTT (ms)","value":0.091419},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2600.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.057592},{"name":"RTT (ms)","value":0.105929},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2600.083","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048167},{"name":"RTT (ms)","value":0.105929},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2650.110","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.053927},{"name":"RTT (ms)","value":0.107949},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2650.110","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.053772},{"name":"RTT (ms)","value":0.107949},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2700.127","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.039562},{"name":"RTT (ms)","value":0.084359},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2700.127","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.044637},{"name":"RTT (ms)","value":0.084359},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2750.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.054781},{"name":"RTT (ms)","value":0.103059},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2750.086","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048098},{"name":"RTT (ms)","value":0.103059},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2800.087","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.050952},{"name":"RTT (ms)","value":0.099639},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2800.087","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.048507},{"name":"RTT (ms)","value":0.099639},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2850.093","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.056561},{"name":"RTT (ms)","value":0.104579},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2850.093","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.047778},{"name":"RTT (ms)","value":0.104579},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2900.094","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.069369},{"name":"RTT (ms)","value":0.113069},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2900.094","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.04354},{"name":"RTT (ms)","value":0.113069},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Upload","label":"2950.081","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.049971},{"name":"RTT (ms)","value":0.089519},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]},{"group":"Download","label":"2950.081","status":"Measured","metrics":[{"name":"One-way (ms)","value":0.039338},{"name":"RTT (ms)","value":0.089519},{"name":"Clock bound (ms)","value":0.0},{"name":"CPU (%)","value":1.442975792472305},{"name":"RSS (MiB)","value":1.92578125}]}]}</script>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const make=(tag,parent,text,cls)=>{
+ const n=document.createElement(tag)
+ if(text!==undefined)n.textContent=text
+ if(cls)n.className=cls
+ parent.append(n)
+ return n
+}
+const raw=JSON.parse(el('data').textContent), reports=Array.isArray(raw)?raw:[raw]
+const titles=new Map(Object.entries({MTU:'Path MTU & packet size',Soak:'Long-duration stability',History:'Regression history',Microburst:'Microburst response',Fairness:'Stream fairness',QoS:'DSCP class comparison',Profiles:'Traffic profiles','One-way delay':'One-way delay',Failover:'Failover & recovery',Connections:'TCP connection setup',Mesh:'Endpoint matrix'}))
+const fmt=v=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:Math.abs(v)<1?5:3}):'—'
+const colors=['#087f73','#3165d0','#d1771c','#8a4fba','#b23857']
+const unique=a=>Array.from(new Set(a))
+const chart=el('chart'),slider=el('slider')
+let r,rows=[],keys=[],groups=[],metric='',picked=0,points=[],mesh=false
+const value=row=>row.metrics.find(m=>m.name===metric)?.value
+function openReport(i){
+ r=reports[i];mesh=r.feature==='Mesh'
+ document.title='BloodyiPerf · '+r.feature
+ for(const [j,n] of Array.from(el('nav').children).entries())n.setAttribute('aria-pressed',i===j)
+ el('title').textContent=titles.get(r.feature)||r.feature
+ el('meta').textContent=[r.target,r.protocol,...(r.load_seconds?[r.streams+' stream'+(r.streams===1?'':'s'),r.load_seconds+' s per trial']:[]),r.started.endsWith('Z')?r.started.replace('T',' ').split('.')[0].replace('Z','')+' UTC':r.started].join('   ·   ')
+ el('badge').textContent=r.passed?'Completed':'Review required'
+ el('badge').className=r.passed?'badge':'badge bad'
+ el('notes').replaceChildren();make('h2',el('notes'),'Findings')
+ r.notes.forEach(note=>make('p',el('notes'),note))
+ keys=unique(r.rows.flatMap(x=>x.metrics.map(m=>m.name)))
+ const groupNames=unique(r.rows.map(x=>x.group))
+ el('log').checked=r.feature==='Profiles'
+ el('metric').replaceChildren(...keys.map(k=>new Option(k,k)))
+ if(r.feature==='Failover'&&keys.includes('RTT (ms)'))el('metric').value='RTT (ms)'
+ el('group').replaceChildren(new Option('All',''),...groupNames.map(k=>new Option(k,k)))
+ el('filter').style.display=mesh||groupNames.length<2?'none':'flex'
+ el('matrix').hidden=!mesh;el('plot').hidden=mesh
+ el('footer').textContent=r.version+'   ·   Offline report   ·   '+(mesh?'Select a directed pair to inspect its measurements.':'Move across the plot, or use the slider to inspect individual samples. Missing readings appear as —.')
+ update()
+}
+function update(){
+ metric=el('metric').value
+ rows=r.rows.filter(x=>!el('group').value||x.group===el('group').value)
+ groups=unique(rows.map(x=>x.group))
+ slider.max=Math.max(0,rows.length-1)
+ el('legend').replaceChildren()
+ if(!mesh)groups.forEach((g,i)=>{let n=make('span',el('legend'));make('i',n).style.background=colors[i%colors.length];n.append(g)})
+ el('count').textContent='Measurements ('+rows.length+')'
+ const data=rows.map(value).filter(Number.isFinite)
+ const low=data.reduce((a,b)=>Math.min(a,b),Infinity),high=data.reduce((a,b)=>Math.max(a,b),-Infinity)
+ el('scaling').style.display=!mesh&&low>0&&high>low?'flex':'none'
+ el('stats').replaceChildren()
+ for(const [k,v] of [['Minimum',low],['Mean',data.reduce((a,b)=>a+b,0)/data.length],['Maximum',high]]){
+   const n=make('div',el('stats'));make('small',n,k);make('strong',n,fmt(v))
+ }
+ picked=Math.max(0,rows.findIndex(x=>Number.isFinite(value(x))))
+ if(mesh)matrix(low,high)
+ else draw()
+ pick(picked);table()
+}
+function matrix(lo,hi){
+ el('matrix').replaceChildren()
+ const table=make('table',el('matrix')),tr=make('tr',table)
+ make('th',tr,'Source ↓   /   To →')
+ groups.forEach(g=>make('th',tr,g))
+ for(const source of groups){
+  const tr=make('tr',table);make('th',tr,source)
+  for(const dest of groups){
+   const td=make('td',tr),i=rows.findIndex(x=>x.group===source&&x.label===dest)
+   if(i<0){td.textContent='—';continue}
+   const v=value(rows[i]),b=make('button',td,fmt(v))
+   b.style.background=Number.isFinite(v)?'rgba(25,173,147,'+(.1+.45*(v-lo)/(hi-lo||1))+')':'#ffebe5'
+   b.dataset.index=i;b.onclick=()=>pick(i)
+   b.title=source+' → '+dest+' · '+metric
+  }
+ }
+}
+function mark(name,attrs,text){
+ const n=document.createElementNS('http://www.w3.org/2000/svg',name)
+ for(const [key,v] of Object.entries(attrs))n.setAttribute(key,v)
+ if(text!==undefined)n.textContent=text
+ chart.append(n);return n
+}
+function draw(){
+ if(mesh||!r)return
+ chart.replaceChildren();points=[]
+ chart.setAttribute('aria-label',metric+' by '+r.axis)
+ const w=chart.clientWidth,h=chart.clientHeight,L=w<420?54:78,R=w-15,B=h-32,T=15
+ // A tab or viewport transition can briefly collapse the SVG. ResizeObserver redraws it.
+ if(R<=L||B<=T)return
+ const cats=unique(rows.map(x=>x.label)),indexes=new Map(cats.map((v,i)=>[v,i]))
+ const line=['History','One-way delay','Connections','Failover','Soak'].includes(r.feature)||cats.length>35
+ const data=rows.map(value).filter(Number.isFinite)
+ const low=data.reduce((a,b)=>Math.min(a,b),Infinity),high=data.reduce((a,b)=>Math.max(a,b),-Infinity)
+ el('axis').textContent=r.axis
+ if(!data.length){mark('text',{x:w/2,y:h/2,'text-anchor':'middle'},'No readings for this selection');return}
+ const log=el('log').checked&&low>0&&high>low
+ const scale=v=>log?Math.log10(v):v
+ const pad=line?Math.max((high-low)*.12,Math.abs(high)*.002,1e-8):(Math.abs(high)*.08||1)
+ const min=log?Math.floor(scale(low))-.25:line&&low>0?Math.max(0,low-pad):Math.min(0,low)
+ const max=log?Math.ceil(scale(high))+.2:Math.max(high+pad,0)
+ const Y=v=>B-(B-T)*(scale(v)-min)/(max-min||1)
+ const zero=log?B:Y(0)
+ const step=(R-L)/Math.max(1,cats.length),X=k=>L+step*(indexes.get(k)+.5)
+ const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumSignificantDigits:5})
+ const tick=v=>v!==0&&Math.abs(v)<.001?v.toExponential(2):compact.format(v)
+ for(let i=0;i<=4;i++){
+  let v=min+i*(max-min)/4,y=B-(B-T)*i/4
+  if(log)v=10**v
+  mark('line',{x1:L,y1:y,x2:R,y2:y,stroke:'#dce5ea'})
+  mark('text',{x:L-8,y:y+4,'text-anchor':'end'},tick(v))
+ }
+ const stride=Math.max(1,Math.ceil(60/step))
+ cats.forEach((k,i)=>{
+  if(i%stride)return
+  let text=r.feature==='History'?String(i+1):k
+  if(Number.isFinite(Number(text)))text=String(+Number(text).toFixed(2))
+  mark('text',{x:Math.min(R-9,Math.max(L+6,X(k))),y:B+20,'text-anchor':'middle'},text)
+ })
+ const bw=Math.min(70,step*.75/groups.length)
+ for(const [g,group] of groups.entries()){
+   const color=colors[g%colors.length],series=[]
+   rows.forEach((row,i)=>{
+    if(row.group!==group)return
+    let v=value(row),x=X(row.label)+(line?0:(g-(groups.length-1)/2)*bw)
+    let pt={i,x,y:Number.isFinite(v)?Y(v):B,v}
+    series.push(pt);points.push(pt)
+   })
+   if(line){
+    let d='',move=true
+    for(const p of series){
+      if(!Number.isFinite(p.v)){move=true;continue}
+      d+=(move?'M':'L')+p.x.toFixed(2)+' '+p.y.toFixed(2);move=false
+    }
+    mark('path',{d,stroke:color,fill:'none','stroke-width':2,'stroke-linejoin':'round'})
+   }
+   for(const {i,x,y,v} of series){
+    if(!Number.isFinite(v)){
+      if(series.length<1000)mark('text',{x,y:B-5,'text-anchor':'middle'},'×')
+      continue
+    }
+    if(!line)mark('rect',{x:x-bw*.44,y:Math.min(y,zero)-1,width:bw*.88,height:Math.max(2,Math.abs(y-zero)),rx:3,fill:color})
+    else if(series.length<250)mark('circle',{cx:x,cy:y,r:3,fill:color,stroke:'white'})
+   }
+ }
+ mark('line',{id:'hair',y1:T,y2:B,stroke:'#678397','stroke-dasharray':'4 4'})
+ mark('circle',{id:'cursor',cy:0,cx:0,r:5,fill:'white',stroke:'#10253b','stroke-width':2})
+ highlight()
+}
+function highlight(){
+ if(mesh){
+  el('matrix').querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed',+n.dataset.index===picked))
+  return
+ }
+ const pt=points.find(p=>p.i===picked)
+ if(!pt||!el('hair'))return
+ el('hair').setAttribute('x1',pt.x);el('hair').setAttribute('x2',pt.x)
+ el('cursor').setAttribute('cx',pt.x);el('cursor').setAttribute('cy',pt.y)
+}
+function pick(i){
+ if(!rows.length)return
+ picked=Math.max(0,Math.min(rows.length-1,i));slider.value=picked
+ el('prev').disabled=picked===0;el('next').disabled=picked===rows.length-1
+ const x=rows[picked]
+ el('chosen').textContent=x.group+(mesh?' → ':'  ·  '+r.axis+'  ')+x.label
+ el('unit').textContent=metric;el('value').textContent=fmt(value(x))
+ el('status').textContent=x.status
+ el('inspect').replaceChildren()
+ x.metrics.forEach(m=>{if(m.name!==metric){make('dt',el('inspect'),m.name);make('dd',el('inspect'),fmt(m.value))}})
+ highlight()
+ if(el('details').open){
+  if(!el('row'+picked))table()
+  el('table').querySelector('.picked')?.classList.remove('picked')
+  el('row'+picked)?.classList.add('picked')
+ }
+}
+function table(){
+ el('table').replaceChildren()
+ if(!el('details').open)return
+ const tbl=make('table',el('table')),head=make('tr',tbl)
+ for(const k of ['Series',r.axis,'Status',...keys])make('th',head,k)
+ const start=Math.floor(picked/200)*200
+ rows.slice(start,start+200).forEach((x,j)=>{
+  const i=j+start,tr=make('tr',tbl);tr.id='row'+i;if(i===picked)tr.className='picked'
+  make('button',make('td',tr),x.group).onclick=()=>pick(i)
+  make('td',tr,x.label);make('td',tr,x.status)
+  keys.forEach(k=>make('td',tr,fmt(x.metrics.find(m=>m.name===k)?.value)))
+ })
+ if(rows.length>200)make('p',el('table'),'Showing samples '+(start+1)+'–'+Math.min(start+200,rows.length)+'. Move the slider to change pages.')
+}
+function inspect(e){
+ const box=chart.getBoundingClientRect(),bar=!!chart.querySelector('rect')
+ let best=Infinity,index=picked
+ for(const pt of points){
+  const d=(pt.x+box.left-e.clientX)**2*5+(bar?0:(pt.y+box.top-e.clientY)**2)
+  if(d<best){best=d;index=pt.i}
+ }
+ if(index!==picked)pick(index)
+}
+el('metric').onchange=el('group').onchange=update
+el('log').onchange=draw
+el('details').ontoggle=table
+slider.oninput=()=>pick(+slider.value)
+el('prev').onclick=()=>pick(picked-1);el('next').onclick=()=>pick(picked+1)
+chart.onpointermove=e=>{if(e.pointerType==='mouse')inspect(e)}
+chart.onclick=inspect
+el('save').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}))
+ a.download='BloodyiPerf-'+r.feature+'.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1500)
+}
+if(reports.length>1)reports.forEach((run,i)=>{
+ const button=make('button',el('nav'),run.feature)
+ button.onclick=()=>openReport(i);button.title=run.started+' · '+run.target
+})
+else el('nav').style.display='none'
+openReport(0)
+new ResizeObserver(draw).observe(chart)
+</script>
+</body>
+</html>

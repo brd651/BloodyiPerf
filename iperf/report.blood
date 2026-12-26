@@ -1,0 +1,279 @@
+namespace bloodyiperf
+
+@derive(std.Json)
+priv struct Sample {
+    id: u64 = 1,
+    observed_dscp: i64 = -1,
+    bytes: u64 = 0,
+    retransmits: i64 = -1,
+    retransmitted_bytes: i64 = -1,
+    dsack_dups: i64 = -1,
+    out_of_order_segments: i64 = -1,
+    snd_mss: u64 = 0,
+    rtt_us: u64 = 0,
+    rttvar_us: u64 = 0,
+    snd_cwnd: u64 = 0,
+    unacked: u64 = 0,
+    jitter: f64 = 0.0,
+    jitter_pairs: u64 = 0,
+    duplicates: u64 = 0,
+    delivery_valid: bool = false,
+    errors: u64 = 0,
+    omitted_errors: u64 = 0,
+    packets: u64 = 0,
+    omitted_packets: u64 = 0,
+    start_time: f64 = 0.0,
+    end_time: f64 = 0.0,
+}
+
+@derive(std.Json)
+priv struct Results {
+    task_pool_width: u64 = 0,
+    stream_workers: u64 = 0,
+    tx_method: str = "",
+    receive_lowat_bytes: u64 = 0,
+    receive_buffer_request_bytes: u64 = 0,
+    send_chunk_bytes: u64 = 0,
+    send_buffer_request_bytes: u64 = 0,
+    notsent_lowat_bytes: u64 = 0,
+    cpu_util_total: f64 = -1.0,
+    rss_sample_mib: f64 = 0.0,
+    cpu_util_user: f64 = 0.0,
+    cpu_util_system: f64 = 0.0,
+    sender_has_retransmits: i64 = -1,
+    streams: Vec<Sample> = [],
+    timeline: Vec<TcpPoint> = [],
+    delivery: Vec<DeliveryBin> = [],
+    socket_peak_bytes: Option<u64> = .None,
+    send_limits: u64 = 0,
+    receive_limits: u64 = 0,
+    server_output_text: str = "",
+}
+
+@derive(std.Json, Copy)
+priv struct Interval {
+    start: f64, end: f64, sent_bytes: u64, received_bytes: u64,
+    sent_bps: f64, received_bps: f64,
+}
+
+@derive(std.Json)
+priv struct Measurement {
+    start: Parameters,
+    latency_load: Option<LatencyReport> = .None,
+    mtu: Vec<MtuPath> = [],
+    connect_ns: u64 = 0,
+    mesh_result: Option<LabRow> = .None,
+    intervals: Vec<Interval> = [],
+    local: Results = Results {},
+    peer: Results = Results {},
+}
+
+// The upstream protocol skips stream ID 2 for historical reasons.
+priv fn wire_id(index: u64) -> u64 { if index == 0 { 1 } else { index + 2 } }
+
+priv fn read_results(fd: std.os.Fd, mut input: Reader, p: Parameters) -> Results
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let body = json_read(fd, mut input, 4194304)?
+    let result = std.json.decode<Results>(body) catch { _ => fail std.sys.io(.Invalid, "peer results") }
+    validate_streams(result, p)?
+    result
+}
+
+priv fn validate_streams(result: Results, p: Parameters) fails { std.sys.IoError } {
+    if !std.f64.is_finite(result.cpu_util_total) || result.cpu_util_total < -1.0 ||
+        result.cpu_util_total > 1e7 || result.send_limits > 64 * 4294967296 ||
+        result.receive_limits > 64 * 4294967296 {
+        fail std.sys.io(.Invalid, "peer resource counters")
+    }
+    if result.socket_peak_bytes is .Some(peak) {
+        if peak > 64 * 4 * 4294967296 { fail std.sys.io(.Invalid, "peer socket memory") }
+    }
+    if result.streams.len() != stream_count(p) { fail std.sys.io(.Invalid, "stream count") }
+    for i in 0..result.streams.len() {
+        let item = result.streams[i]
+        if item.id != wire_id(i) || item.omitted_packets > item.packets ||
+            item.bytes > std.u64.MAX / 64 || item.packets > std.u64.MAX / 64 ||
+            !std.f64.is_finite(item.end_time) || !std.f64.is_finite(item.jitter) ||
+            (item.end_time > 0.0 && item.end_time < 1e-9) || item.end_time < 0.0 || item.end_time > 1e9 || item.jitter < 0.0 || item.jitter > 1e10 {
+            fail std.sys.io(.Invalid, "peer stream result")
+        }
+    }
+}
+
+priv fn output(c: Config, text: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let line = if c.timestamps && !c.json && !c.lines {
+        let time = std.time.format_rfc3339(std.sys.Clock.wall())
+        let out = ""
+        for part in text.lines() { out.push("$time $part\n") }
+        out
+    } else { text.clone() }
+    if c.logfile.is_empty() { std.sys.Stdio.write_out(line)? }
+    else {
+        let file = std.sys.Fs.open(c.logfile, .Append)?
+        defer std.sys.Fs.close_quiet(move file)
+        if c.log_id is .Some(id) {
+            if file_identity(std.sys.Fs.stat_fd(file)?)? != id { fail std.sys.io(.Denied, "log file changed") }
+        }
+        std.sys.Fs.write_all(file, line)?
+    }
+}
+
+priv fn fixed(v: f64) -> str { std.text.fmt_f64_fixed(v, 3) }
+
+priv fn format_rate(bps: f64, unit: str) -> str {
+    let div = if "KMGT".contains(unit) { 8.0 } else { 1.0 }
+    let suffix = if div == 8.0 { "B/s" } else { "bit/s" }
+    if unit == "k" || unit == "K" { return "${fixed(bps / div / 1e3)} k$suffix" }
+    if unit == "g" || unit == "G" { return "${fixed(bps / div / 1e9)} G$suffix" }
+    if unit == "t" || unit == "T" { return "${fixed(bps / div / 1e12)} T$suffix" }
+    "${fixed(bps / div / 1e6)} M$suffix"
+}
+
+priv fn interval_output(c: Config, sample: Interval)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    if c.lines {
+        output(c, "{\"event\":\"interval\",\"data\":${std.json.encode(sample)}}\n")?
+    } else if !c.json {
+        let line = "${c.title}[${fixed(sample.start)}-${fixed(sample.end)} s]"
+        line.push(" TX ${format_rate(sample.sent_bps, c.scale)}  RX ${format_rate(sample.received_bps, c.scale)}\n")
+        output(c, line)?
+    }
+}
+
+@derive(std.Json, Copy)
+priv struct Totals {
+    bytes: u64 = 0,
+    seconds: f64 = 0.0,
+    bits_per_second: f64 = 0.0,
+    retransmits: i64 = 0,
+    packets: u64 = 0,
+    lost_packets: u64 = 0,
+    lost_percent: f64 = 0.0,
+    jitter_ms: f64 = 0.0,
+}
+
+priv fn totals(m: Measurement, client: bool, up: bool, sender: bool) -> Totals {
+    let total = Totals {}
+    let valid_loss = true
+    let valid_jitter = true
+    for i in 0..m.local.streams.len() {
+        if upload(m.start, i) != up { continue }
+        let local_sender = client == up
+        let s = if sender == local_sender { m.local.streams[i] } else { m.peer.streams[i] }
+        total.bytes += s.bytes
+        total.seconds = std.num.max(total.seconds, s.end_time)
+        total.packets += s.packets - s.omitted_packets
+        if sender && m.start.tcp {
+            if s.retransmits < 0 || s.retransmits >= 1000000000000 { total.retransmits = -1 }
+            else if total.retransmits >= 0 { total.retransmits += s.retransmits }
+        }
+        total.jitter_ms += s.jitter * 1000.0 / m.start.parallel.to_f64()
+        if !sender && m.start.udp {
+            let tx = if local_sender { m.local.streams[i] } else { m.peer.streams[i] }
+            let sent = tx.packets - tx.omitted_packets
+            let delivered = s.bytes / m.start.len
+            if m.start.strict_udp {
+                if !s.delivery_valid || sent == 0 || delivered > sent || s.packets > sent || s.bytes % m.start.len != 0 {
+                    valid_loss = false
+                }
+                if delivered < 2 || s.jitter_pairs != delivered - 1 { valid_jitter = false }
+            }
+            if sent > delivered { total.lost_packets += sent - delivered }
+        }
+    }
+    if total.seconds > 0.0 { total.bits_per_second = total.bytes.to_f64() * 8.0 / total.seconds }
+    if m.start.udp && !sender {
+        total.packets = total.bytes / m.start.len + total.lost_packets
+        if total.packets > 0 { total.lost_percent = 100.0 * total.lost_packets.to_f64() / total.packets.to_f64() }
+        if !valid_loss { total.lost_percent = -1.0 }
+        if !valid_jitter || !valid_loss { total.jitter_ms = -1.0 }
+    }
+    total
+}
+
+priv fn render_summary(m: Measurement, c: Config, client: bool) -> str {
+    let proto = if m.start.udp { "UDP" } else { "TCP" }
+    let out = "${c.title}$proto  ${m.start.parallel} stream(s) per direction\n"
+    if c.verbose && m.local.task_pool_width > 0 {
+        out.push("Local pool width ${m.local.task_pool_width}, ${m.local.stream_workers} stream workers\n")
+    }
+    for i in 0..m.local.streams.len() {
+        let up = upload(m.start, i)
+        if i % m.start.parallel == 0 {
+            out.push(if up { "Client -> server\n" } else { "Server -> client\n" })
+        }
+        let rx = if client == up { m.peer.streams[i] } else { m.local.streams[i] }
+        let rate = rx.bytes.to_f64() * 8.0 / std.num.max(0.000000001, rx.end_time)
+        out.push("  [${i % m.start.parallel + 1}] ${rx.bytes} bytes  ${format_rate(rate, c.scale)} received\n")
+        if (i + 1) % m.start.parallel != 0 { continue }
+        let sent = totals(m, client, up, true)
+        let received = totals(m, client, up, false)
+        out.push("  [SUM] ${format_rate(sent.bits_per_second, c.scale)} sent  ${format_rate(received.bits_per_second, c.scale)} received")
+        if m.start.udp {
+            out.push("  ${received.lost_packets}/${received.packets} lost (${fixed(received.lost_percent)}%)  jitter ${fixed(received.jitter_ms)} ms")
+        } else if sent.retransmits < 0 { out.push("  retransmits unavailable") }
+        else { out.push("  ${sent.retransmits} retransmits") }
+        out.push("\n")
+    }
+    if c.local_run { out.push("CPU combined ${fixed(m.local.cpu_util_total)}%\n") }
+    else { out.push("CPU local ${fixed(m.local.cpu_util_total)}%  peer ${fixed(m.peer.cpu_util_total)}%\n") }
+    if m.latency_load is .Some(report) { out.push(latency_summary(report)) }
+    out
+}
+
+// Only human-facing output is escaped. The structured report retains
+// the original JSON string, including control characters.
+priv fn server_text(text: str) -> str {
+    let out = ""
+    let beginning = true
+    for c: u32 in text.chars() {
+        if out.len() >= 65496 { out.push("\n[server] [truncated]\n"); return out }
+        if beginning { out.push("[server] "); beginning = false }
+        if c == 10 { out.push("\n"); beginning = true }
+        else if c < 32 || (c >= 127 && c <= 159) || (c >= 8232 && c <= 8238) ||
+            (c >= 8294 && c <= 8297) || c == 8206 || c == 8207 || c == 1564 {
+            out.push("\\u")
+            for shift in [12u64, 8u64, 4u64, 0u64] { out.push_scalar(std.enc.hex_digit_lower(c.to_u64() >> shift).to_u32()) }
+        } else { out.push_scalar(c) }
+    }
+    if !beginning { out.push("\n") }
+    out
+}
+
+priv fn emit(m: Measurement, c: Config, client: bool)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    if m.latency_load is .Some(report) {
+        if !c.latency_graph.is_empty() {
+            let file = std.sys.Fs.open(c.latency_graph, .CreateNew)?
+            defer std.sys.Fs.close_quiet(move file)
+            std.sys.Fs.write_all(file, latency_svg(report, m.start))?
+        }
+        if c.lines && !c.full {
+            output(c, "{\"event\":\"latency_load\",\"data\":${std.json.encode(report)}}\n")?
+        }
+    }
+    if c.json || c.lines {
+        let up = !m.start.reverse
+        let body = std.json.encode(m)
+        let doc = body[0..body.len() - 1].clone()
+        doc.push(",\"extra_data\":${std.json.encode(m.start.extra_data)},\"end\":{")
+        doc.push("\"sum_sent\":${std.json.encode(totals(m, client, up, true))}")
+        doc.push(",\"sum_received\":${std.json.encode(totals(m, client, up, false))}")
+        if m.start.udp { doc.push(",\"sum\":${std.json.encode(totals(m, client, up, false))}") }
+        doc.push(",\"cpu_utilization_percent\":{\"host_total\":${m.local.cpu_util_total},\"remote_total\":${m.peer.cpu_util_total}}")
+        if m.start.bidirectional {
+            doc.push(",\"sum_sent_bidir_reverse\":${std.json.encode(totals(m, client, false, true))}")
+            doc.push(",\"sum_received_bidir_reverse\":${std.json.encode(totals(m, client, false, false))}")
+        }
+        doc.push("}}")
+        if c.lines && !c.full {
+            let end = std.json.Cursor.new(doc).field("end") catch { _ => fail std.sys.io(.Invalid, "JSON result") }
+            let body = std.text.from_utf8_slice(end.raw()) catch { _ => fail std.sys.io(.Invalid, "JSON result") }
+            output(c, "{\"event\":\"end\",\"data\":$body}\n")?
+        } else if c.lines { output(c, "{\"event\":\"end\",\"data\":$doc}\n")? }
+        else { output(c, "$doc\n")? }
+    } else {
+        output(c, render_summary(m, c, client))?
+        if client && m.start.get_server_output == 1 { output(c, server_text(m.peer.server_output_text))? }
+    }
+}

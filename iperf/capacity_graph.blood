@@ -1,0 +1,282 @@
+namespace bloodyiperf
+
+// A report travels as a single offline file. The tester and search are
+// Blood code. The embedded browser script only renders recorded measurements.
+priv fn capacity_html(report: CapacityReport) -> str {
+    let html = CAPACITY_PAGE.clone()
+    html.push(std.text.replace(std.json.encode(report), "<", "\\u003c"))
+    html.push(CAPACITY_VIEW)
+    html
+}
+
+priv const CAPACITY_PAGE: str = """
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>BloodyiPerf · Capacity discovery</title>
+<style>
+:root{color-scheme:light dark;--paper:#f5f7fa;--panel:#fff;--ink:#14293e;--dim:#526579;--grid:#dbe2ea;--blue:#165bd4;--teal:#007c70;--orange:#b44c00;--red:#b32648;--shade:#edf4ff}
+@media(prefers-color-scheme:dark){:root{--paper:#11171e;--panel:#19232e;--ink:#f2f6fc;--dim:#b0bfd1;--grid:#394a5c;--blue:#80b4ff;--teal:#56d7bf;--orange:#ffb16c;--red:#ff89a4;--shade:#233853}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1280px;margin:auto;padding:clamp(12px,3vw,36px)}
+header,.row,nav,.choice{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1,h2,p,dl,dd{margin:0}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.04em;line-height:1.2}
+h2{font-size:16px}
+header{margin-bottom:20px}
+small,.small,dt,footer,p{color:var(--dim);font-size:13px}
+.brand{letter-spacing:.13em;text-transform:uppercase;font-size:11px;font-weight:750;color:var(--blue);margin-bottom:6px}
+button,select{font:inherit;font-weight:550;color:var(--ink);background:var(--panel);border:1px solid var(--grid);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:38px;max-width:100%}
+button:hover,select:hover{border-color:var(--blue)}
+button[aria-pressed=true]{background:var(--blue);color:var(--panel);border-color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input{accent-color:var(--blue)}
+nav{gap:6px}
+#summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.box,#summary div{background:var(--panel);border:1px solid var(--grid);border-radius:14px;padding:18px;min-width:0}
+#summary b{display:block;font-size:clamp(20px,2.6vw,32px);letter-spacing:-.04em;font-weight:630}
+#summary div:nth-child(2) b{color:var(--blue)}
+#summary span{display:block;font-weight:550}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:14px}
+#chart{display:block;width:100%;height:546px;touch-action:pan-y;cursor:crosshair}
+#chart text{font-family:inherit;font-size:12px;fill:var(--dim)}
+#chart .measure{fill:var(--ink);font-weight:650;font-size:13px}
+#chart .value{font-weight:600}
+#chart .grid{stroke:var(--grid);stroke-width:1}
+#chart .guide{stroke:var(--dim);stroke-dasharray:4 4}
+#chart .cursor{stroke:var(--blue);stroke-dasharray:2 3}
+.foot{padding-top:10px;border-top:1px solid var(--grid);font-size:12px;color:var(--dim)}
+.choice{margin:10px 0 8px}
+.choice select{flex:1}
+#verdict{font-weight:650}
+.pass{color:var(--teal)}
+.fail{color:var(--red)}
+dl{display:grid;grid-template-columns:1fr auto;gap:5px 10px;margin:12px 0}
+dd{text-align:right;font-size:13px;font-weight:600}
+.sep{border-top:1px solid var(--grid);padding-top:12px;margin-top:14px}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:650}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin-top:14px;font-size:13px}
+th,td{text-align:right;white-space:nowrap;padding:8px 9px;border-top:1px solid var(--grid)}
+th{color:var(--dim);font-weight:550}
+td:first-child,th:first-child{text-align:left}
+tr.selected{background:var(--shade)}
+td button{padding:4px 8px;min-height:30px}
+footer{padding:16px 0 4px;line-height:1.7}
+@media(max-width:920px){.layout{grid-template-columns:1fr}#summary div,.box{padding:14px}}
+@media(max-width:610px){#summary{grid-template-columns:1fr;gap:6px}#summary div{display:grid;grid-template-columns:1fr auto;align-items:center;padding:9px 12px}#summary small{grid-column:1/-1}.box{padding:10px}button,select{min-height:44px}#chart text{font-size:11px}#chart .measure{font-size:12px}.choice{gap:6px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><div class="brand" id="version">BloodyiPerf</div><h1>Capacity discovery</h1><p id="meta"></p></div>
+<nav aria-label="Direction"><button id="upload">Upload</button><button id="download">Download</button></nav>
+</header>
+<section id="summary" aria-label="Capacity estimates"></section>
+<div class="layout">
+<section class="box">
+<div class="row"><h2 id="heading">Response to offered traffic</h2><label class="small"><input type="checkbox" id="log"> Log rate axis</label></div>
+<svg id="chart" role="img" aria-label="Throughput, latency, loss and CPU by offered rate"></svg>
+<div class="foot">Point at a sample or choose a trial to inspect it. Hollow circles mark failed trials. The dashed diagonal shows the requested rate.</div>
+</section>
+<aside class="box">
+<div class="row"><h2>Trial details</h2><span id="verdict" aria-live="polite"></span></div>
+<div class="choice"><button id="prev" aria-label="Previous trial">←</button><select id="trial" aria-label="Trial"></select><button id="next" aria-label="Next trial">→</button></div>
+<dl id="detail"></dl><p id="note"></p>
+<h2 class="sep">First observed at</h2><dl id="onsets"></dl>
+</aside>
+</div>
+<details class="box"><summary>All trials in test order</summary>
+<div class="scroll"><table><thead id="cols"></thead><tbody id="body"></tbody></table></div></details>
+<footer id="method"></footer>
+</main>
+<script type="application/json" id="data">
+"""
+
+priv const CAPACITY_VIEW: str = """
+</script>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const report=JSON.parse(el('data').textContent)
+const trials=report.trials, tcp=report.protocol==='TCP', local=report.local_run
+let dir=report.upload.enabled?'upload':'download', index=(report.confirmation_trial||trials.length)-1
+const svg=el('chart'), limits=report.limits
+const num=(n,p=2)=>n.toLocaleString('en-US',{maximumFractionDigits:p})
+const ms=n=>n<0?'—':num(n,3)+' ms'
+const pct=n=>n<0?'—':num(n,3)+'%'
+const speed=n=>n===0?'0 bit/s':n>=1e9?num(n/1e9,3)+' Gbit/s':n>=1e6?num(n/1e6,3)+' Mbit/s':num(n/1e3,3)+' kbit/s'
+const colour=k=>'var(--'+k+')'
+const node=(tag,txt,parent)=>{const n=document.createElement(tag);n.textContent=txt;parent.append(n);return n}
+function pairs(id,list){
+  const root=el(id); root.replaceChildren()
+  for(const [key,value] of list){node('dt',key,root);node('dd',value,root)}
+}
+el('version').textContent=report.version
+el('meta').textContent=report.protocol+' · '+report.parallel+' stream'+(report.parallel===1?'':'s')+
+  (report.upload.enabled&&report.download.enabled?' each way':'')+' · '+report.seconds+' s measured per trial · '+trials.length+' trials'+(local?' · Local loopback':'')
+el('method').textContent='Pass criteria include 95% delivery, probe loss'+(tcp?'':' and data loss')+' ≤ '+pct(limits.loss_percent)+
+  (tcp?', retransmitted bytes ≤ '+pct(limits.retransmit_percent):'')+', P95 RTT increase ≤ '+ms(limits.p95_increase_ms)+' and jitter ≤ '+ms(limits.jitter_ms)+
+  '. Probe measurements cover both directions. A ceiling result is a lower bound. CPU pressure and sender limits can affect discovery.'
+function setDirection(name){
+  dir=name
+  for(const k of ['upload','download']){
+    el(k).hidden=!report[k].enabled
+    el(k).setAttribute('aria-pressed',String(dir===k))
+  }
+  el('heading').textContent=el(dir).textContent+' by offered rate'
+  const s=report[dir], root=el('summary')
+  root.replaceChildren()
+  const verified=report.confirmation_trial>0
+  const cards=[['Peak received',s.peak_bps,'Highest observed trial'],['Sustainable',s.sustainable_bps,s.status],
+    ['Recommended',s.recommended_bps,verified?'5% below sustainable':'No confirmed pair']]
+  for(const [label,value,hint] of cards){
+    const card=node('div','',root)
+    node('span',label,card);node('b',verified||label==='Peak received'?speed(value):'—',card);node('small',hint,card)
+  }
+  pairs('onsets',[['Congestion indicators',s.congestion_bps],['Bufferbloat',s.bufferbloat_bps],['Loss over limit',s.loss_onset_bps],
+    ...(tcp?[['Retransmits over limit',s.retransmit_onset_bps]]:[]),['CPU pressure',s.cpu_pressure_bps],['Sender shortfall',s.sender_shortfall_bps]]
+    .map(([k,v])=>[k,v?speed(v):'Not observed']))
+  el('trial').replaceChildren()
+  el('cols').replaceChildren()
+  el('body').replaceChildren()
+  const head=node('tr','',el('cols'))
+  for(const col of ['Trial','Offered','Sent','Received','P95','Jitter','Probe loss',tcp?'Retrans. bytes':'Data loss',local?'CPU':'Client CPU',...(local?[]:['Server CPU']),'Decision'])node('th',col,head)
+  for(const [i,t] of trials.entries()){
+    const x=t[dir], label='#'+t.number+' · '+t.stage
+    node('option',label,el('trial')).value=i
+    const row=node('tr','',el('body'))
+    const b=node('button',label,node('td','',row))
+    b.onclick=()=>choose(i)
+    for(const val of [speed(x.offered_bps),speed(x.sent_bps),speed(x.received_bps),ms(t.loaded.p95_ms),ms(t.loaded.jitter_ms),
+      pct(t.loaded.loss_percent),pct(tcp?x.retransmit_percent:x.loss_percent),pct(t.client_cpu_pct),...(local?[]:[pct(t.server_cpu_pct)])])node('td',val,row)
+    node('td',x.passed?'Pass':x.reason,row).className=x.passed?'pass':'fail'
+  }
+  const offers=trials.map(t=>t[dir].offered_bps)
+  el('log').disabled=Math.min(...offers)===Math.max(...offers)
+  el('log').checked=Math.max(...offers)>Math.min(...offers)*32
+  choose(index)
+}
+function choose(i){
+  index=(i+trials.length)%trials.length
+  const t=trials[index], x=t[dir], l=t.loaded
+  el('trial').value=index
+  el('verdict').textContent=x.passed?'Pass':'Fail'
+  el('verdict').className=x.passed?'pass':'fail'
+  Array.from(el('body').rows).forEach((row,j)=>row.classList.toggle('selected',j===index))
+  pairs('detail',[['Offered',speed(x.offered_bps)],['Sent',speed(x.sent_bps)],['Received',speed(x.received_bps)],
+    ['Delivery',pct(100*x.received_bps/x.offered_bps)],['P95 idle / loaded',ms(t.idle.p95_ms)+' / '+ms(l.p95_ms)],
+    ['P95 change',t.has_comparison?num(t.p95_increase_ms,3)+' ms':'—'],['Mean RTT',ms(l.avg_ms)],['Probe jitter',ms(l.jitter_ms)],
+    ['Probe loss',l.lost+' / '+l.sent+' · '+pct(l.loss_percent)],
+    ...(tcp?[['Retransmissions',x.retransmits<0?'—':num(x.retransmits)],['Retransmit share',pct(x.retransmit_percent)]]:
+      [['Data loss',num(x.lost_packets)+' · '+pct(x.loss_percent)],['Data jitter',ms(x.data_jitter_ms)]]),
+    [local?'Combined CPU':'Client CPU',pct(t.client_cpu_pct)],...(local?[]:[['Server CPU',pct(t.server_cpu_pct)]])])
+  el('note').textContent=(x.passed?'Within the selected limits.':x.reason+'.')+(t.cpu_pressure?' Possible CPU bottleneck.':'')+
+    (t.skipped_probes?' Skipped probes '+t.skipped_probes+'.':'')+
+    ([report.reference_trial,report.confirmation_trial].includes(t.number)?' Used for the confirmed estimate.':'')
+  draw()
+}
+const NS='http://www.w3.org/2000/svg'
+let points=[]
+function draw(){
+  svg.replaceChildren()
+  points=[]
+  const mark=(tag,attrs,text)=>{
+    const n=document.createElementNS(NS,tag)
+    for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v)
+    if(text!=null)n.textContent=text
+    svg.append(n)
+    return n
+  }
+  const line=(x1,y1,x2,y2,cls)=>mark('line',{x1,y1,x2,y2,class:cls})
+  const label=(x,y,text,cls='',anchor='start')=>mark('text',{x,y,class:cls,'text-anchor':anchor},text)
+  const W=svg.clientWidth, small=W<470
+  if(W<80)return
+  const rows=trials.map((t,i)=>({t,i,x:t[dir]})).sort((a,b)=>a.x.offered_bps-b.x.offered_bps)
+  const low=rows[0].x.offered_bps, high=rows[rows.length-1].x.offered_bps
+  const unit=high>=1e9?'Gbit/s':high>=1e6?'Mbit/s':'kbit/s'
+  const div=high>=1e9?1e9:high>=1e6?1e6:1e3
+  const log=el('log').checked
+  const left=small?54:64, right=W-13, width=right-left
+  const X=r=>left+width*(log?Math.log(r/low)/Math.log(high/low):r/high)
+  const chosen=X(trials[index][dir].offered_bps)
+  const tick=n=>n===0?'0':n<0.001||n>=10000?n.toExponential(1):Number(n.toPrecision(small?2:3)).toString()
+  const nt=small?3:6
+  const ticks=Array.from({length:nt+1},(_,i)=>log?low*Math.pow(high/low,i/nt):high*i/nt)
+  const axes=[
+    ['Throughput · '+unit,21,142,[['Received','blue',r=>r.x.received_bps/div]]],
+    ['Latency · ms',169,260,[['P95','orange',r=>r.t.loaded.p95_ms],['Jitter','teal',r=>r.t.loaded.jitter_ms]]],
+    [tcp?'Loss / retry · %':'Loss · %',287,378,[['Probes','red',r=>r.t.loaded.loss_percent],[tcp?'TCP retry':'UDP data','blue',r=>tcp?r.x.retransmit_percent:r.x.loss_percent]]],
+    ['CPU · %',405,496,local?[['Combined','blue',r=>r.t.client_cpu_pct]]:[['Client','blue',r=>r.t.client_cpu_pct],['Server','teal',r=>r.t.server_cpu_pct]]]
+  ]
+  for(const [k,[heading,titleY,bottom,series]] of axes.entries()){
+    const top=titleY+17, ht=bottom-top
+    const values=series.flatMap(s=>rows.map(s[2]))
+    const extent=Math.max(k===0?high/div:k===2?0.01:0.001,...values)
+    const magnitude=10**Math.floor(Math.log10(extent))
+    const max=Math.ceil(5*extent/magnitude)*magnitude/5
+    const Y=v=>bottom-v/max*ht
+    label(0,titleY,heading,'measure')
+    let offset=W-4
+    for(const [name,key,read] of [...series].reverse()){
+      const value=read({t:trials[index],x:trials[index][dir]})
+      const text=name+(small?'':(' '+(value<0?'—':num(value,3))))
+      const lab=label(offset,titleY,text,'value','end')
+      lab.style.fill=colour(key)
+      offset-=lab.getComputedTextLength()+15
+    }
+    for(const value of [0,max/2,max]){
+      const y=Y(value)
+      line(left,y,right,y,'grid')
+      label(left-6,y+4,tick(value),'','end')
+    }
+    for(const v of ticks)line(X(v),top,X(v),bottom,'grid')
+    if(k===0){
+      const ideal=log?Array.from({length:70},(_,i)=>low*Math.pow(high/low,i/69)):[0,high]
+      mark('polyline',{points:ideal.map(v=>X(v)+','+Y(v/div)).join(' '),fill:'none',class:'guide'})
+    }
+    line(chosen,top,chosen,bottom,'cursor')
+    for(const [j,[name,key,read]] of series.entries()){
+      const coords=rows.filter(r=>read(r)>=0).map(r=>({x:X(r.x.offered_bps),y:Y(read(r)),r}))
+      // Only join search points. Confirmations and fallback trials are independent observations.
+      const path=coords.filter(p=>p.r.t.stage==='Search').map(p=>p.x+','+p.y).join(' ')
+      if(path)mark('polyline',{points:path,fill:'none',stroke:colour(key),'stroke-width':1.8,'stroke-dasharray':j?'5 3':'none'})
+      for(const {x,y,r} of coords){
+        points.push({x,y,i:r.i})
+        const selected=index===r.i
+        mark('circle',{cx:x,cy:y,r:selected?5:3.4,fill:r.x.passed?colour(key):colour('panel'),stroke:colour(key),'stroke-width':selected?2.5:1.6})
+        if(selected)mark('circle',{cx:x,cy:y,r:8,fill:'none',stroke:colour('ink'),'stroke-width':1.2})
+      }
+    }
+  }
+  ticks.forEach((v,i)=>label(X(v),516,tick(v/div),'',i===nt?'end':i===0?'start':'middle'))
+  label((left+right)/2,540,'Offered rate · '+unit+(log?' · log scale':''),'measure','middle')
+}
+function inspect(e){
+  const rect=svg.getBoundingClientRect()
+  let best=Infinity, current=index
+  for(const point of points){
+    const dist=(point.x-e.clientX+rect.left)**2+(point.y-e.clientY+rect.top)**2
+    if(dist<best){best=dist;current=point.i}
+  }
+  if(index!==current)choose(current)
+}
+svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')inspect(e)})
+svg.addEventListener('click',inspect)
+el('trial').onchange=e=>choose(Number(e.target.value))
+el('prev').onclick=()=>choose(index-1)
+el('next').onclick=()=>choose(index+1)
+el('log').onchange=draw
+for(const k of ['upload','download'])el(k).onclick=()=>setDirection(k)
+setDirection(dir)
+new ResizeObserver(draw).observe(svg)
+</script>
+</body>
+</html>
+"""

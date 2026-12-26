@@ -1,0 +1,46 @@
+Listening on 127.0.0.1:27811 for iperf3 clients
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 1253376 bytes  10.026 Mbit/s received
+  [SUM] 10.026 Mbit/s sent  10.026 Mbit/s received  0 retransmits
+CPU local 0.996%  peer 1.689%
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 2502656 bytes  20.021 Mbit/s received
+  [SUM] 20.020 Mbit/s sent  20.021 Mbit/s received  0 retransmits
+CPU local 1.685%  peer 2.902%
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 5001216 bytes  40.009 Mbit/s received
+  [SUM] 40.007 Mbit/s sent  40.009 Mbit/s received  0 retransmits
+CPU local 2.916%  peer 5.364%
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 3751936 bytes  30.012 Mbit/s received
+  [SUM] 30.013 Mbit/s sent  30.012 Mbit/s received  0 retransmits
+CPU local 2.410%  peer 4.450%
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 3125248 bytes  24.999 Mbit/s received
+  [SUM] 25.000 Mbit/s sent  24.999 Mbit/s received  0 retransmits
+CPU local 2.007%  peer 3.519%
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 2813952 bytes  22.510 Mbit/s received
+  [SUM] 22.510 Mbit/s sent  22.510 Mbit/s received  0 retransmits
+CPU local 1.773%  peer 3.147%
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 2969600 bytes  23.756 Mbit/s received
+  [SUM] 23.755 Mbit/s sent  23.756 Mbit/s received  0 retransmits
+CPU local 1.919%  peer 3.499%
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 2891776 bytes  23.132 Mbit/s received
+  [SUM] 23.132 Mbit/s sent  23.132 Mbit/s received  0 retransmits
+CPU local 1.862%  peer 3.298%
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 2813952 bytes  22.510 Mbit/s received
+  [SUM] 22.510 Mbit/s sent  22.510 Mbit/s received  0 retransmits
+CPU local 1.847%  peer 3.258%

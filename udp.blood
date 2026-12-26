@@ -1,0 +1,161 @@
+namespace bloodyiperf
+
+priv const RETRY_NS: u64 = 400000000
+priv const ATTEMPTS: u64 = 5
+priv const DRAIN_NS: u64 = 200000000
+
+// Try the socket first so queued datagrams cost just one syscall. Only a
+// standalone listener waiting for its first HELLO has no deadline (zero).
+priv fn receive(fd: std.os.Fd, mut r: Reader, deadline: u64) -> Option<std.sys.SocketAddr>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    loop {
+        let now = std.sys.Clock.now()
+        if deadline != 0 && now >= deadline { return .None }
+        r.buf.clear()
+        let result = try std.sys.Net.recv_from(fd, mut r.buf, 65535)
+        match result {
+            .Ok(info) => return .Some(info.addr),
+            .Err(e) => {
+                if e.is_interrupted() { continue }
+                if e.kind != .WouldBlock { fail e }
+            }
+        }
+        if !readable(mut r, deadline)? { return .None }
+    }
+}
+
+// Only control messages retry. Retransmitting data would hide packet loss.
+priv fn exchange(fd: std.os.Fd, mut r: Reader, request: [u8], expected: u64, id: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    for _ in 0..ATTEMPTS {
+        std.sys.Net.send(fd, request)?
+        let deadline = std.sys.Clock.now() + RETRY_NS
+        while receive(fd, mut r, deadline)?.is_some() {
+            if matches(r.buf, expected, id) { return }
+        }
+    }
+    let phase = if expected == READY { "waiting for receiver" } else { "waiting for results" }
+    fail std.sys.io(.TimedOut, phase)
+}
+
+priv fn transmit(fd: std.os.Fd, id: u64, plan: Plan, pps: u64) -> u64
+    needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    let data = std.bytes.Bytes.zeroed(plan.size)
+    data.put_u64_be(0, DATA)
+    data.put_u64_be(8, id)
+    let start = std.sys.Clock.now()
+    for seq in 0..plan.count {
+        data.put_u64_be(16, seq)
+        std.sys.Net.send(fd, data)?
+        if pps > 0 {
+            // Pace against the original start so sleep jitter doesn't accumulate.
+            let due = start + (seq + 1) * SECOND / pps
+            let now = std.sys.Clock.now()
+            if due > now { std.sys.Clock.sleep(std.time.nanos(due - now)) }
+        }
+    }
+    std.num.max(std.sys.Clock.now() - start, 1)
+}
+
+priv fn send(addr: std.sys.SocketAddr, plan: Plan, pps: u64) -> Summary
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { std.sys.IoError } {
+    let fd = std.sys.dial_udp(addr)?
+    defer std.sys.Net.close_quiet(move fd)
+    let r = reader(fd)?
+    defer std.sys.Poll.close(mut r.poll)?
+    let id = run_id()?
+    let request = control(HELLO, id, plan.count, plan.size, 0)
+    exchange(fd, mut r, request, READY, id)?
+    if hello_fields(r.buf) != plan { fail std.sys.io(.Invalid, "receiver settings") }
+
+    // During the timed run let the OS apply backpressure if the send queue fills.
+    std.sys.Net.set_nonblocking(fd, false)?
+    let sent_ns = transmit(fd, id, plan, pps)?
+    std.sys.Net.set_nonblocking(fd, true)?
+    let finish = control(FINISH, id, plan.count, sent_ns, 0)
+    exchange(fd, mut r, finish, REPORT, id)?
+    let stats = Stats {
+        received: std.bytes.load_u64_be(r.buf, 16),
+        duplicates: std.bytes.load_u64_be(r.buf, 24),
+        span_ns: std.bytes.load_u64_be(r.buf, 32),
+    }
+    if stats.received > plan.count { fail std.sys.io(.Invalid, "receiver count") }
+    std.sys.Net.send(fd, control(ACK, id, 0, 0, 0))?
+    Summary { plan, sent_ns, stats }
+}
+
+@derive(Copy)
+priv struct Session {
+    peer: std.sys.SocketAddr,
+    id: u64,
+    plan: Plan,
+}
+
+priv fn collect(fd: std.os.Fd, mut r: Reader, session: Session) -> Summary
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let plan = session.plan
+    let id = session.id
+    let peer = session.peer
+    let t = Tracker { seen: std.BitSet.with_capacity(plan.count) }
+    let ready = control(READY, id, plan.count, plan.size, 0)
+    let _ = std.sys.Net.send_to(fd, peer, ready)?
+    let deadline = std.sys.Clock.now() + IDLE_NS
+    let sent_ns: u64 = 0
+    while receive(fd, mut r, deadline)? is .Some(source) {
+        if source != peer { continue }
+        let now = std.sys.Clock.now()
+        if record(mut t, r.buf, id, plan, now) {
+            if sent_ns == 0 { deadline = now + IDLE_NS }
+        } else if matches(r.buf, HELLO, id) && hello_fields(r.buf) == plan {
+            let _ = std.sys.Net.send_to(fd, peer, ready)?
+        } else if sent_ns == 0 && matches(r.buf, FINISH, id) && std.bytes.load_u64_be(r.buf, 16) == plan.count {
+            sent_ns = std.bytes.load_u64_be(r.buf, 24)
+            // FINISH can overtake data. A repeated FINISH never extends the wait.
+            if sent_ns > 0 { deadline = now + DRAIN_NS }
+        }
+        if sent_ns > 0 && t.stats.received == plan.count { break }
+    }
+    if sent_ns == 0 { fail std.sys.io(.TimedOut, "waiting for data or finish") }
+    Summary { plan, sent_ns, stats: t.stats }
+}
+
+priv fn serve(fd: std.os.Fd, deadline: u64) -> Summary
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let r = reader(fd)?
+    defer std.sys.Poll.close(mut r.poll)?
+    let session = loop {
+        let .Some(peer) = receive(fd, mut r, deadline)? else {
+            fail std.sys.io(.TimedOut, "waiting for sender")
+        }
+        if hello(r.buf) is .Some(plan) {
+            break Session { peer, id: std.bytes.load_u64_be(r.buf, 8), plan }
+        }
+    }
+    let result = collect(fd, mut r, session)?
+    let stats = result.stats
+    let reply = control(REPORT, session.id, stats.received, stats.duplicates, stats.span_ns)
+    let _ = std.sys.Net.send_to(fd, session.peer, reply)?
+
+    // Keep the same report available if the sender missed the first copy.
+    let until = std.sys.Clock.now() + RETRY_NS * ATTEMPTS
+    while receive(fd, mut r, until)? is .Some(source) {
+        if source != session.peer { continue }
+        if matches(r.buf, ACK, session.id) { break }
+        if matches(r.buf, FINISH, session.id) {
+            let _ = std.sys.Net.send_to(fd, session.peer, reply)?
+        }
+    }
+    result
+}
+
+priv fn loopback(plan: Plan, pps: u64) -> Summary
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let fd = std.sys.bind_udp(std.sys.SocketAddr.localhost(0))?
+    defer std.sys.Net.close_quiet(move fd)
+    let addr = std.sys.SocketAddr.localhost(std.sys.Net.local_port(fd)?)
+    let deadline = std.sys.Clock.now() + IDLE_NS
+    let (rx, tx) = all { serve(fd, deadline)?, send(addr, plan, pps)? }
+    if rx != tx { fail std.sys.io(.Invalid, "inconsistent loopback results") }
+    tx
+}

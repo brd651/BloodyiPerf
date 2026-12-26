@@ -1,0 +1,152 @@
+namespace bloodyiperf
+
+test "capacity options are bounded client settings" {
+    let c = parse_config(["--local", "--capacity-graph", "report.html", "--bidir", "-P", "3",
+        "--capacity-start", "1M", "--capacity-max", "100M", "--capacity-loss", "0.25",
+        "--capacity-retrans", "1.5", "--capacity-rtt", "8", "--capacity-jitter", "2.5"])?
+    assert c.discover && c.params.latency_load && c.params.time == 3
+    assert c.capacity.loss_percent == 0.25 && c.capacity.retransmit_percent == 1.5
+    assert c.capacity.p95_increase_ms == 8.0 && c.capacity.jitter_ms == 2.5
+    assert rate_search(c, true).current == 333333 && rate_search(c, false).cap == 33333333
+    assert (try parse_config(["-s", "--discover-capacity"])).is_err()
+    assert (try parse_config(["--local", "--capacity-start", "1M"])).is_err()
+    assert (try parse_config(["--local", "--discover-capacity", "-b", "1M"])).is_err()
+    assert (try parse_config(["--local", "--discover-capacity", "-n", "1K"])).is_err()
+    assert (try parse_config(["--local", "--discover-capacity", "--capacity-max", "0"])).is_err()
+    assert (try parse_config(["--local", "--discover-capacity", "--capacity-loss", "101"])).is_err()
+    assert (try parse_config(["--local", "--discover-capacity", "--capacity-jitter", "-1"])).is_err()
+    assert (try parse_config(["--local", "--discover-capacity", "--capacity-rtt", "nan"])).is_err()
+    assert (try parse_config(["--local", "--discover-capacity", "--capacity-steps", "41"])).is_err()
+    assert (try parse_config(["--local", "--discover-capacity", "--capacity-start", "1"])).is_err()
+    assert (try parse_config(["--local", "--capacity-graph", "x", "--logfile", "x"])).is_err()
+}
+
+test "search doubles, bisects, respects the cap and can fall below its initial offer" {
+    let s = RateSearch { current: 100, floor: 4, cap: 250, done: false }
+    observe_rate(mut s, true)
+    assert s.current == 200
+    observe_rate(mut s, true)
+    assert s.current == 250
+    observe_rate(mut s, false)
+    assert s.current == 225
+    while !s.done { observe_rate(mut s, s.current <= 215) }
+    assert s.low <= 215 && s.high > 215 && s.high - s.low <= s.low / 20
+    let slow = RateSearch { current: 100, floor: 4, cap: 1000, done: false }
+    observe_rate(mut slow, false)
+    assert slow.current == 50
+    for _ in 0..10 {
+        if slow.done { break }
+        observe_rate(mut slow, false)
+    }
+    assert slow.done && slow.low == 0 && slow.high == slow.floor
+    let fast = RateSearch { current: 5, floor: 1, cap: 5, done: false }
+    observe_rate(mut fast, true)
+    assert fast.done && fast.current == 5 && fast.high == 0
+    observe_rate(mut fast, false)
+    assert !fast.done && fast.current == 2
+}
+
+test "asymmetric capacity traffic respects the aggregate server limit" {
+    let c = parse_config(["--local", "--discover-capacity", "--bidir", "-P", "3"])?
+    let trial = trial_config(c, 1000000, 3000000)
+    let body = parameters_json(trial)
+    let p = negotiate(Config { server: true, max_rate: 12000000 }, body)?
+    assert p.bandwidth == 1000000 && p.reverse_bandwidth == 3000000 && p.len == 625
+    assert (try negotiate(Config { server: true, max_rate: 11999999 }, body)).is_err()
+    assert !valid_parameters(Parameters { reverse_bandwidth: 123 })
+    let reverse = parse_config(["--local", "--discover-capacity", "-R", "-u"])?
+    assert rate_search(reverse, true).current == 0
+    let download = trial_config(reverse, 0, 1000000)
+    assert download.params.bandwidth == 1000000 && download.params.reverse_bandwidth == 0
+    assert download.params.len == 1200
+}
+
+test "capacity decisions separate quality, endpoint limits and missing data" {
+    let limits = CapacityOptions {}
+    let idle = LatencyStats { received: 20, p95_ms: 2.0 }
+    let active = LatencyStats { sent: 100, received: 99, p95_ms: 12.0, jitter_ms: 5.0, loss_percent: 1.0 }
+    assert quality_failure(idle, active, limits).is_empty()
+    active.p95_ms = 12.1
+    assert quality_failure(idle, active, limits) == "P95 increase"
+    active.p95_ms = 10.0
+    active.jitter_ms = 5.01
+    assert quality_failure(idle, active, limits) == "probe jitter"
+    active.loss_percent = 2.0
+    assert quality_failure(idle, active, limits) == "probe loss"
+    assert quality_failure(LatencyStats {}, active, limits) == "insufficient probes"
+    let x = CapacitySide { offered_bps: 100, sent_bps: 100.0, received_bps: 95.0, retransmit_percent: 1.0 }
+    assess_side(mut x, "", false, limits)
+    assert x.passed
+    x.retransmit_percent = 1.2
+    assess_side(mut x, "", false, limits)
+    assert !x.passed && x.reason == "TCP retransmissions"
+    x.retransmit_percent = -1.0
+    assess_side(mut x, "", false, limits)
+    assert x.reason == "TCP counters unavailable"
+    x.loss_percent = 2.0
+    assess_side(mut x, "", true, limits)
+    assert x.reason == "UDP data loss"
+    x.loss_percent = 0.0
+    x.sent_bps = 90.0
+    assess_side(mut x, "", true, limits)
+    assert x.reason == "sender below target"
+    let t = CapacityTrial {
+        number: 1, stage: "Search", block_bytes: 1200, upload: x.clone(), download: CapacitySide {},
+        idle, loaded: LatencyStats { loss_percent: 0.0, jitter_ms: 0.2 }, p95_increase_ms: 1.0,
+        has_comparison: true, skipped_probes: 0, client_cpu_pct: 98.0, server_cpu_pct: 42.0, cpu_pressure: true,
+    }
+    let estimate = CapacityEstimate {}
+    note_onsets(mut estimate, x, t, limits)
+    assert estimate.cpu_pressure_bps == 100 && estimate.sender_shortfall_bps == 100 && estimate.congestion_bps == 0
+    t.p95_increase_ms = 15.0
+    note_onsets(mut estimate, x, t, limits)
+    assert estimate.congestion_bps == 100 && estimate.bufferbloat_bps == 100
+}
+
+test "TCP retransmission share sums sender bytes in the correct direction" {
+    let m = Measurement { start: Parameters { parallel: 2, bidirectional: true } }
+    for i in 0..4 {
+        let s = Sample { bytes: 10000, end_time: 1.0, retransmits: 1, retransmitted_bytes: 100 }
+        m.local.streams.push(s.clone())
+        s.retransmitted_bytes = 200
+        m.peer.streams.push(s)
+    }
+    let up = capacity_side(m, true, 80000)
+    let down = capacity_side(m, false, 80000)
+    assert up.retransmits == 2 && up.retransmit_percent == 1.0 && down.retransmit_percent == 2.0
+    assert up.offered_bps == 160000 && down.received_bps == 160000.0
+    let estimate = CapacityEstimate { enabled: true }
+    let last = CapacitySide { received_bps: 154000.0 }
+    confirm_side(mut estimate, up, last, RateSearch { cap: 80000 }, 2)
+    assert estimate.status == "ceiling reached" && estimate.sustainable_bps == 154000.0
+    assert estimate.recommended_bps == 146300.0
+}
+
+test "independent UDP targets drive different rates on live duplex sockets" {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let c = parse_config(["--local", "-u", "--bidir", "-P", "2", "-t", "1", "--discover-capacity"])?
+        let config = trial_config(c, 2000000, 5000000)
+        let m = client_session(config, std.sys.SocketAddr.localhost(0))?
+        let t = assess_trial(m, c, 2000000, 5000000, 1, "Search")?
+        assert t.upload.offered_bps == 4000000 && t.download.offered_bps == 10000000
+        assert t.upload.received_bps > 3600000.0 && t.upload.received_bps < 4400000.0
+        assert t.download.received_bps > 9000000.0 && t.download.received_bps < 11000000.0
+    }
+}
+
+test "bidirectional discovery confirms a real pair and emits an offline graph" {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        provide { std.sys.Stdio.Capture } {
+            let c = parse_config(["--local", "--discover-capacity", "--bidir", "-P", "2", "-t", "1",
+                "--capacity-start", "10M", "--capacity-max", "10M", "--capacity-steps", "1", "-J"])?
+            run_iperf(c)?
+            let r = std.json.decode<CapacityReport>(std.sys.Stdio.Capture.stdout_text()?)?
+            assert r.trials.len() == 2 && r.reference_trial == 1 && r.confirmation_trial == 2
+            assert r.upload.status == "ceiling reached" && r.download.status == "ceiling reached"
+            assert r.download.verified_offer_bps == 10000000 && r.upload.sustainable_bps > 0.0
+            let graph = capacity_html(r)
+            assert graph.contains("<!doctype html>") && graph.contains("application/json")
+            assert graph.contains("Capacity discovery") && !graph.contains("<script src")
+        }
+    }
+}

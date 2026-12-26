@@ -1,0 +1,107 @@
+.TH BLOODYIPERF\-MONITOR 1 "2026-12-25" "BloodyiPerf 1.6.0" "User Commands"
+.SH NAME
+bloodyiperf\-monitor \- capture Linux resource use during a BloodyiPerf loopback test
+.SH SYNOPSIS
+.B bloodyiperf\-monitor
+.I binary prefix interface disk
+.RI [ "client options" ]
+.br
+.B bloodyiperf\-monitor \-\-summary
+.I ticks omit prefix
+.RI [ prefix... ]
+.br
+.B bloodyiperf\-monitor \-\-report
+.I run_directory
+.br
+.B bloodyiperf\-monitor \-\-compare
+.I earlier_directory
+.RI [ earlier_directory... ]
+.I current_directory
+.SH DESCRIPTION
+The sampler starts a one-session IPv4 loopback server and a client as
+separate processes. It samples process, CPU, memory, interface and disk
+counters every 200 ms. The other modes read saved files offline.
+.SH CAPTURE
+.TP
+.I binary
+Path to a trusted BloodyiPerf executable. Supply the matching version
+when comparing installed releases.
+.TP
+.I prefix
+Unused output name in an existing, writable directory.
+Omit extensions. Avoid commas, quotes and newlines.
+.TP
+.I interface
+An interface from
+.IR /sys/class/net .
+The sampler always records loopback separately.
+.TP
+.I disk
+A device name from
+.IR /sys/class/block ,
+without a /dev/ prefix. Place the receiver file on the monitored
+device when testing disk writes.
+.TP
+.I client options
+Pass workload options such as
+.BR \-t ", " \-O ", " \-P ", " \-\-bidir ", " \-b " and " \-u .
+The sampler supplies the endpoint roles, address, port and JSON flag.
+Allow several seconds for sampling and keep the whole session well below
+the 120-second child process timeout.
+.SH OUTPUT FILES
+.TP
+.IB prefix .csv
+Cumulative counters with monotonic timestamps.
+.TP
+.IB prefix .json
+Client measurement including both endpoints.
+.TP
+.IB prefix .server.txt
+Server text report.
+.SH OFFLINE MODES
+.TP
+.BI \-\-summary " ticks omit prefix ..."
+Write a CSV summary to standard output. Use the capture host's
+.B getconf CLK_TCK
+value and the number of warm-up seconds.
+Supply the prefixes without extensions.
+The summary omits the warm-up and last sample.
+Combined process CPU counts 100% per logical CPU.
+Peak combined RSS uses the sum of simultaneous endpoint samples.
+Interface and block device counters include unrelated system activity.
+.TP
+.BI \-\-report " run_directory"
+Read summary.csv and the full results of the project's 55-session
+run\-streams.sh suite. Write one JSON report for the offline dashboard.
+.TP
+.BI \-\-compare " earlier_directory ... current_directory"
+Read two to eight different versions of the scaling suite, oldest first.
+Compare the seven default TCP workloads from three runs each.
+Write a JSON report with medians, individual rates and retransmission totals.
+.TP
+.BR \-h ", " \-\-help ", " \-v ", " \-\-version
+Print usage or version and exit.
+.SH EXAMPLES
+Select the appropriate interface and device on the capture host.
+Use a fresh output directory.
+.PP
+.EX
+mkdir results
+bin=$(command \-v bloodyiperf)
+bloodyiperf\-monitor "$bin" results/run eth0 sda \-t 5 \-O 1 \-P 4
+bloodyiperf\-monitor \-\-summary "$(getconf CLK_TCK)" 1 results/run
+.EE
+.PP
+Compare two existing scaling suites and create an offline graph.
+.PP
+.EX
+bloodyiperf\-monitor \-\-compare old new > comparison.json
+bloodyiperf \-\-dashboard comparison.json \-\-graph comparison.html
+.EE
+.SH EXIT STATUS
+0 on success, 1 on a measurement, I/O or report error,
+2 for a missing command or unsupported invocation.
+.SH SEE ALSO
+.BR bloodyiperf (1),
+.BR getconf (1),
+.BR proc (5)

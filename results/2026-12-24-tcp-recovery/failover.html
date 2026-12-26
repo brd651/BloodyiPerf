@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>BloodyiPerf · Diagnostics</title>
+<style>
+:root{--bg:#eef2f5;--ink:#10253b;--dim:#586b7c;--line:#d9e1e8;--paper:white;--accent:#11645f;--blue:#265fce;--soft:#e9f6f3;--warn:#b43a26}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#10253b;color:#fff}
+main,.bar{width:min(1320px,94%);margin:auto}
+.bar,.flex,nav,.tools,.key{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar{padding:17px 0}.bar b{font-size:19px;letter-spacing:-.04em}.bar span{font-size:12px;color:#bcd0df}
+.bar svg{width:35px}.bar button{margin-left:auto;color:#fff;border-color:#6c8499;background:transparent}
+nav{margin:20px 0 0;gap:7px}
+button,select{color:inherit;border:1px solid #c1ced9;background:var(--paper);border-radius:7px;padding:9px 13px;font:inherit;font-weight:560;cursor:pointer;max-width:100%}
+button:hover,select:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+nav button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+:focus-visible{outline:3px solid #39a394;outline-offset:2px}
+h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(26px,3vw,37px);line-height:1.18;letter-spacing:-.045em}
+h2{font-size:16px}small,dt,.muted,.axis{color:var(--dim);font-size:12px}
+.heading{justify-content:space-between;margin:25px 0 18px}
+.heading p{color:var(--dim);margin-top:6px;overflow-wrap:anywhere}
+.badge{color:var(--accent);background:var(--soft);border-radius:30px;padding:6px 12px;font-weight:650}
+.bad{background:#ffebe5;color:var(--warn)}
+#jump{display:none}
+#focus{border:1px solid #b5dcd4;background:var(--soft);color:var(--accent);border-radius:9px;margin:0 0 14px;padding:10px 14px;overflow-wrap:anywhere}
+#focus button{color:var(--accent);border-color:#a5d5cd;padding:5px 10px;margin-right:12px}
+#focus[hidden],#jump[hidden]{display:none}
+#status[data-alert="true"]{color:var(--warn);font-weight:700}
+@media(max-width:760px){#nav{display:none}#jump{display:block;margin-top:15px;width:100%}#focus button{margin-bottom:6px}}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 318px;gap:16px;align-items:start}
+section,aside,details{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+.tools{justify-content:space-between;padding-bottom:14px}
+.tools label{font-size:12px;font-weight:650;color:var(--dim);max-width:100%;display:flex;align-items:center;gap:8px}
+.tools select{color:var(--ink);font-size:14px;min-width:0}
+#chart{width:100%;height:315px;display:block;cursor:crosshair;overflow:visible}
+#chart text{font-size:11px;fill:var(--dim)}.axis{text-align:center}
+.key{margin-bottom:8px;gap:16px;color:var(--dim);font-size:13px}
+.key i{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+#stats{border-top:1px solid var(--line);margin-top:16px;padding-top:15px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#stats strong{display:block;font-size:20px;font-weight:650}
+#chosen{font-size:15px;overflow-wrap:anywhere;margin:12px 0 3px}
+#value{color:var(--accent);font-size:28px;letter-spacing:-.035em;font-weight:700}
+#status{margin:4px 0 10px;font-size:13px;color:var(--dim)}
+#slider{accent-color:var(--accent);width:100%;margin:10px 0 16px}
+#inspect{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:baseline}
+#inspect dd{font-weight:600;text-align:right}#inspect dt{overflow-wrap:anywhere}
+aside button{font-size:18px;line-height:1;padding:7px 12px}
+aside .flex{justify-content:space-between}
+#notes,details{margin-top:16px}#notes p{margin-top:7px;color:#43586a}
+summary{font-weight:650;cursor:pointer}.scroll{overflow:auto;max-height:420px}
+table{width:100%;text-align:right;border-collapse:collapse;font-size:13px;white-space:nowrap;margin-top:10px}
+td,th{padding:9px;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:#f5f8fa}
+td:first-child,th:first-child{text-align:left}td button{padding:4px 8px;font-size:13px}
+tr.picked{background:var(--soft)}#matrix td,#matrix th{text-align:center;padding:4px;border:none}
+#matrix td button{min-width:95px;width:100%;color:var(--ink);border-color:transparent;padding:16px 8px}
+#matrix button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+footer{margin:19px 0 36px;font-size:12px;color:var(--dim)}
+@media(max-width:1100px){#stats strong{font-size:15px}}
+@media(max-width:900px){.grid{grid-template-columns:1fr}#chart{height:270px}}
+@media(max-width:520px){.bar span{display:none}section,aside,details{padding:13px}#stats{grid-template-columns:1fr}#stats div{display:flex;align-items:center;justify-content:space-between}#stats strong{font-size:16px}button{padding:8px 10px}nav{gap:5px}nav button{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<svg viewBox="0 0 36 28" aria-hidden="true"><path d="M1 16h8l4-11 6 19 5-14 3 6h8" fill="none" stroke="#66dfc7" stroke-width="3" stroke-linejoin="round"/></svg>
+<b>BloodyiPerf</b><span>Network diagnostics</span><button id="save">Save JSON ↓</button>
+</div></header>
+<main>
+<nav id="nav" aria-label="Reports"></nav>
+<select id="jump" aria-label="Choose report" hidden></select>
+<div class="flex heading"><div><h1 id="title"></h1><p id="meta"></p></div><span class="badge" id="badge"></span></div>
+<div id="focus" hidden></div>
+<div class="grid">
+<section>
+<div class="tools">
+<label>Metric<select id="metric"></select></label>
+<label id="scaling"><input id="log" type="checkbox"> Log scale</label>
+<label id="filter">Series<select id="group"></select></label>
+</div>
+<div class="key" id="legend"></div>
+<div id="plot"><svg id="chart" role="img"></svg><div class="axis" id="axis"></div></div>
+<div class="scroll" id="matrix"></div>
+<div id="stats"></div>
+</section>
+<aside>
+<div class="flex"><h2>Sample details</h2><div>
+<button id="prev" aria-label="Previous sample">←</button> <button id="next" aria-label="Next sample">→</button></div></div>
+<h2 id="chosen"></h2><div id="value"></div><p id="unit" class="muted"></p><p id="status"></p>
+<input type="range" min="0" id="slider" aria-label="Selected sample"><dl id="inspect"></dl>
+</aside>
+</div>
+<section id="notes"></section>
+<details id="details"><summary id="count"></summary><div id="table" class="scroll"></div></details>
+<footer id="footer"></footer>
+</main>
+<script type="application/json" id="data">{"setup":{"params":{"tcp":true,"udp":false,"parallel":1,"reverse":false,"bidirectional":false,"latency_load":true,"monitor_sockets":false,"controlled_buffers":false,"timeline_ms":0,"live_tcp":false,"sequence":false,"drain_udp":false,"strict_udp":false,"mtu_limit":0,"classes":[],"one_way":false,"connect_only":false,"mesh_to":"","time":5,"omit":0,"num":0,"blockcount":0,"len":16384,"bandwidth":10000000,"reverse_bandwidth":0,"burst":0,"window":0,"MSS":0,"TOS":0,"nodelay":false,"zerocopy":0,"copy_tx":false,"skip_rx_copy":0,"congestion":"","extra_data":"","dont_fragment":0,"fqrate":0,"udp_counters_64bit":0,"repeating_payload":0,"get_server_output":0,"client_version":""},"duration":0,"mtu_limit":0,"clock_bound":0,"limits":[]},"version":"BloodyiPerf 1.5.1","feature":"Failover","axis":"Elapsed (ms)","target":"127.0.0.1:33627","started":"2026-12-24T23:07:49.643980107Z","protocol":"TCP","passed":true,"recommendation":"","streams":1,"load_seconds":5,"mtu":[],"notes":["Session survived. 9 probes missed the 1 s deadline. Longest consecutive gap 450.018 ms.","1 recoveries confirmed by three replies. Longest confirmation time 1404.682 ms. 0 probe slots skipped by the client across all phases."],"rows":[{"group":"Session","label":"0.294","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.528929453071951},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.07983},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"50.089","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.483649012434856},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.105071},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"100.099","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.488953047086595},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.123951},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"150.084","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.484106446731221},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.1116},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"200.092","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.489637599435007},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.106601},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"250.074","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.8629328213916505},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.081641},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"300.082","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.486369258053893},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.107921},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"350.080","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.484796027853198},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09673},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"400.084","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.486392119716976},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09412},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"450.081","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.486049834417424},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.089421},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"500.080","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.863180310645775},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.096211},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"550.087","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.481595242946169},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.111691},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"600.107","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.492005261211684},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.13019},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"650.077","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.484613612347625},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.092551},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"700.083","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.487304150663142},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09449},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"750.075","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.485376864329377},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.0933},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"800.077","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.864798494340396},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09035},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"850.074","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.484592645454855},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.08099},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"900.080","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.484301214329038},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09973},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"950.087","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.473378790528988},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10191},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1000.146","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.501006200882937},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09151},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1050.073","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.849136786782384},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.078071},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1100.170","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.504383010551747},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09452},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1150.081","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.485841999284435},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.105871},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1200.081","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.487873096671517},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09888},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1250.071","status":"Probe loss","metrics":[{"name":"Traffic (Mbit/s)","value":10.484659739806906},{"name":"Missing probe","value":1.0},{"name":"Gap (ms)","value":50.005247},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1300.076","status":"Probe loss","metrics":[{"name":"Traffic (Mbit/s)","value":10.478433898155766},{"name":"Missing probe","value":1.0},{"name":"Gap (ms)","value":100.040205},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1350.111","status":"Probe loss","metrics":[{"name":"Traffic (Mbit/s)","value":7.866789070417641},{"name":"Missing probe","value":1.0},{"name":"Gap (ms)","value":150.02451200000002},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1400.095","status":"Probe loss","metrics":[{"name":"Traffic (Mbit/s)","value":10.48991232689548},{"name":"Missing probe","value":1.0},{"name":"Gap (ms)","value":200.00472000000002},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1450.075","status":"Probe loss","metrics":[{"name":"Traffic (Mbit/s)","value":10.48444378292749},{"name":"Missing probe","value":1.0},{"name":"Gap (ms)","value":250.01099700000003},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1500.082","status":"Probe loss","metrics":[{"name":"Traffic (Mbit/s)","value":10.480136777810497},{"name":"Missing probe","value":1.0},{"name":"Gap (ms)","value":300.03782500000005},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1550.108","status":"Probe loss","metrics":[{"name":"Traffic (Mbit/s)","value":10.49075443837302},{"name":"Missing probe","value":1.0},{"name":"Gap (ms)","value":350.01402100000007},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1600.085","status":"Probe loss","metrics":[{"name":"Traffic (Mbit/s)","value":7.864719685054395},{"name":"Missing probe","value":1.0},{"name":"Gap (ms)","value":400.01148000000006},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1650.082","status":"Probe loss","metrics":[{"name":"Traffic (Mbit/s)","value":10.484328050474865},{"name":"Missing probe","value":1.0},{"name":"Gap (ms)","value":450.01830900000004},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1700.089","status":"Recovering","metrics":[{"name":"Traffic (Mbit/s)","value":10.486860071621512},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":954.623969},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1750.084","status":"Recovering","metrics":[{"name":"Traffic (Mbit/s)","value":10.486029071505975},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":904.630274},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1800.082","status":"Recovered","metrics":[{"name":"Traffic (Mbit/s)","value":10.487586937644538},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":854.670628},{"name":"Recovery (ms)","value":1404.682409},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1850.074","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.861336622751665},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":804.681198},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1900.093","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.489108333162113},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":754.663533},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"1950.077","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.472180723256153},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":704.688424},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2000.142","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.497619790935007},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":654.630449},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2050.085","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.487961423102709},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":604.705967},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2100.075","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.484990401704515},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":554.717592},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2150.078","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.862220001037723},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":504.724962},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2200.092","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.489090286165858},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":454.712727},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2250.076","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.484151940775323},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":404.738422},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2300.083","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.488265436847554},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":354.731823},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2350.071","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.485544417206782},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":304.766377},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2400.072","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.8624822234051015},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":254.766599},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2450.084","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.488034225341423},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":204.756032},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2500.073","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.462723593700334},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":154.767974},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2550.183","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.503063166382825},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":104.659066},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2600.101","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.491453711929465},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":54.751648},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2650.074","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.471717636084362},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":4.782053},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2700.141","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.871904422472964},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.0808},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2750.093","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.487551903118167},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.1077},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2800.084","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.487616517875994},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.108291},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2850.075","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.48433475953279},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.08313},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2900.082","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.485934905394222},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09802},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"2950.081","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.852515940987189},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.083241},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3000.157","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.502468376940874},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.104801},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3050.077","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.48251314637804},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09236},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3100.092","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.489990193445408},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10125},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3150.072","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.485282290538844},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.08859},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3200.075","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.863218205864994},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.08038},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3250.082","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.483483197119249},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.073771},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3300.092","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.48751204376203},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10288},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3350.084","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.48440394719347},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.101491},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3400.091","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.487728127060324},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10141},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3450.081","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.486366531440177},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10057},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3500.078","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.859979562086225},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09514},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3550.106","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.48800254470411},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.304572},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3600.095","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.48958429264141},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.11121},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3650.077","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.482257039342594},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.087771},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3700.094","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.488689281142438},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10212},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3750.080","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.864590541914642},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.075261},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3800.078","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.483068996188678},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.08338},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3850.091","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.487694560138562},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10617},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3900.082","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.485543997793645},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.103091},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"3950.083","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.483320531312364},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.08144},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4000.094","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.8661277934894995},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.107435},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4050.083","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.483546503991148},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09113},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4100.093","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.48985544936454},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.115801},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4150.074","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.485658289114596},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09912},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4200.074","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.482121026864315},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.09306},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4250.092","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.486223491078306},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10929},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4300.089","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.865069698443656},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10067},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4350.085","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.486279909757926},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.101661},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4400.082","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.48559118198197},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.08909},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4450.083","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.48550687986392},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10688},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4500.084","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.487521903679818},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.10621},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4550.076","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.861038016628058},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.083141},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4600.097","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.4903157343171},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.107231},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4650.075","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.48355866235208},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.0871},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4700.085","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.486601864397674},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.105441},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4750.081","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.486127433905285},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.08312},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4800.080","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.487465261851577},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.0951},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4850.072","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":7.8624196531698285},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.072371},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4900.084","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.484638772729644},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.113581},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]},{"group":"Session","label":"4950.089","status":"Measured","metrics":[{"name":"Traffic (Mbit/s)","value":10.406938265851966},{"name":"Missing probe","value":0.0},{"name":"Gap (ms)","value":0.0},{"name":"RTT (ms)","value":0.0966},{"name":"CPU (%)","value":0.4911655146095676},{"name":"RSS (MiB)","value":1.86328125}]}]}</script>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const make=(tag,parent,text,cls)=>{
+ const n=document.createElement(tag)
+ if(text!==undefined)n.textContent=text
+ if(cls)n.className=cls
+ parent.append(n)
+ return n
+}
+const raw=JSON.parse(el('data').textContent), reports=Array.isArray(raw)?raw:[raw]
+const titles=new Map(Object.entries({MTU:'Path MTU & packet size',Soak:'Long-duration stability',History:'Regression history',Microburst:'Microburst response',Fairness:'Stream fairness',QoS:'DSCP class comparison',Profiles:'Traffic profiles','One-way delay':'One-way delay',Failover:'Failover & recovery',Connections:'TCP connection setup',Mesh:'Endpoint matrix','Stream optimizer':'Automatic stream optimization','TCP timeline':'Live TCP diagnostics','Buffer optimizer':'TCP socket buffer optimization','UDP sequence':'UDP packet delivery','Congestion control':'Congestion control comparison','Packet rate':'Sustainable packet rate','Duplex penalty':'Duplex throughput penalty','Dual stack':'IPv4 vs IPv6','RTT deadlines':'Latency deadlines',SLA:'Service-level checks'}))
+const fmt=v=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:Math.abs(v)<1?5:3}):'—'
+const colors=['#087f73','#3165d0','#d1771c','#8a4fba','#b23857']
+const unique=a=>Array.from(new Set(a))
+const chart=el('chart'),slider=el('slider')
+let r,rows=[],keys=[],groups=[],metric='',picked=0,points=[],mesh=false
+const value=row=>row.metrics.find(m=>m.name===metric)?.value
+function openReport(i){
+ r=reports[i];mesh=r.feature==='Mesh'
+ el('jump').value=String(i)
+ el('focus').hidden=!r.recommendation
+ el('focus').replaceChildren()
+ if(r.recommendation){
+   const b=make('button',el('focus'),r.feature==='Packet rate'?'Inspect confirmation':'Inspect recommendation')
+   b.onclick=()=>{el('group').value='';update();pick(r.feature==='Packet rate'?rows.length-1:rows.findIndex(x=>x.status==='Recommended'))}
+   el('focus').append(r.notes[0]&&r.feature!=='Packet rate'?r.notes[0]:'Confirmed '+r.recommendation)
+ }
+ document.title='BloodyiPerf · '+r.feature
+ for(const [j,n] of Array.from(el('nav').children).entries())n.setAttribute('aria-pressed',i===j)
+ el('title').textContent=titles.get(r.feature)||r.feature
+ el('meta').textContent=[r.target,r.protocol,...(r.load_seconds?[r.feature==='Stream optimizer'?'Variable streams':r.streams+' stream'+(r.streams===1?'':'s'),r.load_seconds+' s per trial']:[]),r.started.endsWith('Z')?r.started.replace('T',' ').split('.')[0].replace('Z','')+' UTC':r.started].join('   ·   ')
+ el('badge').textContent=r.feature==='SLA'?(r.passed?'Pass':'Fail'):r.passed?'Completed':'Review required'
+ el('badge').className=r.passed?'badge':'badge bad'
+ el('notes').replaceChildren();make('h2',el('notes'),'Findings')
+ r.notes.forEach(note=>make('p',el('notes'),note))
+ keys=unique(r.rows.flatMap(x=>x.metrics.map(m=>m.name)))
+ const groupNames=unique(r.rows.map(x=>x.group))
+ el('log').checked=r.feature==='Profiles'
+ el('metric').replaceChildren(...keys.map(k=>new Option(k,k)))
+ const defaultMetric=new Map([['Failover','RTT (ms)'],['Packet rate','Packets/s'],['TCP timeline','Congestion window (KiB)'],['Duplex penalty','Retained (%)']]).get(r.feature)
+ if(keys.includes(defaultMetric))el('metric').value=defaultMetric
+ el('group').replaceChildren(new Option('All',''),...groupNames.map(k=>new Option(k,k)))
+ el('filter').style.display=mesh||groupNames.length<2?'none':'flex'
+ el('matrix').hidden=!mesh;el('plot').hidden=mesh
+ el('footer').textContent=r.version+'   ·   Offline report   ·   '+(mesh?'Select a directed pair to inspect its measurements.':'Move across the plot, or use the slider to inspect individual samples. Missing readings appear as —.')
+ update()
+}
+function update(){
+ metric=el('metric').value
+ rows=r.rows.filter(x=>!el('group').value||x.group===el('group').value)
+ groups=unique(rows.map(x=>x.group))
+ slider.max=Math.max(0,rows.length-1)
+ el('legend').replaceChildren()
+ if(!mesh)groups.forEach((g,i)=>{let n=make('span',el('legend'));make('i',n).style.background=colors[i%colors.length];n.append(g)})
+ if(metric==='Peak throughput (%)')make('span',el('legend'),'– –  95% cutoff')
+ if(metric==='Packets/s'&&r.feature==='Packet rate')make('span',el('legend'),'– –  Target')
+ el('count').textContent='Measurements ('+rows.length+')'
+ const data=rows.map(value).filter(Number.isFinite)
+ const low=data.reduce((a,b)=>Math.min(a,b),Infinity),high=data.reduce((a,b)=>Math.max(a,b),-Infinity)
+ el('scaling').style.display=!mesh&&low>0&&high>low?'flex':'none'
+ el('stats').replaceChildren()
+ for(const [k,v] of [['Minimum',low],['Mean',data.reduce((a,b)=>a+b,0)/data.length],['Maximum',high]]){
+   const n=make('div',el('stats'));make('small',n,k);make('strong',n,fmt(v))
+ }
+ const preferred=rows.findIndex(x=>x.status==='Recommended'&&Number.isFinite(value(x)))
+ picked=preferred<0?Math.max(0,rows.findIndex(x=>Number.isFinite(value(x)))):preferred
+ if(mesh)matrix(low,high)
+ else draw()
+ pick(picked);table()
+}
+function matrix(lo,hi){
+ el('matrix').replaceChildren()
+ const table=make('table',el('matrix')),tr=make('tr',table)
+ make('th',tr,'Source ↓   /   To →')
+ groups.forEach(g=>make('th',tr,g))
+ for(const source of groups){
+  const tr=make('tr',table);make('th',tr,source)
+  for(const dest of groups){
+   const td=make('td',tr),i=rows.findIndex(x=>x.group===source&&x.label===dest)
+   if(i<0){td.textContent='—';continue}
+   const v=value(rows[i]),b=make('button',td,fmt(v))
+   b.style.background=Number.isFinite(v)?'rgba(25,173,147,'+(.1+.45*(v-lo)/(hi-lo||1))+')':'#ffebe5'
+   b.dataset.index=i;b.onclick=()=>pick(i)
+   b.title=source+' → '+dest+' · '+metric
+  }
+ }
+}
+function mark(name,attrs,text){
+ const n=document.createElementNS('http://www.w3.org/2000/svg',name)
+ for(const [key,v] of Object.entries(attrs))n.setAttribute(key,v)
+ if(text!==undefined)n.textContent=text
+ chart.append(n);return n
+}
+function draw(){
+ if(mesh||!r)return
+ chart.replaceChildren();points=[]
+ chart.setAttribute('aria-label',metric+' by '+r.axis)
+ const w=chart.clientWidth,h=chart.clientHeight,L=w<420?54:78,R=w-15,B=h-32,T=15
+ // A tab or viewport transition can briefly collapse the SVG. ResizeObserver redraws it.
+ if(R<=L||B<=T)return
+ const cats=unique(rows.map(x=>x.label)),indexes=new Map(cats.map((v,i)=>[v,i]))
+ const line=['History','One-way delay','Connections','Failover','Soak','Stream optimizer','TCP timeline','UDP sequence','Packet rate','RTT deadlines'].includes(r.feature)||cats.length>35
+ const data=rows.map(value).filter(Number.isFinite)
+ const targets=new Map()
+ if(metric==='Packets/s'&&r.feature==='Packet rate')for(const row of rows){
+   const target=row.metrics.find(m=>m.name==='Target packets/s')?.value
+   if(Number.isFinite(target)){targets.set(row.label,target);data.push(target)}
+ }
+ if(metric==='Peak throughput (%)')data.push(95)
+ const low=data.reduce((a,b)=>Math.min(a,b),Infinity),high=data.reduce((a,b)=>Math.max(a,b),-Infinity)
+ el('axis').textContent=r.axis
+ if(!data.length){mark('text',{x:w/2,y:h/2,'text-anchor':'middle'},'No readings for this selection');return}
+ const log=el('log').checked&&low>0&&high>low
+ const scale=v=>log?Math.log10(v):v
+ const pad=line?Math.max((high-low)*.12,Math.abs(high)*.002,1e-8):(Math.abs(high)*.08||1)
+ const min=log?Math.floor(scale(low))-.25:line&&low>0?Math.max(0,low-pad):Math.min(0,low)
+ const max=log?Math.ceil(scale(high))+.2:Math.max(high+pad,0)
+ const Y=v=>B-(B-T)*(scale(v)-min)/(max-min||1)
+ const zero=log?B:Y(0)
+ const step=(R-L)/Math.max(1,cats.length),X=k=>L+step*(indexes.get(k)+.5)
+ const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumSignificantDigits:5})
+ const tick=v=>v!==0&&Math.abs(v)<.001?v.toExponential(2):compact.format(v)
+ for(let i=0;i<=4;i++){
+  let v=min+i*(max-min)/4,y=B-(B-T)*i/4
+  if(log)v=10**v
+  mark('line',{x1:L,y1:y,x2:R,y2:y,stroke:'#dce5ea'})
+  mark('text',{x:L-8,y:y+4,'text-anchor':'end'},tick(v))
+ }
+ const stride=Math.max(1,Math.ceil(60/step))
+ cats.forEach((k,i)=>{
+  if(i%stride)return
+  let text=r.feature==='History'?String(i+1):k
+  if(Number.isFinite(Number(text)))text=r.feature==='Buffer optimizer'?compact.format(+text):String(+Number(text).toPrecision(5))
+  mark('text',{x:Math.min(R-9,Math.max(L+6,X(k))),y:B+20,'text-anchor':'middle'},text)
+ })
+ if(targets.size)mark('polyline',{points:[...targets].map(([k,t])=>X(k)+','+Y(t)).join(' '),fill:'none',stroke:'#415c74','stroke-dasharray':'5 4','stroke-width':1.6})
+ if(metric==='Peak throughput (%)')mark('line',{x1:L,y1:Y(95),x2:R,y2:Y(95),stroke:'#925019','stroke-dasharray':'5 4','stroke-width':1.8})
+ const recommended=rows.find(x=>x.status==='Recommended')
+ if(recommended)mark('line',{x1:X(recommended.label),x2:X(recommended.label),y1:T,y2:B,stroke:'#1ea78b','stroke-width':Math.max(6,step*.85),opacity:0.12})
+ const bw=Math.min(70,step*.75/groups.length)
+ for(const [g,group] of groups.entries()){
+   const color=colors[g%colors.length],series=[]
+   rows.forEach((row,i)=>{
+    if(row.group!==group)return
+    let v=value(row),x=X(row.label)+(line?0:(g-(groups.length-1)/2)*bw)
+    let pt={i,x,y:Number.isFinite(v)?Y(v):B,v}
+    series.push(pt);points.push(pt)
+   })
+   if(line){
+    let d='',move=true
+    for(const p of series){
+      if(!Number.isFinite(p.v)){move=true;continue}
+      d+=(move?'M':'L')+p.x.toFixed(2)+' '+p.y.toFixed(2);move=false
+    }
+    mark('path',{d,stroke:color,fill:'none','stroke-width':2,'stroke-linejoin':'round'})
+   }
+   for(const {i,x,y,v} of series){
+    if(!Number.isFinite(v)){
+      if(series.length<1000)mark('text',{x,y:B-5,'text-anchor':'middle'},'×')
+      continue
+    }
+    if(['Fail','Unavailable','Excess loss','Sender shortfall'].includes(rows[i].status))mark('circle',{cx:x,cy:y,r:6,fill:'#b43a26'})
+    if(!line)mark('rect',{x:x-bw*.44,y:Math.min(y,zero)-1,width:bw*.88,height:Math.max(2,Math.abs(y-zero)),rx:3,fill:color})
+    else if(series.length<250)mark('circle',{cx:x,cy:y,r:3,fill:color,stroke:'white'})
+   }
+ }
+ mark('line',{id:'hair',y1:T,y2:B,stroke:'#678397','stroke-dasharray':'4 4'})
+ mark('circle',{id:'cursor',cy:0,cx:0,r:5,fill:'white',stroke:'#10253b','stroke-width':2})
+ highlight()
+}
+function highlight(){
+ if(mesh){
+  el('matrix').querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed',+n.dataset.index===picked))
+  return
+ }
+ const pt=points.find(p=>p.i===picked)
+ if(!pt||!el('hair'))return
+ el('hair').setAttribute('x1',pt.x);el('hair').setAttribute('x2',pt.x)
+ el('cursor').setAttribute('cx',pt.x);el('cursor').setAttribute('cy',pt.y)
+}
+function pick(i){
+ if(!rows.length)return
+ picked=Math.max(0,Math.min(rows.length-1,i));slider.value=picked
+ el('prev').disabled=picked===0;el('next').disabled=picked===rows.length-1
+ const x=rows[picked]
+ el('chosen').textContent=x.group+(mesh?' → ':'  ·  '+r.axis+'  ')+x.label
+ el('unit').textContent=metric;el('value').textContent=fmt(value(x))
+ el('status').textContent=x.status
+ el('status').dataset.alert=String(/Fail|Unavailable|Excess|shortfall/.test(x.status))
+ el('inspect').replaceChildren()
+ x.metrics.forEach(m=>{if(m.name!==metric){make('dt',el('inspect'),m.name);make('dd',el('inspect'),fmt(m.value))}})
+ highlight()
+ if(el('details').open){
+  if(!el('row'+picked))table()
+  el('table').querySelector('.picked')?.classList.remove('picked')
+  el('row'+picked)?.classList.add('picked')
+ }
+}
+function table(){
+ el('table').replaceChildren()
+ if(!el('details').open)return
+ const tbl=make('table',el('table')),head=make('tr',tbl)
+ for(const k of ['Series',r.axis,'Status',...keys])make('th',head,k)
+ const start=Math.floor(picked/200)*200
+ rows.slice(start,start+200).forEach((x,j)=>{
+  const i=j+start,tr=make('tr',tbl);tr.id='row'+i;if(i===picked)tr.className='picked'
+  make('button',make('td',tr),x.group).onclick=()=>pick(i)
+  make('td',tr,x.label);make('td',tr,x.status)
+  keys.forEach(k=>make('td',tr,fmt(x.metrics.find(m=>m.name===k)?.value)))
+ })
+ if(rows.length>200)make('p',el('table'),'Showing samples '+(start+1)+'–'+Math.min(start+200,rows.length)+'. Move the slider to change pages.')
+}
+function inspect(e){
+ const box=chart.getBoundingClientRect(),bar=!!chart.querySelector('rect')
+ let best=Infinity,index=picked
+ for(const pt of points){
+  const d=(pt.x+box.left-e.clientX)**2*5+(bar?0:(pt.y+box.top-e.clientY)**2)
+  if(d<best){best=d;index=pt.i}
+ }
+ if(index!==picked)pick(index)
+}
+el('metric').onchange=el('group').onchange=update
+el('log').onchange=draw
+el('details').ontoggle=table
+slider.oninput=()=>pick(+slider.value)
+el('prev').onclick=()=>pick(picked-1);el('next').onclick=()=>pick(picked+1)
+chart.onpointermove=e=>{if(e.pointerType==='mouse')inspect(e)}
+chart.onclick=inspect
+el('save').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}))
+ a.download='BloodyiPerf-'+r.feature+'.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1500)
+}
+if(reports.length>1)reports.forEach((run,i)=>{
+ el('jump').hidden=false
+ el('jump').append(new Option(run.feature,String(i)))
+ const button=make('button',el('nav'),run.feature)
+ button.onclick=()=>openReport(i);button.title=run.started+' · '+run.target
+})
+else el('nav').style.display='none'
+el('jump').onchange=()=>openReport(Number(el('jump').value))
+openReport(0)
+new ResizeObserver(draw).observe(chart)
+</script>
+</body>
+</html>

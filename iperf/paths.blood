@@ -1,0 +1,80 @@
+namespace bloodyiperf
+
+priv fn retained_rate(rate: f64, reference: f64) -> f64 {
+    if reference <= 0.0 { return -1.0 }
+    100.0 * rate / reference
+}
+
+priv fn duplex_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let t = lab_trial(c)
+    report.axis = "Load"
+    let baseline: Vec<f64> = []
+    t.params.bidirectional = false
+    for up in [true, false] {
+        t.params.reverse = !up
+        let m = client_session(t, addr)?
+        baseline.push(totals(m, true, up, false).bits_per_second)
+        let row = rate_row(m, up, "Isolated")
+        if baseline[baseline.len()-1] > 0.0 {
+            metric(mut row, "Retained (%)", 100.0)
+            metric(mut row, "Penalty (%)", 0.0)
+        }
+        report.rows.push(row)
+    }
+    let both = client_session(lab_trial(c), addr)?
+    for up in [true, false] {
+        let side = side_label(up)
+        let row = rate_row(both, up, "Duplex")
+        let ratio = retained_rate(totals(both, true, up, false).bits_per_second, baseline[if up { 0 } else { 1 }])
+        if ratio >= 0.0 {
+            metric(mut row, "Retained (%)", ratio)
+            metric(mut row, "Penalty (%)", 100.0 - ratio)
+            report.notes.push("$side retained ${fixed(ratio)}% of isolated throughput during simultaneous transfer.")
+        } else {
+            row.status = "No baseline"
+            report.passed = false
+        }
+        report.rows.push(row)
+    }
+    report.notes.push("Trials run upload, download, then duplex. Negative penalty indicates a gain. Pacing can mask contention.")
+}
+
+priv fn family_session(c: Config, v6: bool) -> (Measurement, str)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let t = lab_trial(c)
+    t.family = if v6 { 6 } else { 4 }
+    if v6 && !c.lab.v6_host.is_empty() { t.host = c.lab.v6_host.clone() }
+    let addr = if !t.local_run { resolve_ip(t.host, t.port, t.family)? }
+        else if v6 { std.sys.SocketAddr.localhost_v6(0) } else { std.sys.SocketAddr.localhost(0) }
+    let name = if t.local_run { "loopback" } else { addr.text() }
+    (client_session(t, addr)?, name)
+}
+
+priv fn family_trials(c: Config, mut report: LabReport)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+        std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    report.axis = "IP family"
+    report.target = if c.local_run { "Loopback" } else { c.host.clone() }
+    if !c.lab.v6_host.is_empty() { report.target.push(" / ${c.lab.v6_host}") }
+    for v6 in [false, true] {
+        let label = if v6 { "IPv6" } else { "IPv4" }
+        let (m, name) = family_session(c, v6) catch {
+            e => {
+                unavailable(mut report, c.params, label, "Unavailable · ${e.path}")
+                report.notes.push("$label could not complete (${e.path}).")
+                report.passed = false
+                continue
+            }
+        }
+        report.notes.push("$label reached $name.")
+        for up in [true, false] {
+            if active_side(m.start, up) { report.rows.push(rate_row(m, up, label)) }
+        }
+    }
+    report.notes.push("IPv4 runs first. Loaded RTT and probe loss describe the shared round trip. The two addresses can use different routes.")
+}

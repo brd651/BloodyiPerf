@@ -1,0 +1,90 @@
+namespace monitor
+
+// Compare saved run-streams.sh captures. Keep per-socket counters distinct
+// from guest-wide interface totals. A duplicate report never cancels a send.
+priv fn comparison_sample(data: BenchRun, mut s: Vec<f64>) fails { std.sys.IoError } {
+    let p = data.start
+    let n = if p.bidirectional { p.parallel * 2 } else { p.parallel }
+    if p.len != 131072 || p.window != 0 || p.bandwidth != 0 || p.MSS != 0 ||
+        p.skip_rx_copy != 0 || !p.congestion.is_empty() || s[7] <= 0.0 ||
+        data.local.streams.len() != n || data.peer.streams.len() != n {
+        fail std.sys.io(.Invalid, "different TCP benchmark settings or incomplete sample")
+    }
+    let retrans = 0.0
+    let bytes = 0.0
+    let dups = 0.0
+    let reordered = 0.0
+    for i in 0..n {
+        let tx = if i < p.parallel { data.local.streams[i] } else { data.peer.streams[i] }
+        let rx = if i < p.parallel { data.peer.streams[i] } else { data.local.streams[i] }
+        if tx.retransmits < 0 || tx.retransmitted_bytes < 0 || tx.dsack_dups < 0 || rx.out_of_order_segments < 0 {
+            fail std.sys.io(.Invalid, "missing TCP socket counters")
+        }
+        retrans += tx.retransmits.to_f64()
+        bytes += tx.retransmitted_bytes.to_f64()
+        dups += tx.dsack_dups.to_f64()
+        reordered += rx.out_of_order_segments.to_f64()
+    }
+    if s[22] != retrans { fail std.sys.io(.Invalid, "inconsistent TCP retransmit totals") }
+    s.push(bytes / 1024.0)
+    s.push(dups)
+    s.push(reordered)
+    s.push(s[0] * 100.0 / s[7])
+}
+
+priv fn comparison_metrics(samples: [Vec<f64>], mut row: BenchRow) {
+    let names = ["Aggregate (Gbit/s)", "Retransmits", "Retransmitted (KiB)", "DSACK duplicates",
+        "Out of order", "Combined CPU (%)", "Peak combined RSS (MiB)", "Gbit/s per CPU core"]
+    let columns = [0u64,22u64,23u64,24u64,25u64,7u64,8u64,26u64]
+    for i in 0..names.len() {
+        row.metrics.push(BenchMetric { name: names[i].clone(), value: middle(samples, columns[i]) })
+    }
+    for i in 1..5 {
+        let total = 0.0
+        for s in samples { total += s[columns[i]] }
+        row.metrics.push(BenchMetric { name: "${names[i]} · total", value: total })
+    }
+    for i in 0..samples.len() {
+        row.metrics.push(BenchMetric { name: "Run ${i+1} (Gbit/s)", value: samples[i][0] })
+        row.metrics.push(BenchMetric { name: "Run ${i+1} retransmits", value: samples[i][22] })
+    }
+}
+
+priv fn compare_tcp(dirs: [str]) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if dirs.len() < 2 || dirs.len() > 8 { fail std.sys.io(.Invalid, "supply 2 to 8 TCP result directories") }
+    let report = BenchReport { feature: "TCP comparison", protocol: "TCP", started: "" }
+    let versions: Vec<str> = []
+    for dir in dirs {
+        let csv = read("$dir/summary.csv")?
+        if !csv.starts_with(SUMMARY) { fail std.sys.io(.Invalid, "unexpected benchmark summary header") }
+        let lines = csv.lines()
+        report.version = ""
+        for name in ["tcp1","tcp4","duplex4","tcp8","duplex8","tcp16","duplex16"] {
+            benchmark_row(dir,lines,"raw",name,mut report)?
+        }
+        if report.version.is_empty() || versions.contains(report.version) {
+            fail std.sys.io(.Invalid, "missing or duplicate version")
+        }
+        versions.push(report.version.clone())
+        let date = std.time.format_rfc3339(std.sys.Fs.stat("$dir/raw/bloodyiperf-tcp1-1.json")?.modified)
+        report.started = date[0..10].clone()
+    }
+    report.notes.push("Up is forward TCP. Both sums both directions within each run. Counts are streams per direction. Each workload ran three times for five seconds after one warm-up second.")
+    report.notes.push("Metrics show medians unless labeled as a total or individual run. DSACK counts duplicate segments reported by the receiver. They are never subtracted from retransmits.")
+    report.notes.push("Earlier versions use saved results. These loopback runs were recorded at different times and can vary with host load.")
+    std.sys.Stdio.write_out("${std.json.encode(report)}\n")?
+}
+
+test "compare medians and totals separately even when one run dominates" {
+    let samples: Vec<Vec<f64>> = []
+    for count in [1.0f64, 80.0, 3.0] {
+        let sample = Vec.filled<f64>(27,0.0)
+        sample[22] = count
+        sample[24] = count
+        samples.push(move sample)
+    }
+    let row = BenchRow { label: "Both 4", group: "Current", status: "Median of 3" }
+    comparison_metrics(samples,mut row)
+    assert row.metrics[1].value == 3.0 && row.metrics[8].value == 84.0
+    assert row.metrics[10].value == 84.0 && row.metrics[15].value == 80.0
+}

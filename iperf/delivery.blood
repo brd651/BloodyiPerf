@@ -1,0 +1,44 @@
+namespace bloodyiperf
+
+// Retain two consecutive 64K sequence ranges per receiving stream.
+// An older arrival cannot be distinguished from a very late duplicate.
+// In that case invalidate the measurement instead of guessing delivery.
+priv const UDP_RANGE: u64 = 65536
+priv const STRICT_READY: u8 = 91
+
+priv struct DeliveryWindow {
+    generation: u64 = 0,
+    current: std.BitSet = std.BitSet.new(),
+    previous: std.BitSet = std.BitSet.new(),
+}
+
+priv fn first_delivery(mut w: DeliveryWindow, seq: u64, mut s: Sample) -> bool {
+    if seq == 0 { return false } // Negotiated warm-up marker.
+    let generation = (seq - 1) / UDP_RANGE
+    let bit = (seq - 1) % UDP_RANGE
+    if generation > w.generation {
+        std.mem.swap(mut w.previous, mut w.current)
+        w.current.clear_all()
+        if generation > w.generation + 1 { w.previous.clear_all() }
+        w.generation = generation
+    }
+    if generation + 1 < w.generation {
+        s.delivery_valid = false
+        return false
+    }
+    if generation == w.generation {
+        if !w.current.get(bit) { return w.current.set(bit) }
+    } else {
+        if !w.previous.get(bit) { return w.previous.set(bit) }
+    }
+    s.duplicates += 1
+    false
+}
+
+priv fn receive_udp(mut item: Sample, mut flow: Flow, buf: [u8], now: u64, p: Parameters, warm: bool) -> bool {
+    if p.strict_udp {
+        if warm || !first_delivery(mut flow.window, std.bytes.load_u64_be(buf, 8), mut item) { return false }
+    }
+    udp_stats(mut item, mut flow, buf, now, p.udp_counters_64bit == 1)
+    true
+}

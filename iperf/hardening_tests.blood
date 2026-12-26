@@ -1,0 +1,250 @@
+namespace bloodyiperf
+
+test "payloads and logs reject aliases before output" {
+    assert (try parse_config(["--local","-F","data","--logfile","data"])).is_err()
+    assert (try parse_config(["-s","-F","data","--logfile","data"])).is_err()
+    provide { std.sys.Host } {
+        let dir = "/tmp/bloodyiperf-io-${run_id()?}"
+        std.sys.Fs.create_dir_mode(dir, 448)?
+        defer std.sys.Fs.remove_tree(dir)?
+        let data = "$dir/data"
+        assert (try check_file_paths(data, "$dir/./data")).is_err()
+        std.sys.write_text(data, "payload")?
+        std.sys.Fs.link_os(std.path.OsPath.from_str(data), std.path.OsPath.from_str("$dir/hard"))?
+        std.sys.Fs.symlink(data, "$dir/link")?
+        assert (try check_file_paths(data, "$dir/hard")).is_err()
+        assert (try check_file_paths(data, "$dir/link")).is_err()
+        check_file_paths(data, "$dir/output")?
+        assert std.sys.Fs.read_text(data)? == "payload"
+    }
+}
+
+test "transfer preflight leaves an aliased source intact and a reverse destination absent" {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let dir = "/tmp/bloodyiperf-paths-${run_id()?}"
+        std.sys.Fs.create_dir_mode(dir,448)?
+        defer std.sys.Fs.remove_tree(dir)?
+        std.sys.write_text("$dir/source","payload")?
+        std.sys.Fs.link_os(std.path.OsPath.from_str("$dir/source"),std.path.OsPath.from_str("$dir/alias"))?
+        let send = parse_config(["--local","-n","7","-F","$dir/source","--logfile","$dir/alias","-J"])?
+        assert (try run_iperf(send)).is_err()
+        assert std.sys.Fs.read_text("$dir/source")? == "payload"
+        let recv = parse_config(["--local","-R","-n","8192","-l","8192","-F","$dir/dest","--logfile","$dir/./dest","-J"])?
+        assert (try run_iperf(recv)).is_err()
+        assert !std.sys.Fs.exists("$dir/dest")?
+        recv.logfile = "$dir/log"
+        run_iperf(recv)?
+        let json = std.sys.Fs.read_text("$dir/log")?
+        let bytes = std.json.Cursor.new(json).field("end")?.field("sum_received")?.field("bytes")?.as_u64()?
+        assert bytes >= 8192 && std.sys.Fs.stat("$dir/dest")?.len == bytes
+    }
+}
+
+test "server byte budgets survive warm-up and reject oversize file requests" {
+    assert parse_config(["-s","-F","data"])?.max_file_bytes == 1073741824
+    let c = parse_config(["-s","-F","data","--server-max-file-bytes","4K"])?
+    assert (try parse_config(["-s","--server-max-file-bytes","1M"])).is_err()
+    assert (try parse_config(["-s","-F","data","--server-max-file-bytes","0"])).is_err()
+    let t = parse_config(["--local","-n","4097"])?
+    assert (try negotiate(c,parameters_json(t))).is_err()
+    let b = transfer_budget(c, t.params, false, 0)
+    reserve_output(mut b, 3500)?
+    reserve_output(mut b, 596)?
+    assert (try reserve_output(mut b,1)).is_err() && b.written == 4096
+}
+
+test "aggregate rate is charged during warm-up and between reporting ticks" {
+    let c = Config { server: true, max_rate: 80000, interval: 0 }
+    let p = Parameters { len: 100, bidirectional: true, omit: 1, timeline_ms: 60000 }
+    let b = transfer_budget(c,p,false,0)
+    charge(mut b, 1000, 0)?
+    assert (try charge(mut b,1,0)).is_err()
+    let duplex = transfer_budget(c,p,false,0)
+    charge(mut duplex, 600, SECOND)?
+    charge(mut duplex, 400, SECOND)?
+    charge(mut duplex, 105, SECOND + 10000000)?
+    assert (try charge(mut duplex,1,SECOND + 10000000)).is_err()
+}
+
+priv fn review_stats() -> LatencyReport {
+    let l = latency_report(ProbeLog {})
+    l.loaded = LatencyStats { sent: 20, received: 20, p95_ms: 1.0, jitter_ms: 0.0, loss_percent: 0.0 }
+    l
+}
+
+test "a duplicate cannot replace a missing datagram in SLA or packet rate" {
+    let c = parse_config(["--local","-u","--sla","1K,10,10,0","-t","1","-l","1200"])?
+    assert negotiate(Config {},parameters_json(c))?.strict_udp
+    let m = Measurement { start: c.params.clone() }
+    m.local.streams.push(Sample { bytes: 3600, packets: 3, end_time: 1.0 })
+    let rx = Sample { end_time: 1.0, delivery_valid: true }
+    let f = Flow {}
+    let tx = std.bytes.Bytes.zeroed(1200)
+    for seq in [0u64,1u64,3u64,3u64] {
+        udp_header(mut tx,seq,SECOND,true)
+        if receive_udp(mut rx,mut f,tx,SECOND + 1000000,c.params,false) { rx.bytes += 1200 }
+    }
+    assert rx.duplicates == 1 && rx.jitter_pairs == 1
+    m.peer.streams.push(rx)
+    let reported = totals(m,true,true,false)
+    assert reported.lost_packets == 1 && reported.lost_percent > 33.3
+    let r = sample_report()
+    certify(m,review_stats(),c.lab.sla,mut r)
+    assert !r.passed
+    assert pps_verdict(3.0,3.0,reported.lost_percent,0.0) == "Excess loss"
+}
+
+test "strict delivery handles a range boundary and invalidates unknown arrivals" {
+    let w = DeliveryWindow {}
+    let s = Sample { delivery_valid: true }
+    assert first_delivery(mut w,UDP_RANGE + 1,mut s)
+    assert first_delivery(mut w,UDP_RANGE,mut s)
+    assert !first_delivery(mut w,UDP_RANGE,mut s) && s.delivery_valid
+    assert first_delivery(mut w,UDP_RANGE * 2 + 1,mut s)
+    assert !first_delivery(mut w,1,mut s) && !s.delivery_valid
+    assert pps_verdict(10.0,10.0,-1.0,1.0) != "Pass"
+}
+
+test "two one-packet streams cannot pass the jitter target" {
+    let c = parse_config(["--local","-u","-P","2","--sla","1K,10,0,0","-t","1"])?
+    let m = Measurement { start: c.params.clone() }
+    for i in 0..2 {
+        let s = Sample { id: wire_id(i), bytes: 1200, packets: 1, end_time: 1.0, delivery_valid: true }
+        m.local.streams.push(s.clone())
+        m.peer.streams.push(s)
+    }
+    let r = sample_report()
+    certify(m,review_stats(),c.lab.sla,mut r)
+    assert !r.passed && r.rows[1].label == "Jitter" && r.rows[1].status == "Unavailable"
+}
+
+priv fn delayed_count(w: Workers) needs { std.sys.Clock } {
+    while !w.stop.load(.Acquire) { std.sys.Clock.sleep(std.time.nanos(50000)) }
+    std.sys.Clock.sleep(std.time.millis(2))
+    write_bytes(w,0,LOCAL_CHUNK)
+    w.joined.store(true,.Release)
+}
+
+priv fn read_final(w: Workers) -> u64 needs { std.sys.Clock } {
+    join_counters(w)
+    worker_bytes(w,0)
+}
+
+test "a final successful send is visible after worker stop" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let w = Workers {}
+        w.bytes.push(std.sync.Atomic.new(0))
+        let (_, n) = all { delayed_count(w), read_final(w) }
+        assert n == LOCAL_CHUNK
+    }
+}
+
+test "auto and explicit buffers share transport policy" {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let c = parse_config(["--local","--window-sweep","auto,1M","-t","1"])?
+        assert negotiate(Config {},parameters_json(c))?.controlled_buffers
+        let t = lab_trial(c)
+        assert !local_bulk(t.params) && receive_batch(t.params) == 0
+        let a = client_session(t,std.sys.SocketAddr.localhost(0))?
+        t.params.window = 1048576
+        assert !local_bulk(t.params) && receive_batch(t.params) == 0
+        let b = client_session(t,std.sys.SocketAddr.localhost(0))?
+        assert a.local.tx_method == b.local.tx_method && a.local.send_chunk_bytes == b.local.send_chunk_bytes
+        assert a.peer.receive_lowat_bytes == b.peer.receive_lowat_bytes
+        assert a.local.socket_peak_bytes.is_some() && b.peer.socket_peak_bytes.is_some()
+        assert score_trial(a,true,0).complete && score_trial(b,true,1048576).complete
+    }
+}
+
+test "history compares direction and trial settings independent of order" {
+    let base = sample_report()
+    base.feature = "Stream optimizer"
+    base.streams = 32
+    base.setup = .Some(settings_for(Parameters {}))
+    for n in ["1","32"] {
+        let row = LabRow { group: "Upload", label: n.clone() }
+        metric(mut row,"Rate",100.0)
+        base.rows.push(row)
+    }
+    let expected = trial_keys(base,"Rate")
+    let other = base.clone()
+    other.rows.swap(0,1)
+    other.started = "Tomorrow"
+    check_history(base,other,expected,"Rate")?
+    other.load_seconds = 10
+    assert (try check_history(base,other,expected,"Rate")).is_err()
+    other.load_seconds = base.load_seconds
+    other.rows[1].group = "Download"
+    assert (try check_history(base,other,expected,"Rate")).is_err()
+    other.rows[1].group = "Upload"
+    other.rows[1].label = "2"
+    assert (try check_history(base,other,expected,"Rate")).is_err()
+    other.rows[1].label = "1"
+    other.setup = .Some(settings_for(Parameters { len: 4096 }))
+    assert (try check_history(base,other,expected,"Rate")).is_err()
+    other.setup = base.setup.clone()
+    let _ = other.rows.pop()?
+    assert (try check_history(base,other,expected,"Rate")).is_err()
+}
+
+test "missing telemetry never outperforms measured zeroes" {
+    let m = Measurement { start: Parameters { monitor_sockets: true } }
+    m.local.streams.push(Sample { bytes: 1200, end_time:1.0, retransmits:0 })
+    m.peer.streams.push(Sample { bytes: 1200, end_time:1.0 })
+    m.local.cpu_util_total = 20.0
+    m.local.socket_peak_bytes = .Some(0)
+    m.peer.socket_peak_bytes = .Some(0)
+    let missing = score_trial(m,false,1)
+    assert !missing.complete
+    m.peer.cpu_util_total = 0.0
+    let zero = score_trial(m,false,2)
+    assert zero.complete && choose_score([missing,zero],false).0 == 1
+    m.peer.socket_peak_bytes = .None
+    let absent = score_trial(m,false,3)
+    assert !absent.complete && choose_score([absent,zero],true).0 == 1
+    assert choose_score([absent],true).0 == 1
+    m.peer.socket_peak_bytes = .Some(std.u64.MAX)
+    assert (try validate_streams(m.peer,m.start)).is_err()
+    m.peer.socket_peak_bytes = .Some(1)
+    m.local.streams[0].retransmits = -1
+    assert !score_trial(m,false,4).complete
+}
+
+test "render server lines as bounded plain text without mutating JSON" {
+    let message = "hello\nworld\r\t"
+    message.push_scalar(27)
+    message.push_scalar(155)
+    message.push_scalar(8238)
+    message.push("µ")
+    let shown = server_text(message)
+    assert shown == "[server] hello\n[server] world\\u000d\\u0009\\u001b\\u009b\\u202eµ\n"
+    let res = Results { server_output_text: message.clone() }
+    assert std.json.decode<Results>(std.json.encode(res))?.server_output_text == message
+    let big = ""
+    for _ in 0..10000 { big.push("12345678") }
+    let bounded = server_text(big)
+    assert bounded.len() <= 65536 && bounded.contains("[truncated]")
+}
+
+test "control reader reuses a bounded frame buffer and leaves later states untouched" {
+    provide { std.sys.Host } {
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0),std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        let client = dial(std.sys.SocketAddr.localhost(std.sys.Net.local_port(listener)?))?
+        defer std.sys.Net.close_quiet(move client)
+        let server = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move server)
+        let input = reader(server)?
+        defer std.sys.Poll.close(mut input.poll)?
+        state(client,TEST_START)?
+        json_write(client,"{\"foo\":123}")?
+        state(client,TEST_END)?
+        json_write(client,"[]")?
+        json_write(client,"[1]")?
+        expect(server,mut input,TEST_START)?
+        assert json_read(server,mut input,128)? == "{\"foo\":123}"
+        expect(server,mut input,TEST_END)?
+        assert json_read(server,mut input,2)? == "[]"
+        assert (try json_read(server,mut input,2)).is_err()
+    }
+}
