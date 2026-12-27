@@ -23,8 +23,12 @@ priv fn control_byte(fd: std.os.Fd, mut r: Reader) -> u8
 
 priv fn frame_into(fd: std.os.Fd, mut r: Reader, len: u64)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    frame_before(fd, mut r, len, std.sys.Clock.now() + IDLE_NS)?
+}
+
+priv fn frame_before(fd: std.os.Fd, mut r: Reader, len: u64, deadline: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
     r.buf.clear()
-    let deadline = std.sys.Clock.now() + IDLE_NS
     while r.buf.len() < len {
         if !readable(mut r, deadline)? { fail std.sys.io(.TimedOut, "TCP control message") }
         let left = len - r.buf.len()

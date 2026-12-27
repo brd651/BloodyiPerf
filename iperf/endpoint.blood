@@ -1,0 +1,106 @@
+namespace bloodyiperf
+
+priv struct PathOptions {
+    target: str = "",
+    external: bool = false,
+    continuous: bool = false,
+    port_set: bool = false,
+    resolved_ns: u64 = 0,
+    icmp: bool = false,
+    rounds: u64 = 0,
+    hops: u64 = 30,
+    warm: u64 = 0,
+    gap: u64 = 1000,
+}
+
+// A URL supplies only the host and service port. Never transmit its path,
+// query or credentials. Resolve once so that each sample uses the same peer.
+priv fn external_target(mut c: Config) fails { Usage } {
+    let target = c.path.target.clone()
+    let bad = Usage { message: "use --external HOST[:PORT], [IPv6]:PORT or an HTTP(S) URL without credentials" }
+    if target.is_empty() { fail bad }
+    let url = target.starts_with("https://") || target.starts_with("http://")
+    let authority = target.clone()
+    if url {
+        let offset: u64 = if target.starts_with("https://") { 8 } else { 7 }
+        let end = offset
+        while end < target.len() && target.byte(end) != '/' && target.byte(end) != '?' && target.byte(end) != '#' { end += 1 }
+        authority = target[offset..end].clone()
+        if !c.path.port_set { c.port = if offset == 8 { 443 } else { 80 } }
+    }
+    if authority.is_empty() || authority.contains("@") || authority.contains("/") || authority.contains("%") { fail bad }
+    for ch: u32 in authority.chars() { if ch <= 32 || ch == 127 { fail bad } }
+    let host = authority.clone()
+    let suffix = ""
+    if authority.starts_with("[") {
+        let pieces = authority.split("]")
+        if pieces.len() != 2 || pieces[0].len() < 2 { fail bad }
+        host = pieces[0][1..pieces[0].len()].clone()
+        let ip = std.sys.SocketAddr.parse_ip(host, 0) catch { _ => fail bad }
+        if !ip.is_v6() { fail bad }
+        suffix = pieces[1].clone()
+    } else if authority.contains(":") {
+        let pieces = authority.split(":")
+        if pieces.len() == 2 {
+            host = pieces[0].clone()
+            suffix = ":${pieces[1]}"
+        } else {
+            if url { fail bad }
+            let _ = std.sys.SocketAddr.parse_ip(host, 0) catch { _ => fail bad }
+        }
+    }
+    if host.is_empty() { fail bad }
+    if !suffix.is_empty() {
+        if !suffix.starts_with(":") || c.path.port_set { fail bad }
+        c.port = std.num.parse_u64(suffix[1..suffix.len()]) ?? 0
+    }
+    c.host = host
+    c.path.target = ""
+}
+
+priv fn path_defaults(mut c: Config, mut p: Parameters, sized: bool, rated: bool, limits: u64) fails { Usage } {
+    let mode = c.lab.mode.clone()
+    let path = mode == "Ping" || mode == "Traceroute" || mode == "MTR"
+    let opts = c.path.clone()
+    if opts.continuous && mode != "MTR" { fail Usage { message: "--rounds 0 requires --mtr" } }
+    if mode == "Connection rate" {
+        if limits == 0 { p.time = 3 }
+        if (!opts.external && !c.local_run) || p.udp || p.reverse || p.bidirectional || p.latency_load ||
+            p.time == 0 || p.time > 300 || p.parallel > 64 || p.omit > 0 || sized || rated ||
+            opts.rounds != 0 || opts.hops != 30 || opts.gap != 1000 || opts.warm != 0 ||
+            !c.auth.username.is_empty() || !c.auth.public_key.is_empty() || c.connect_ms == 0 || c.max_rate > 0 || c.max_time > 0 {
+            fail Usage { message: "use --cps with --external HOST:PORT or --local, -P 1..64 and -t 1..300" }
+        }
+        return
+    }
+    if mode == "TCP latency" {
+        if opts.external || opts.hops != 30 || opts.gap != 1000 || opts.warm > 0 || rated {
+            fail Usage { message: "use --tcp-latency with --local or -c, --iterations, --rounds, -l and a -t time limit" }
+        }
+        if !sized { p.len = 1 }
+        if p.echo_count == 0 { p.echo_count = 10000 }
+        p.echo_batches = std.num.max(1, opts.rounds)
+        if limits == 0 { p.time = 30 }
+        if !valid_echo(p) { fail Usage { message: "use 1..1000000 total TCP exchanges, up to 1000 batches and 1..65536 bytes per exchange" } }
+        return
+    }
+    if !opts.external {
+        if path || opts.rounds != 0 || opts.hops != 30 || opts.gap != 1000 || opts.warm != 0 {
+            fail Usage { message: "path measurements require --external TARGET" }
+        }
+        return
+    }
+    if (!path && mode != "Endpoint") || p.udp || p.parallel != 1 || sized || rated || p.reverse || p.bidirectional ||
+        p.omit > 0 || p.latency_load || !c.auth.username.is_empty() || !c.auth.public_key.is_empty() || limits > 0 {
+        fail Usage { message: "external tests use --rounds and --gap-ms without throughput or authentication options" }
+    }
+    if opts.hops == 0 || opts.hops > 64 || opts.gap > 60000 || opts.warm > 100 || opts.rounds > 10000 ||
+        c.connect_ms == 0 || c.connect_ms > 60000 {
+        fail Usage { message: "use 1..64 hops, up to 10000 rounds, 0..60000 ms gap, 0..100 warmups and 1..60000 ms timeout" }
+    }
+    let trace = mode == "Traceroute" || mode == "MTR"
+    if opts.rounds == 0 { c.path.rounds = if mode == "MTR" { 10 } else if mode == "Ping" { 5 } else { 1 } }
+    if trace && c.path.rounds * opts.hops > 30000 { fail Usage { message: "limit route reports to 30000 hop samples" } }
+    if trace && opts.warm > 0 { fail Usage { message: "warm-up count is for ping and endpoint tests" } }
+    p.time = 1
+}

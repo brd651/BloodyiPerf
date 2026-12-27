@@ -1,4 +1,4 @@
-.TH BLOODYIPERF 1 "2026-12-26" "BloodyiPerf 1.10.0" "User Commands"
+.TH BLOODYIPERF 1 "2026-12-27" "BloodyiPerf 2.0.2" "User Commands"
 .SH NAME
 bloodyiperf \- measure network throughput, loss and latency
 .SH SYNOPSIS
@@ -13,6 +13,10 @@ bloodyiperf \- measure network throughput, loss and latency
 .RI [ options ]
 .br
 .B bloodyiperf \-\-local
+.RI [ options ]
+.br
+.B bloodyiperf \-\-external
+.I target
 .RI [ options ]
 .br
 .B bloodyiperf \-\-history
@@ -83,7 +87,7 @@ bloodyiperf \-\-dashboard streams.json,mtu.json \-\-graph tests.html
 .SH ENDPOINTS
 .TP
 .BR \-s ", " \-\-server
-Serve one session at a time. The default bind address covers all IPv4
+Serve one session at a time by default. The default bind address covers all IPv4
 interfaces, or all IPv6 interfaces with
 .BR \-6 .
 .TP
@@ -206,7 +210,8 @@ The test rejects TCP fallback. The kernel controls subflow creation.
 SCTP, MPTCP and UDP offload apply to throughput tests only.
 .TP
 .BR \-P ", " \-\-parallel " " \fIn\fR
-Use 1 to 128 data sockets per direction. Default 1.
+Use 1 to 128 data sockets per direction by default. See also
+.BR \-\-max\-streams .
 .TP
 .BR \-R ", " \-\-reverse
 Send data from server to client only.
@@ -537,6 +542,88 @@ The dashboard also reads complete iperf3 client JSON reports
 with separate sender and receiver totals.
 History requires BloodyiPerf reports so it can check test settings.
 Omit client and server options for dashboard and history commands.
+.SH PATH AND RATE TESTS
+.TP
+.BI \-\-external " target"
+Open a TCP connection to one authorized host without an application handshake.
+Supply a host, host:port, [IPv6]:port, or HTTP(S) URL. The default port
+is 5201 or the scheme default. A URL selects an endpoint only.
+.TP
+.BR \-\-ping " tcp|icmp"
+Repeat TCP connection timing or ICMP echo against the external target.
+.TP
+.BR \-\-traceroute " tcp|icmp"
+Measure successive hops to the external target. TCP traces beyond
+loopback require permission to receive raw ICMP errors on Linux.
+.TP
+.BR \-\-mtr " tcp|icmp"
+Repeat the route measurement and track each hop's replies and latency.
+Intermediate nonresponses can reflect ICMP rate limiting.
+.TP
+.BI \-\-rounds " n"
+Rounds per test. The defaults are 1 for endpoint or trace, 5 for ping,
+10 for MTR and 1 batch for established TCP latency.
+Zero runs MTR until SIGINT or SIGTERM.
+.TP
+.BI \-\-gap\-ms " n"
+Minimum milliseconds between path rounds (default 1000).
+.TP
+.BI \-\-max\-hops " n"
+Limit traceroute or MTR to 1 through 64 hops (default 30).
+.TP
+.BI \-\-warmup\-count " n"
+Exclude up to 100 initial ping or endpoint attempts.
+.TP
+.B \-\-tcp\-latency
+Time echo exchanges over one established TCP connection between
+BloodyiPerf peers. Select 1 through 65536 bytes with
+.BR \-l .
+The default is one byte with a 30 second total deadline.
+.TP
+.BI \-\-iterations " n"
+TCP exchanges per batch (default 10000). Maximum one million in total.
+.TP
+.B \-\-cps
+Measure TCP opens per second with
+.B \-\-external
+or
+.BR \-\-local .
+Use 1 through 64 parallel workers and 1 through 300 seconds.
+.TP
+.B \-\-udp\-pps
+Count one-byte UDP datagrams sent and received per second between
+BloodyiPerf peers. The default payload bitrate is 80000 bits/s.
+.TP
+.BI \-\-clients " n"
+Enable 1 through 32 simultaneous TCP or UDP throughput clients on
+a foreground server. Divide a configured bitrate budget across slots.
+.TP
+.BI \-\-sessions " n"
+Stop after 1 through 10000 admitted sessions. Implies a foreground
+throughput server with one slot unless a slot count is specified.
+.TP
+.BI \-\-max\-streams " n"
+Set the allowed stream count per direction to 1 through 1024.
+Raise the default 128 on both peers for large TCP or UDP tests.
+.TP
+.BI \-\-scale\-streams " list"
+Compare up to 32 distinct stream counts (1 through 1024) with
+a BloodyiPerf peer or locally. Above 128 streams the initial socket
+buffer request is 128 KiB. TCP sweeps choose defaults for each trial.
+Eligible Linux loopback TCP workers adjust the queues after connection.
+Use
+.B \-w
+to fix buffer requests for the entire sweep.
+Check descriptor limits on both endpoints.
+.TP
+.B \-\-live
+Show client, aggregate, interface and host retransmission rates on stderr.
+Uses the concurrent server. SIGINT or SIGTERM ends admission and
+allows active sessions to finish. Use
+.B \-J
+for a final JSON report or
+.B \-\-graph
+for an interactive HTML file.
 .SH ORIGINAL PROTOCOL
 The
 .B loopback
@@ -565,10 +652,11 @@ Without this variable, each new authenticated connection prompts on the terminal
 .TP
 .B BLOOD_THREADS
 Override automatic task pool sizing. Timed unpaced TCP tests use at most
-64 workers per endpoint, each serving up to four sockets. Duplex workers
-send or receive exclusively. Above 64 streams each way, the default
-aligned Linux loopback path requests a 512 KiB send buffer and a 256 KiB
-receive wake threshold. Explicit socket settings override automatic tuning.
+64 workers per endpoint. In duplex mode, workers normally handle one
+direction. Above 128 streams per direction, eligible Linux loopback tests
+size the active team using the available CPUs and service both directions
+together. Each worker visits its sockets in turn. The JSON stream_workers
+field gives the active count. Explicit socket settings override automatic tuning.
 Insufficient slots can cause a fallback to the event loop.
 .SH EXIT STATUS
 A completed test returns 0. A one-off server also returns 0 after handling

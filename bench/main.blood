@@ -1,6 +1,6 @@
 namespace monitor
 
-priv const MONITOR_VERSION: str = "BloodyiPerf Monitor 1.10.0"
+priv const MONITOR_VERSION: str = "BloodyiPerf Monitor 2.0.2"
 priv const MONITOR_HELP: str = """
 bloodyiperf-monitor BINARY OUTPUT_PREFIX INTERFACE DISK [client options]
 bloodyiperf-monitor --summary CLK_TCK OMIT_SECONDS PREFIX [PREFIX...]

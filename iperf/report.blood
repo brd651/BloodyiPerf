@@ -84,6 +84,7 @@ priv struct Measurement {
     latency_load: Option<LatencyReport> = .None,
     mtu: Vec<MtuPath> = [],
     connect_ns: u64 = 0,
+    @std.Json(omit_empty) diagnostic: Vec<LabRow> = [],
     mesh_result: Option<LabRow> = .None,
     intervals: Vec<Interval> = [],
     local: Results = Results {},
@@ -147,18 +148,18 @@ priv fn validate_streams(result: Results, p: Parameters) fails { std.sys.IoError
         }
     }
     if result.congestion_used.len() > 15 { fail std.sys.io(.Invalid, "peer congestion control") }
-    if result.send_limits > 2 * MAX_PARALLEL * 4294967296 ||
-        result.receive_limits > 2 * MAX_PARALLEL * 4294967296 {
+    if result.send_limits > 2 * MAX_WIDE * 4294967296 ||
+        result.receive_limits > 2 * MAX_WIDE * 4294967296 {
         fail std.sys.io(.Invalid, "peer resource counters")
     }
     if result.socket_peak_bytes is .Some(peak) {
-        if peak > 2 * MAX_PARALLEL * 4 * 4294967296 { fail std.sys.io(.Invalid, "peer socket memory") }
+        if peak > 2 * MAX_WIDE * 4 * 4294967296 { fail std.sys.io(.Invalid, "peer socket memory") }
     }
     if result.streams.len() != stream_count(p) { fail std.sys.io(.Invalid, "stream count") }
     for i in 0..result.streams.len() {
         let item = result.streams[i]
         if item.id != wire_id(i) || item.omitted_packets > item.packets ||
-            item.bytes > std.u64.MAX / (MAX_PARALLEL * 2) || item.packets > std.u64.MAX / (MAX_PARALLEL * 2) ||
+            item.bytes > std.u64.MAX / (MAX_WIDE * 2) || item.packets > std.u64.MAX / (MAX_WIDE * 2) ||
             !std.f64.is_finite(item.end_time) || !std.f64.is_finite(item.jitter) ||
             (item.end_time > 0.0 && item.end_time < 1e-9) || item.end_time < 0.0 || item.end_time > 1e9 || item.jitter < 0.0 || item.jitter > 1e10 {
             fail std.sys.io(.Invalid, "peer stream result")

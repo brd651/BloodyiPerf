@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>BloodyiPerf · Diagnostics</title>
+<style>
+:root{--bg:#eef2f5;--ink:#10253b;--dim:#586b7c;--line:#d9e1e8;--paper:white;--accent:#11645f;--blue:#265fce;--soft:#e9f6f3;--warn:#b43a26}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#10253b;color:#fff}
+main,.bar{width:min(1320px,94%);margin:auto}
+.bar,.flex,nav,.tools,.key{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar{padding:17px 0}.bar b{font-size:19px;letter-spacing:-.04em}.bar span{font-size:12px;color:#bcd0df}
+.bar svg{width:35px}.bar button{margin-left:auto;color:#fff;border-color:#6c8499;background:transparent}
+nav{margin:20px 0 0;gap:7px}
+button,select{color:inherit;border:1px solid #c1ced9;background:var(--paper);border-radius:7px;padding:9px 13px;font:inherit;font-weight:560;cursor:pointer;max-width:100%}
+button:hover,select:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+nav button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+:focus-visible{outline:3px solid #39a394;outline-offset:2px}
+h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(26px,3vw,37px);line-height:1.18;letter-spacing:-.045em}
+h2{font-size:16px}small,dt,.muted,.axis{color:var(--dim);font-size:12px}
+.heading{justify-content:space-between;margin:25px 0 18px}
+.heading p{color:var(--dim);margin-top:6px;overflow-wrap:anywhere}
+.badge{color:var(--accent);background:var(--soft);border-radius:30px;padding:6px 12px;font-weight:650}
+.bad{background:#ffebe5;color:var(--warn)}
+#jump{display:none}
+#edition{display:flex;align-items:center;gap:12px;margin-top:18px;font-weight:650;color:var(--dim)}
+#edition[hidden]{display:none}
+#edition select{max-width:75%;color:var(--ink)}
+#edition:not([hidden])+nav{margin-top:12px}
+#focus{border:1px solid #b5dcd4;background:var(--soft);color:var(--accent);border-radius:9px;margin:0 0 14px;padding:10px 14px;overflow-wrap:anywhere}
+#focus button{color:var(--accent);border-color:#a5d5cd;padding:5px 10px;margin-right:12px}
+#focus[hidden],#jump[hidden]{display:none}
+#status[data-alert="true"]{color:var(--warn);font-weight:700}
+@media(max-width:760px){#nav{display:none}#jump{display:block;margin-top:15px;width:100%}#focus button{margin-bottom:6px}}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 318px;gap:16px;align-items:start}
+section,aside,details{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+.tools{justify-content:space-between;padding-bottom:14px}
+.tools label{font-size:12px;font-weight:650;color:var(--dim);max-width:100%;display:flex;align-items:center;gap:8px}
+.tools select{color:var(--ink);font-size:14px;min-width:0}
+#chart{width:100%;height:315px;display:block;cursor:crosshair;overflow:visible}
+#chart text{font-size:11px;fill:var(--dim)}.axis{text-align:center}
+.key{margin-bottom:8px;gap:16px;color:var(--dim);font-size:13px}
+.key i{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+#stats{border-top:1px solid var(--line);margin-top:16px;padding-top:15px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#stats strong{display:block;font-size:20px;font-weight:650}
+#chosen{font-size:15px;overflow-wrap:anywhere;margin:12px 0 3px}
+#value{color:var(--accent);font-size:28px;letter-spacing:-.035em;font-weight:700}
+#status{margin:4px 0 10px;font-size:13px;color:var(--dim)}
+#slider{accent-color:var(--accent);width:100%;margin:10px 0 16px}
+#inspect{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:baseline}
+#inspect dd{font-weight:600;text-align:right}#inspect dt{overflow-wrap:anywhere}
+aside button{font-size:18px;line-height:1;padding:7px 12px}
+aside .flex{justify-content:space-between}
+#notes,details{margin-top:16px}#notes p{margin-top:7px;color:#43586a}
+summary{font-weight:650;cursor:pointer}.scroll{overflow:auto;max-height:420px}
+table{width:100%;text-align:right;border-collapse:collapse;font-size:13px;white-space:nowrap;margin-top:10px}
+td,th{padding:9px;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:#f5f8fa}
+td:first-child,th:first-child{text-align:left}td button{padding:4px 8px;font-size:13px}
+tr.picked{background:var(--soft)}#matrix td,#matrix th{text-align:center;padding:4px;border:none}
+#matrix td button{min-width:95px;width:100%;color:var(--ink);border-color:transparent;padding:16px 8px}
+#matrix button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+footer{margin:19px 0 36px;font-size:12px;color:var(--dim)}
+@media(max-width:1100px){#stats strong{font-size:15px}}
+@media(max-width:900px){.grid{grid-template-columns:1fr}#chart{height:270px}}
+@media(max-width:520px){.bar span{display:none}section,aside,details{padding:13px}#stats{grid-template-columns:1fr}#stats div{display:flex;align-items:center;justify-content:space-between}#stats strong{font-size:16px}button{padding:8px 10px}nav{gap:5px}nav button{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<svg viewBox="0 0 36 28" aria-hidden="true"><path d="M1 16h8l4-11 6 19 5-14 3 6h8" fill="none" stroke="#66dfc7" stroke-width="3" stroke-linejoin="round"/></svg>
+<b>BloodyiPerf</b><span>Network diagnostics</span><button id="save">Save JSON ↓</button>
+</div></header>
+<main>
+<label id="edition" hidden>Reports<select id="versions" aria-label="Report version"></select></label>
+<nav id="nav" aria-label="Reports"></nav>
+<select id="jump" aria-label="Choose report" hidden></select>
+<div class="flex heading"><div><h1 id="title"></h1><p id="meta"></p></div><span class="badge" id="badge"></span></div>
+<div id="focus" hidden></div>
+<div class="grid">
+<section>
+<div class="tools">
+<label>Metric<select id="metric"></select></label>
+<label id="scaling"><input id="log" type="checkbox"> Log scale</label>
+<label id="filter">Series<select id="group"></select></label>
+</div>
+<div class="key" id="legend"></div>
+<div id="plot"><svg id="chart" role="img"></svg><div class="axis" id="axis"></div></div>
+<div class="scroll" id="matrix"></div>
+<div id="stats"></div>
+</section>
+<aside>
+<div class="flex"><h2>Sample details</h2><div>
+<button id="prev" aria-label="Previous sample">←</button> <button id="next" aria-label="Next sample">→</button></div></div>
+<h2 id="chosen"></h2><div id="value"></div><p id="unit" class="muted"></p><p id="status"></p>
+<input type="range" min="0" id="slider" aria-label="Selected sample"><dl id="inspect"></dl>
+</aside>
+</div>
+<section id="notes"></section>
+<details id="details"><summary id="count"></summary><div id="table" class="scroll"></div></details>
+<footer id="footer"></footer>
+</main>
+<script type="application/json" id="data">{"setup":{"params":{"tcp":true,"udp":false,"sctp":false,"mptcp":false,"nstreams":0,"server_affinity":-1,"pacing_timer":0,"flowlabel":0,"gso":0,"gro":0,"gso_dg_size":0,"gso_bf_size":0,"gro_bf_size":0,"parallel":4,"reverse":false,"bidirectional":true,"latency_load":false,"monitor_sockets":false,"auto_window":false,"controlled_buffers":false,"timeline_ms":100,"live_tcp":false,"sequence":false,"drain_udp":false,"udp_count_end":false,"strict_udp":false,"mtu_limit":0,"classes":[],"one_way":false,"connect_only":false,"tiny_udp":false,"echo_count":0,"echo_batches":0,"mesh_to":"","time":4,"omit":0,"num":0,"blockcount":0,"len":131072,"bandwidth":0,"reverse_bandwidth":0,"burst":0,"window":0,"MSS":0,"TOS":0,"nodelay":false,"zerocopy":0,"copy_tx":false,"skip_rx_copy":0,"congestion":"","title":"","extra_data":"","dont_fragment":0,"fqrate":0,"udp_counters_64bit":0,"repeating_payload":0,"get_server_output":0,"client_version":""},"duration":0,"mtu_limit":0,"clock_bound":0,"limits":[]},"version":"BloodyiPerf 2.0.1","feature":"TCP timeline","axis":"Interval","target":"IPv4 loopback","started":"2026-12-26T21:46:22.002005727Z","protocol":"TCP","passed":true,"recommendation":"","streams":4,"load_seconds":4,"mtu":[],"notes":["Upload · peak mean smoothed RTT 0.036 ms, 1 retransmits across 40 intervals.","Download · peak mean smoothed RTT 0.038 ms, 31 retransmits across 40 intervals.","Target spacing 100 ms. RTT is averaged over sending streams. Window and segment counts are summed. CPU and RSS cover the session.","CPU and resident memory cover both endpoints in this process."],"rows":[{"group":"Upload","label":"1","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":114174.90573220531},{"name":"Smoothed RTT (ms)","value":0.03025},{"name":"RTT variation (ms)","value":0.0125},{"name":"Congestion window (KiB)","value":3770.0},{"name":"Unacknowledged segments","value":4.0},{"name":"Retransmits","value":1.0},{"name":"Elapsed (s)","value":0.100110807},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"2","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":110370.47224278838},{"name":"Smoothed RTT (ms)","value":0.03275},{"name":"RTT variation (ms)","value":0.0145},{"name":"Congestion window (KiB)","value":3770.0},{"name":"Unacknowledged segments","value":93.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.200218593},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"3","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":106909.6045194354},{"name":"Smoothed RTT (ms)","value":0.0305},{"name":"RTT variation (ms)","value":0.01325},{"name":"Congestion window (KiB)","value":3804.0},{"name":"Unacknowledged segments","value":94.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.300327027},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"4","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":111909.41155548352},{"name":"Smoothed RTT (ms)","value":0.03275},{"name":"RTT variation (ms)","value":0.01725},{"name":"Congestion window (KiB)","value":3804.0},{"name":"Unacknowledged segments","value":31.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.400428801},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"5","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":122176.61128295182},{"name":"Smoothed RTT (ms)","value":0.031},{"name":"RTT variation (ms)","value":0.01475},{"name":"Congestion window (KiB)","value":4002.0},{"name":"Unacknowledged segments","value":32.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.500525373},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"6","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":127714.1083911536},{"name":"Smoothed RTT (ms)","value":0.0275},{"name":"RTT variation (ms)","value":0.0105},{"name":"Congestion window (KiB)","value":4002.0},{"name":"Unacknowledged segments","value":62.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.600623505},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"7","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":126838.30853753169},{"name":"Smoothed RTT (ms)","value":0.028},{"name":"RTT variation (ms)","value":0.01175},{"name":"Congestion window (KiB)","value":4002.0},{"name":"Unacknowledged segments","value":125.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.700724053},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"8","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":129173.99705888415},{"name":"Smoothed RTT (ms)","value":0.028},{"name":"RTT variation (ms)","value":0.01325},{"name":"Congestion window (KiB)","value":4002.0},{"name":"Unacknowledged segments","value":61.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.800854757},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"9","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":124139.88365652708},{"name":"Smoothed RTT (ms)","value":0.0245},{"name":"RTT variation (ms)","value":0.0095},{"name":"Congestion window (KiB)","value":4002.0},{"name":"Unacknowledged segments","value":63.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.900954571},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"10","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":124536.596788685},{"name":"Smoothed RTT (ms)","value":0.031},{"name":"RTT variation (ms)","value":0.008},{"name":"Congestion window (KiB)","value":4002.0},{"name":"Unacknowledged segments","value":32.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.001053627},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"11","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":119081.92736972624},{"name":"Smoothed RTT (ms)","value":0.02375},{"name":"RTT variation (ms)","value":0.0085},{"name":"Congestion window (KiB)","value":4002.0},{"name":"Unacknowledged segments","value":95.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.101157036},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"12","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":123431.96904282196},{"name":"Smoothed RTT (ms)","value":0.03},{"name":"RTT variation (ms)","value":0.0115},{"name":"Congestion window (KiB)","value":4046.0},{"name":"Unacknowledged segments","value":1.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.201217836},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"13","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":112586.01265289694},{"name":"Smoothed RTT (ms)","value":0.029},{"name":"RTT variation (ms)","value":0.0165},{"name":"Congestion window (KiB)","value":4046.0},{"name":"Unacknowledged segments","value":61.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.301338623},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"14","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":116814.91859435987},{"name":"Smoothed RTT (ms)","value":0.024},{"name":"RTT variation (ms)","value":0.012},{"name":"Congestion window (KiB)","value":4046.0},{"name":"Unacknowledged segments","value":64.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.401436847},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"15","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":120421.5568998196},{"name":"Smoothed RTT (ms)","value":0.03325},{"name":"RTT variation (ms)","value":0.01975},{"name":"Congestion window (KiB)","value":4116.0},{"name":"Unacknowledged segments","value":61.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.501530609},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"16","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":126812.97302777124},{"name":"Smoothed RTT (ms)","value":0.023},{"name":"RTT variation (ms)","value":0.01},{"name":"Congestion window (KiB)","value":4228.0},{"name":"Unacknowledged segments","value":93.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.601632422},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"17","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":128757.74695309733},{"name":"Smoothed RTT (ms)","value":0.03025},{"name":"RTT variation (ms)","value":0.013},{"name":"Congestion window (KiB)","value":4338.0},{"name":"Unacknowledged segments","value":0.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.701763369},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"18","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":130554.69848351744},{"name":"Smoothed RTT (ms)","value":0.027},{"name":"RTT variation (ms)","value":0.013},{"name":"Congestion window (KiB)","value":4338.0},{"name":"Unacknowledged segments","value":62.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.801854398},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"19","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":136584.67862970268},{"name":"Smoothed RTT (ms)","value":0.02775},{"name":"RTT variation (ms)","value":0.0125},{"name":"Congestion window (KiB)","value":4338.0},{"name":"Unacknowledged segments","value":63.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.901988901},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"20","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":129353.21284606367},{"name":"Smoothed RTT (ms)","value":0.0255},{"name":"RTT variation (ms)","value":0.01675},{"name":"Congestion window (KiB)","value":4338.0},{"name":"Unacknowledged segments","value":32.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.002090818},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"21","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":120094.0857458054},{"name":"Smoothed RTT (ms)","value":0.02925},{"name":"RTT variation (ms)","value":0.011},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":2.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.102187936},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"22","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":116012.95232804447},{"name":"Smoothed RTT (ms)","value":0.03375},{"name":"RTT variation (ms)","value":0.0245},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":1.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.202286389},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"23","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":112827.42943818077},{"name":"Smoothed RTT (ms)","value":0.02375},{"name":"RTT variation (ms)","value":0.00825},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":1.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.302374972},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"24","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":116578.48511395356},{"name":"Smoothed RTT (ms)","value":0.02575},{"name":"RTT variation (ms)","value":0.0125},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":62.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.402475795},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"25","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":123289.99323746782},{"name":"Smoothed RTT (ms)","value":0.02375},{"name":"RTT variation (ms)","value":0.0095},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":1.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.502581788},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"26","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":130336.35237742754},{"name":"Smoothed RTT (ms)","value":0.0295},{"name":"RTT variation (ms)","value":0.01275},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":63.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.602676826},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"27","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":126181.21891419662},{"name":"Smoothed RTT (ms)","value":0.033},{"name":"RTT variation (ms)","value":0.01575},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":60.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.702775373},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"28","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":119382.42060661908},{"name":"Smoothed RTT (ms)","value":0.025},{"name":"RTT variation (ms)","value":0.0115},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":31.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.802882081},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"29","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":125311.49987025473},{"name":"Smoothed RTT (ms)","value":0.02675},{"name":"RTT variation (ms)","value":0.01425},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":2.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.902978219},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"30","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":118493.28567784627},{"name":"Smoothed RTT (ms)","value":0.0305},{"name":"RTT variation (ms)","value":0.01725},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":62.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.003081697},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"31","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":110513.36713186553},{"name":"Smoothed RTT (ms)","value":0.03325},{"name":"RTT variation (ms)","value":0.01725},{"name":"Congestion window (KiB)","value":4514.0},{"name":"Unacknowledged segments","value":0.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.103179535},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"32","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":110457.2262283403},{"name":"Smoothed RTT (ms)","value":0.03325},{"name":"RTT variation (ms)","value":0.01775},{"name":"Congestion window (KiB)","value":4520.0},{"name":"Unacknowledged segments","value":2.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.203266173},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"33","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":114456.34414880484},{"name":"Smoothed RTT (ms)","value":0.02625},{"name":"RTT variation (ms)","value":0.013},{"name":"Congestion window (KiB)","value":4520.0},{"name":"Unacknowledged segments","value":31.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.303368081},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"34","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":109394.84692750519},{"name":"Smoothed RTT (ms)","value":0.03225},{"name":"RTT variation (ms)","value":0.0165},{"name":"Congestion window (KiB)","value":4520.0},{"name":"Unacknowledged segments","value":95.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.403486525},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"35","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":117731.07052490462},{"name":"Smoothed RTT (ms)","value":0.026},{"name":"RTT variation (ms)","value":0.01125},{"name":"Congestion window (KiB)","value":4574.0},{"name":"Unacknowledged segments","value":1.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.503590978},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"36","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":119097.8515039624},{"name":"Smoothed RTT (ms)","value":0.02625},{"name":"RTT variation (ms)","value":0.00975},{"name":"Congestion window (KiB)","value":4618.0},{"name":"Unacknowledged segments","value":33.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.603700262},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"37","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":120177.21652176604},{"name":"Smoothed RTT (ms)","value":0.03575},{"name":"RTT variation (ms)","value":0.01725},{"name":"Congestion window (KiB)","value":4618.0},{"name":"Unacknowledged segments","value":31.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.70379576},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"38","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":120852.14464337743},{"name":"Smoothed RTT (ms)","value":0.02875},{"name":"RTT variation (ms)","value":0.01125},{"name":"Congestion window (KiB)","value":4618.0},{"name":"Unacknowledged segments","value":62.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.8038786},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"39","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":121835.24299643771},{"name":"Smoothed RTT (ms)","value":0.03475},{"name":"RTT variation (ms)","value":0.015},{"name":"Congestion window (KiB)","value":4618.0},{"name":"Unacknowledged segments","value":64.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.903987619},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Upload","label":"40","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":111835.9552576952},{"name":"Smoothed RTT (ms)","value":0.02575},{"name":"RTT variation (ms)","value":0.01025},{"name":"Congestion window (KiB)","value":4714.0},{"name":"Unacknowledged segments","value":1.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":4.000113199},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"1","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":101153.9328391511},{"name":"Smoothed RTT (ms)","value":0.02925},{"name":"RTT variation (ms)","value":0.0135},{"name":"Congestion window (KiB)","value":2708.0},{"name":"Unacknowledged segments","value":32.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.100090605},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"2","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":131837.21407246025},{"name":"Smoothed RTT (ms)","value":0.02125},{"name":"RTT variation (ms)","value":0.00825},{"name":"Congestion window (KiB)","value":2808.0},{"name":"Unacknowledged segments","value":61.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.200156036},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"3","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":124756.60710270301},{"name":"Smoothed RTT (ms)","value":0.02725},{"name":"RTT variation (ms)","value":0.01325},{"name":"Congestion window (KiB)","value":2884.0},{"name":"Unacknowledged segments","value":31.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.300265839},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"4","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":115217.4758214089},{"name":"Smoothed RTT (ms)","value":0.02625},{"name":"RTT variation (ms)","value":0.011},{"name":"Congestion window (KiB)","value":3006.0},{"name":"Unacknowledged segments","value":94.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.400399982},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"5","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":122377.7463646887},{"name":"Smoothed RTT (ms)","value":0.02925},{"name":"RTT variation (ms)","value":0.01075},{"name":"Congestion window (KiB)","value":3048.0},{"name":"Unacknowledged segments","value":1.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.500519606},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"6","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":124188.64085553559},{"name":"Smoothed RTT (ms)","value":0.029},{"name":"RTT variation (ms)","value":0.0125},{"name":"Congestion window (KiB)","value":3048.0},{"name":"Unacknowledged segments","value":62.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.600621018},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"7","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":121422.30827291502},{"name":"Smoothed RTT (ms)","value":0.027},{"name":"RTT variation (ms)","value":0.0105},{"name":"Congestion window (KiB)","value":3048.0},{"name":"Unacknowledged segments","value":155.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.700719121},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"8","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":123957.75576125398},{"name":"Smoothed RTT (ms)","value":0.0255},{"name":"RTT variation (ms)","value":0.011},{"name":"Congestion window (KiB)","value":3048.0},{"name":"Unacknowledged segments","value":31.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.800810308},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"9","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":125189.51257475969},{"name":"Smoothed RTT (ms)","value":0.032},{"name":"RTT variation (ms)","value":0.01425},{"name":"Congestion window (KiB)","value":3048.0},{"name":"Unacknowledged segments","value":154.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":0.900914726},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"10","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":119712.7628688007},{"name":"Smoothed RTT (ms)","value":0.0335},{"name":"RTT variation (ms)","value":0.01625},{"name":"Congestion window (KiB)","value":3166.0},{"name":"Unacknowledged segments","value":1.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.001020558},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"11","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":112796.13254793518},{"name":"Smoothed RTT (ms)","value":0.03325},{"name":"RTT variation (ms)","value":0.01525},{"name":"Congestion window (KiB)","value":3166.0},{"name":"Unacknowledged segments","value":60.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.101136912},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"12","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":112576.68257139385},{"name":"Smoothed RTT (ms)","value":0.031},{"name":"RTT variation (ms)","value":0.0115},{"name":"Congestion window (KiB)","value":3166.0},{"name":"Unacknowledged segments","value":30.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.201249915},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"13","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":113032.4876925966},{"name":"Smoothed RTT (ms)","value":0.03025},{"name":"RTT variation (ms)","value":0.0115},{"name":"Congestion window (KiB)","value":3166.0},{"name":"Unacknowledged segments","value":0.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.301343327},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"14","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":121819.8898339169},{"name":"Smoothed RTT (ms)","value":0.029},{"name":"RTT variation (ms)","value":0.0155},{"name":"Congestion window (KiB)","value":3370.0},{"name":"Unacknowledged segments","value":61.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.40144183},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"15","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":130200.09250430788},{"name":"Smoothed RTT (ms)","value":0.02375},{"name":"RTT variation (ms)","value":0.012},{"name":"Congestion window (KiB)","value":3464.0},{"name":"Unacknowledged segments","value":30.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.501540952},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"16","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":126424.64696712271},{"name":"Smoothed RTT (ms)","value":0.02375},{"name":"RTT variation (ms)","value":0.0125},{"name":"Congestion window (KiB)","value":3552.0},{"name":"Unacknowledged segments","value":62.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.601640765},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"17","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":119745.14523151702},{"name":"Smoothed RTT (ms)","value":0.02775},{"name":"RTT variation (ms)","value":0.01375},{"name":"Congestion window (KiB)","value":3604.0},{"name":"Unacknowledged segments","value":93.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.701741007},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"18","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":125050.23575674013},{"name":"Smoothed RTT (ms)","value":0.024},{"name":"RTT variation (ms)","value":0.015},{"name":"Congestion window (KiB)","value":3656.0},{"name":"Unacknowledged segments","value":92.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.80183507},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"19","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":135572.13055032084},{"name":"Smoothed RTT (ms)","value":0.02475},{"name":"RTT variation (ms)","value":0.0145},{"name":"Congestion window (KiB)","value":3656.0},{"name":"Unacknowledged segments","value":123.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":1.901938202},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"20","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":128123.35418251502},{"name":"Smoothed RTT (ms)","value":0.0335},{"name":"RTT variation (ms)","value":0.01925},{"name":"Congestion window (KiB)","value":3756.0},{"name":"Unacknowledged segments","value":33.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.002044609},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"21","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":117527.87839737364},{"name":"Smoothed RTT (ms)","value":0.03125},{"name":"RTT variation (ms)","value":0.01325},{"name":"Congestion window (KiB)","value":3808.0},{"name":"Unacknowledged segments","value":1.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.102144947},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"22","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":112051.92841321525},{"name":"Smoothed RTT (ms)","value":0.0265},{"name":"RTT variation (ms)","value":0.01275},{"name":"Congestion window (KiB)","value":3902.0},{"name":"Unacknowledged segments","value":63.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.202243981},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"23","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":112550.6433730863},{"name":"Smoothed RTT (ms)","value":0.033},{"name":"RTT variation (ms)","value":0.01625},{"name":"Congestion window (KiB)","value":3902.0},{"name":"Unacknowledged segments","value":31.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.302362095},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"24","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":118304.16254873764},{"name":"Smoothed RTT (ms)","value":0.0255},{"name":"RTT variation (ms)","value":0.0105},{"name":"Congestion window (KiB)","value":3902.0},{"name":"Unacknowledged segments","value":93.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.402453872},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"25","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":122997.55920896848},{"name":"Smoothed RTT (ms)","value":0.03375},{"name":"RTT variation (ms)","value":0.016},{"name":"Congestion window (KiB)","value":3902.0},{"name":"Unacknowledged segments","value":31.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.50255011},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"26","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":117541.31289894186},{"name":"Smoothed RTT (ms)","value":0.027},{"name":"RTT variation (ms)","value":0.01075},{"name":"Congestion window (KiB)","value":3902.0},{"name":"Unacknowledged segments","value":63.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.602643328},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"27","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":118036.91008571118},{"name":"Smoothed RTT (ms)","value":0.02725},{"name":"RTT variation (ms)","value":0.0135},{"name":"Congestion window (KiB)","value":3902.0},{"name":"Unacknowledged segments","value":62.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.702737975},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"28","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":124472.89474071744},{"name":"Smoothed RTT (ms)","value":0.03775},{"name":"RTT variation (ms)","value":0.018},{"name":"Congestion window (KiB)","value":3902.0},{"name":"Unacknowledged segments","value":0.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.802831133},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"29","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":120137.32556930553},{"name":"Smoothed RTT (ms)","value":0.026},{"name":"RTT variation (ms)","value":0.0105},{"name":"Congestion window (KiB)","value":3902.0},{"name":"Unacknowledged segments","value":123.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":2.902934501},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"30","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":120043.91118212466},{"name":"Smoothed RTT (ms)","value":0.0235},{"name":"RTT variation (ms)","value":0.008},{"name":"Congestion window (KiB)","value":3988.0},{"name":"Unacknowledged segments","value":31.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.003031829},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"31","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":115409.81753583088},{"name":"Smoothed RTT (ms)","value":0.0285},{"name":"RTT variation (ms)","value":0.0125},{"name":"Congestion window (KiB)","value":4042.0},{"name":"Unacknowledged segments","value":1.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.103138497},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"32","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":115922.54196296299},{"name":"Smoothed RTT (ms)","value":0.02975},{"name":"RTT variation (ms)","value":0.016},{"name":"Congestion window (KiB)","value":3800.0},{"name":"Unacknowledged segments","value":32.0},{"name":"Retransmits","value":31.0},{"name":"Elapsed (s)","value":3.203246895},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"33","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":116435.07646465453},{"name":"Smoothed RTT (ms)","value":0.03125},{"name":"RTT variation (ms)","value":0.0155},{"name":"Congestion window (KiB)","value":3926.0},{"name":"Unacknowledged segments","value":62.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.303340004},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"34","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":126426.67761202555},{"name":"Smoothed RTT (ms)","value":0.021},{"name":"RTT variation (ms)","value":0.00925},{"name":"Congestion window (KiB)","value":3932.0},{"name":"Unacknowledged segments","value":93.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.403442097},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"35","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":135155.3535129367},{"name":"Smoothed RTT (ms)","value":0.02325},{"name":"RTT variation (ms)","value":0.008},{"name":"Congestion window (KiB)","value":3936.0},{"name":"Unacknowledged segments","value":125.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.50353825},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"36","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":143803.21355331087},{"name":"Smoothed RTT (ms)","value":0.024},{"name":"RTT variation (ms)","value":0.01225},{"name":"Congestion window (KiB)","value":4046.0},{"name":"Unacknowledged segments","value":63.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.603638721},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"37","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":144402.40806484147},{"name":"Smoothed RTT (ms)","value":0.0185},{"name":"RTT variation (ms)","value":0.00975},{"name":"Congestion window (KiB)","value":4056.0},{"name":"Unacknowledged segments","value":62.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.703733534},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"38","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":138164.7051828141},{"name":"Smoothed RTT (ms)","value":0.01475},{"name":"RTT variation (ms)","value":0.00675},{"name":"Congestion window (KiB)","value":4108.0},{"name":"Unacknowledged segments","value":32.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.803833092},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"39","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":145561.768120408},{"name":"Smoothed RTT (ms)","value":0.02175},{"name":"RTT variation (ms)","value":0.00775},{"name":"Congestion window (KiB)","value":4164.0},{"name":"Unacknowledged segments","value":0.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":3.90392623},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]},{"group":"Download","label":"40","status":"Measured","metrics":[{"name":"Sent (Mbit/s)","value":131814.87432936064},{"name":"Smoothed RTT (ms)","value":0.018},{"name":"RTT variation (ms)","value":0.00975},{"name":"Congestion window (KiB)","value":4164.0},{"name":"Unacknowledged segments","value":2060.0},{"name":"Retransmits","value":0.0},{"name":"Elapsed (s)","value":4.002383953},{"name":"CPU (%)","value":1177.9489870131547},{"name":"RSS (MiB)","value":5.046875}]}]}</script>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const make=(tag,parent,text,cls)=>{
+ const n=document.createElement(tag)
+ if(text!==undefined)n.textContent=text
+ if(cls)n.className=cls
+ parent.append(n)
+ return n
+}
+const raw=JSON.parse(el('data').textContent), reports=Array.isArray(raw)?raw:[raw]
+const titles=new Map(Object.entries({MTU:'Path MTU & packet size',Soak:'Long-duration stability',History:'Regression history',Microburst:'Microburst response',Fairness:'Stream fairness',QoS:'DSCP class comparison',Profiles:'Traffic profiles','One-way delay':'One-way delay',Failover:'Failover & recovery',Connections:'TCP connection setup',Mesh:'Endpoint matrix','Stream optimizer':'Automatic stream optimization','TCP timeline':'Live TCP diagnostics','Buffer optimizer':'TCP socket buffer optimization','UDP sequence':'UDP packet delivery','Congestion control':'Congestion control comparison','Packet rate':'Sustainable packet rate','Duplex penalty':'Duplex throughput penalty','Dual stack':'IPv4 vs IPv6','RTT deadlines':'Latency deadlines',SLA:'Service-level checks',Endpoint:'External service availability',Ping:'Ping latency and replies',Traceroute:'Route by hop',MTR:'Continuous route history','TCP latency':'Established TCP latency','Connection rate':'Parallel TCP connections','UDP PPS':'One-byte UDP packet rate','Concurrent clients':'Concurrent client results','Stream scaling':'Stream scaling','Live server':'Server and interface timeline'}))
+const fmt=v=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:Math.abs(v)<1?5:3}):'—'
+const colors=['#087f73','#3165d0','#d1771c','#8a4fba','#b23857']
+const unique=a=>Array.from(new Set(a))
+const chart=el('chart'),slider=el('slider')
+let r,rows=[],keys=[],groups=[],metric='',picked=0,points=[],mesh=false
+const value=row=>row.metrics.find(m=>m.name===metric)?.value
+function openReport(i){
+ r=reports[i];mesh=r.feature==='Mesh'
+ el('jump').value=String(i)
+ if(!el('edition').hidden){
+  el('versions').value=r.version
+  reports.forEach((run,j)=>{
+   el('nav').children[j].hidden=run.version!==r.version
+   el('jump').options[j].hidden=run.version!==r.version
+  })
+ }
+ el('focus').hidden=!r.recommendation
+ el('focus').replaceChildren()
+ if(r.recommendation){
+   const b=make('button',el('focus'),r.feature==='Packet rate'?'Inspect confirmation':'Inspect recommendation')
+   b.onclick=()=>{el('group').value='';update();pick(r.feature==='Packet rate'?rows.length-1:rows.findIndex(x=>x.status==='Recommended'))}
+   el('focus').append(r.notes[0]&&r.feature!=='Packet rate'?r.notes[0]:'Confirmed '+r.recommendation)
+ }
+ document.title='BloodyiPerf · '+r.feature
+ for(const [j,n] of Array.from(el('nav').children).entries())n.setAttribute('aria-pressed',i===j)
+ el('title').textContent=titles.get(r.feature)||r.feature
+ el('meta').textContent=[r.target,r.protocol,...(r.load_seconds?[['Stream optimizer','Stream scaling'].includes(r.feature)?'Variable streams':r.streams+' stream'+(r.streams===1?'':'s'),r.load_seconds+' s per trial']:[]),r.started.endsWith('Z')?r.started.replace('T',' ').split('.')[0].replace('Z','')+' UTC':r.started].join('   ·   ')
+ el('badge').textContent=r.feature==='SLA'?(r.passed?'Pass':'Fail'):r.passed?'Completed':'Review required'
+ el('badge').className=r.passed?'badge':'badge bad'
+ el('notes').replaceChildren();make('h2',el('notes'),'Findings')
+ r.notes.forEach(note=>make('p',el('notes'),note))
+ keys=unique(r.rows.flatMap(x=>x.metrics.map(m=>m.name)))
+ const groupNames=unique(r.rows.map(x=>x.group))
+ el('log').checked=r.feature==='Profiles'
+ el('metric').replaceChildren(...keys.map(k=>new Option(k,k)))
+ const defaultMetric=new Map([['Failover','RTT (ms)'],['Packet rate','Packets/s'],['TCP timeline','Congestion window (KiB)'],['Duplex penalty','Retained (%)'],['TCP scaling','Retransmits'],['Concurrent clients','Throughput (Mbit/s)'],['Live server','RX (Mbit/s)'],['TCP latency','P99.99 (ms)'],['MTR','Latest (ms)'],['Ping','Latest (ms)'],['Traceroute','Latest (ms)']]).get(r.feature)
+ if(keys.includes(defaultMetric))el('metric').value=defaultMetric
+ el('group').replaceChildren(new Option('All',''),...groupNames.map(k=>new Option(k,k)))
+ el('filter').style.display=mesh||groupNames.length<2?'none':'flex'
+ el('matrix').hidden=!mesh;el('plot').hidden=mesh
+ el('footer').textContent=r.version+'   ·   Offline report   ·   '+(mesh?'Select a directed pair to inspect its measurements.':'Move across the plot, or use the slider to inspect individual samples. Missing readings appear as —.')
+ update()
+}
+function axisName(){
+ return r.feature==='Live server'&&groups.length===1&&groups[0]==='Completed sessions'?'Session':r.axis
+}
+function update(){
+ metric=el('metric').value
+ const live=r.feature==='Live server'
+ const available=new Set(r.rows.filter(x=>Number.isFinite(value(x))).map(x=>x.group))
+ if(live){
+  for(const option of el('group').options)option.disabled=!!option.value&&!available.has(option.value)
+  if(el('group').selectedOptions[0]?.disabled)el('group').value=''
+ }
+ const group=el('group').value
+ const summaries=live&&!group&&available.has('Completed sessions')&&available.size>1
+ rows=r.rows.filter(x=>(!group||x.group===group)&&(!live||Number.isFinite(value(x)))&&(!summaries||x.group!=='Completed sessions'))
+ groups=unique(rows.map(x=>x.group))
+ slider.max=Math.max(0,rows.length-1)
+ el('legend').replaceChildren()
+ if(!mesh)groups.forEach((g,i)=>{let n=make('span',el('legend'));make('i',n).style.background=colors[i%colors.length];n.append(g)})
+ if(metric==='Peak throughput (%)')make('span',el('legend'),'– –  95% cutoff')
+ if(metric==='Packets/s'&&r.feature==='Packet rate')make('span',el('legend'),'– –  Target')
+ el('count').textContent='Measurements ('+rows.length+')'
+ const data=rows.map(value).filter(Number.isFinite)
+ const low=data.reduce((a,b)=>Math.min(a,b),Infinity),high=data.reduce((a,b)=>Math.max(a,b),-Infinity)
+ el('scaling').style.display=!mesh&&low>0&&high>low?'flex':'none'
+ el('stats').replaceChildren()
+ for(const [k,v] of [['Minimum',low],['Mean',data.reduce((a,b)=>a+b,0)/data.length],['Maximum',high]]){
+   const n=make('div',el('stats'));make('small',n,k);make('strong',n,fmt(v))
+ }
+ const preferred=rows.findIndex(x=>x.status==='Recommended'&&Number.isFinite(value(x)))
+ picked=preferred<0?Math.max(0,rows.findIndex(x=>Number.isFinite(value(x)))):preferred
+ if(mesh)matrix(low,high)
+ else draw()
+ pick(picked);table()
+}
+function matrix(lo,hi){
+ el('matrix').replaceChildren()
+ const table=make('table',el('matrix')),tr=make('tr',table)
+ make('th',tr,'Source ↓   /   To →')
+ groups.forEach(g=>make('th',tr,g))
+ for(const source of groups){
+  const tr=make('tr',table);make('th',tr,source)
+  for(const dest of groups){
+   const td=make('td',tr),i=rows.findIndex(x=>x.group===source&&x.label===dest)
+   if(i<0){td.textContent='—';continue}
+   const v=value(rows[i]),b=make('button',td,fmt(v))
+   b.style.background=Number.isFinite(v)?'rgba(25,173,147,'+(.1+.45*(v-lo)/(hi-lo||1))+')':'#ffebe5'
+   b.dataset.index=i;b.onclick=()=>pick(i)
+   b.title=source+' → '+dest+' · '+metric
+  }
+ }
+}
+function mark(name,attrs,text){
+ const n=document.createElementNS('http://www.w3.org/2000/svg',name)
+ for(const [key,v] of Object.entries(attrs))n.setAttribute(key,v)
+ if(text!==undefined)n.textContent=text
+ chart.append(n);return n
+}
+function draw(){
+ if(mesh||!r)return
+ chart.replaceChildren();points=[]
+ chart.setAttribute('aria-label',metric+' by '+axisName())
+ const w=chart.clientWidth,h=chart.clientHeight,L=w<420?54:78,R=w-15,B=h-32,T=15
+ // A tab or viewport transition can briefly collapse the SVG. ResizeObserver redraws it.
+ if(R<=L||B<=T)return
+ const cats=unique(rows.map(x=>x.label)),indexes=new Map(cats.map((v,i)=>[v,i]))
+ const line=['History','One-way delay','Connections','Failover','Soak','Stream optimizer','TCP timeline','UDP sequence','Packet rate','RTT deadlines','Ping','MTR','Live server','UDP PPS','TCP latency','Stream scaling','Connection rate'].includes(r.feature)||cats.length>35
+ const data=rows.map(value).filter(Number.isFinite)
+ const targets=new Map()
+ if(metric==='Packets/s'&&r.feature==='Packet rate')for(const row of rows){
+   const target=row.metrics.find(m=>m.name==='Target packets/s')?.value
+   if(Number.isFinite(target)){targets.set(row.label,target);data.push(target)}
+ }
+ if(metric==='Peak throughput (%)')data.push(95)
+ const low=data.reduce((a,b)=>Math.min(a,b),Infinity),high=data.reduce((a,b)=>Math.max(a,b),-Infinity)
+ el('axis').textContent=axisName()
+ if(!data.length){mark('text',{x:w/2,y:h/2,'text-anchor':'middle'},'No readings for this selection');return}
+ const log=el('log').checked&&low>0&&high>low
+ const scale=v=>log?Math.log10(v):v
+ const pad=line?Math.max((high-low)*.12,Math.abs(high)*.002,1e-8):(Math.abs(high)*.08||1)
+ const min=log?Math.floor(scale(low))-.25:line&&low>0?Math.max(0,low-pad):Math.min(0,low)
+ const max=log?Math.ceil(scale(high))+.2:Math.max(high+pad,0)
+ const Y=v=>B-(B-T)*(scale(v)-min)/(max-min||1)
+ const zero=log?B:Y(0)
+ const step=(R-L)/Math.max(1,cats.length),X=k=>L+step*(indexes.get(k)+.5)
+ const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumSignificantDigits:5})
+ const tick=v=>v!==0&&Math.abs(v)<.001?v.toExponential(2):compact.format(v)
+ for(let i=0;i<=4;i++){
+  let v=min+i*(max-min)/4,y=B-(B-T)*i/4
+  if(log)v=10**v
+  mark('line',{x1:L,y1:y,x2:R,y2:y,stroke:'#dce5ea'})
+  mark('text',{x:L-8,y:y+4,'text-anchor':'end'},tick(v))
+ }
+ const stride=Math.max(1,Math.ceil(60/step))
+ cats.forEach((k,i)=>{
+  if(i%stride)return
+  let text=r.feature==='History'?String(i+1):k
+  if(Number.isFinite(Number(text)))text=r.feature==='Buffer optimizer'?compact.format(+text):String(+Number(text).toPrecision(5))
+  mark('text',{x:Math.min(R-9,Math.max(L+6,X(k))),y:B+20,'text-anchor':'middle'},text)
+ })
+ if(targets.size)mark('polyline',{points:[...targets].map(([k,t])=>X(k)+','+Y(t)).join(' '),fill:'none',stroke:'#415c74','stroke-dasharray':'5 4','stroke-width':1.6})
+ if(metric==='Peak throughput (%)')mark('line',{x1:L,y1:Y(95),x2:R,y2:Y(95),stroke:'#925019','stroke-dasharray':'5 4','stroke-width':1.8})
+ const recommended=rows.find(x=>x.status==='Recommended')
+ if(recommended)mark('line',{x1:X(recommended.label),x2:X(recommended.label),y1:T,y2:B,stroke:'#1ea78b','stroke-width':Math.max(6,step*.85),opacity:0.12})
+ const byGroup=new Map(groups.map(g=>[g,[]]))
+ rows.forEach((row,i)=>byGroup.get(row.group).push(i))
+ const bw=Math.min(70,step*.75/groups.length)
+ for(const [g,group] of groups.entries()){
+   const color=colors[g%colors.length],series=[]
+   for(const i of byGroup.get(group)){
+    const row=rows[i]
+    let v=value(row),x=X(row.label)+(line?0:(g-(groups.length-1)/2)*bw)
+    let pt={i,x,y:Number.isFinite(v)?Y(v):B,v}
+    series.push(pt);points.push(pt)
+   }
+   if(line){
+    let d='',move=true
+    for(const p of series){
+      if(!Number.isFinite(p.v)){move=true;continue}
+      d+=(move?'M':'L')+p.x.toFixed(2)+' '+p.y.toFixed(2);move=false
+    }
+    mark('path',{d,stroke:color,fill:'none','stroke-width':2,'stroke-linejoin':'round'})
+   }
+   for(const {i,x,y,v} of series){
+    if(!Number.isFinite(v)){
+      if(series.length<1000)mark('text',{x,y:B-5,'text-anchor':'middle'},'×')
+      continue
+    }
+    if(['Fail','Unavailable','Excess loss','Sender shortfall','Idle streams'].includes(rows[i].status))mark('circle',{cx:x,cy:y,r:6,fill:'#b43a26'})
+    if(!line)mark('rect',{x:x-bw*.44,y:Math.min(y,zero)-1,width:bw*.88,height:Math.max(2,Math.abs(y-zero)),rx:3,fill:color})
+    else if(series.length<250)mark('circle',{cx:x,cy:y,r:3,fill:color,stroke:'white'})
+   }
+ }
+ mark('line',{id:'hair',y1:T,y2:B,stroke:'#678397','stroke-dasharray':'4 4'})
+ mark('circle',{id:'cursor',cy:0,cx:0,r:5,fill:'white',stroke:'#10253b','stroke-width':2})
+ highlight()
+}
+function highlight(){
+ if(mesh){
+  el('matrix').querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed',+n.dataset.index===picked))
+  return
+ }
+ const pt=points.find(p=>p.i===picked)
+ if(!pt||!el('hair'))return
+ el('hair').setAttribute('x1',pt.x);el('hair').setAttribute('x2',pt.x)
+ el('cursor').setAttribute('cx',pt.x);el('cursor').setAttribute('cy',pt.y)
+}
+function pick(i){
+ if(!rows.length){
+  el('prev').disabled=el('next').disabled=true
+  el('chosen').textContent='No samples'
+  el('value').textContent='—'
+  for(const id of ['unit','status','inspect'])el(id).replaceChildren()
+  return
+ }
+ picked=Math.max(0,Math.min(rows.length-1,i));slider.value=picked
+ el('prev').disabled=picked===0;el('next').disabled=picked===rows.length-1
+ const x=rows[picked]
+ el('chosen').textContent=x.group+(mesh?' → ':'  ·  '+axisName()+'  ')+x.label
+ el('unit').textContent=metric;el('value').textContent=fmt(value(x))
+ el('status').textContent=x.status
+ el('status').dataset.alert=String(/Fail|Unavailable|Excess|shortfall|Refused|Timeout|Idle streams/.test(x.status))
+ el('inspect').replaceChildren()
+ x.metrics.forEach(m=>{if(m.name!==metric){make('dt',el('inspect'),m.name);make('dd',el('inspect'),fmt(m.value))}})
+ highlight()
+ if(el('details').open){
+  if(!el('row'+picked))table()
+  el('table').querySelector('.picked')?.classList.remove('picked')
+  el('row'+picked)?.classList.add('picked')
+ }
+}
+function table(){
+ el('table').replaceChildren()
+ if(!el('details').open)return
+ const tbl=make('table',el('table')),head=make('tr',tbl)
+ for(const k of ['Series',axisName(),'Status',...keys])make('th',head,k)
+ const start=Math.floor(picked/200)*200
+ rows.slice(start,start+200).forEach((x,j)=>{
+  const i=j+start,tr=make('tr',tbl);tr.id='row'+i;if(i===picked)tr.className='picked'
+  make('button',make('td',tr),x.group).onclick=()=>pick(i)
+  make('td',tr,x.label);make('td',tr,x.status)
+  keys.forEach(k=>make('td',tr,fmt(x.metrics.find(m=>m.name===k)?.value)))
+ })
+ if(rows.length>200)make('p',el('table'),'Showing samples '+(start+1)+'–'+Math.min(start+200,rows.length)+'. Move the slider to change pages.')
+}
+function inspect(e){
+ const box=chart.getBoundingClientRect(),bar=!!chart.querySelector('rect')
+ let best=Infinity,index=picked
+ for(const pt of points){
+  const d=(pt.x+box.left-e.clientX)**2*5+(bar?0:(pt.y+box.top-e.clientY)**2)
+  if(d<best){best=d;index=pt.i}
+ }
+ if(index!==picked)pick(index)
+}
+el('metric').onchange=el('group').onchange=update
+el('log').onchange=draw
+el('details').ontoggle=table
+slider.oninput=()=>pick(+slider.value)
+el('prev').onclick=()=>pick(picked-1);el('next').onclick=()=>pick(picked+1)
+chart.onpointermove=e=>{if(e.pointerType==='mouse')inspect(e)}
+chart.onclick=inspect
+el('save').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}))
+ a.download='BloodyiPerf-'+r.feature+'.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1500)
+}
+if(reports.length>1)reports.forEach((run,i)=>{
+ el('jump').hidden=false
+ const name=run.feature==='Throughput'?run.version+' · '+run.protocol+' × '+run.streams:['Ping','MTR','Traceroute'].includes(run.feature)?run.protocol+' '+run.feature:run.feature
+ el('jump').append(new Option(name,String(i)))
+ const button=make('button',el('nav'),name)
+ button.onclick=()=>openReport(i);button.title=run.started+' · '+run.target
+})
+else el('nav').style.display='none'
+const versions=unique(reports.map(run=>run.version))
+if(reports.length>15&&versions.length>1){
+ el('edition').hidden=false
+ for(const version of versions){
+  const count=reports.filter(run=>run.version===version).length
+  el('versions').append(new Option(version+' · '+count+' reports',version))
+ }
+ el('versions').onchange=()=>openReport(reports.findIndex(run=>run.version===el('versions').value))
+}
+el('jump').onchange=()=>openReport(Number(el('jump').value))
+openReport(0)
+new ResizeObserver(draw).observe(chart)
+</script>
+</body>
+</html>

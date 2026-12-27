@@ -125,11 +125,13 @@ priv fn run_endpoint(mut c: Config)
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if !c.server {
+        let lookup = if c.path.external { std.sys.Clock.now() } else { 0u64 }
         let addr = if !c.local_run && c.lab.mode != "Dual stack" {
             resolve_ip(c.host, c.port, c.family) catch { err => fail std.sys.io(err.kind, "resolve server") }
         }
             else if c.family == 6 { std.sys.SocketAddr.localhost_v6(0) }
             else { std.sys.SocketAddr.localhost(0) }
+        if c.path.external { c.path.resolved_ns = std.sys.Clock.now() - lookup }
         if !c.lab.mode.is_empty() { run_lab(c, addr)? }
         else if c.discover { discover_capacity(c, addr)? }
         else {
@@ -147,6 +149,7 @@ priv fn run_endpoint(mut c: Config)
     defer close_streams(move listeners)
     listen_control(c, bind, mut listeners)?
     let addr = bind.with_port(std.sys.Net.local_port(listeners.view_linear()[0])?)
+    if c.clients > 0 { multi_server(c, auth, listeners.view_linear()[0], addr)?; return }
     let stops = Vec.new_linear<std.sys.SignalWatcher>()
     defer close_stops(move stops)
     if c.daemon_child {
@@ -178,7 +181,7 @@ priv fn run_endpoint(mut c: Config)
                 continue
             }
         }
-        if result.start.mesh_to.is_empty() && !result.start.connect_only && result.start.mtu_limit == 0 { emit(result, c, false)? }
+        if !result.start.tiny_udp && result.start.echo_count == 0 && result.start.mesh_to.is_empty() && !result.start.connect_only && result.start.mtu_limit == 0 { emit(result, c, false)? }
         if c.once { return }
     }
 }

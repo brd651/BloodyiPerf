@@ -33,7 +33,7 @@ priv fn modern_invocation(args: Vec<str>) -> bool {
             let (flag, _) = option_token(arg, mut pos) catch { Usage { .. } => break }
             match flag {
                 "-s" | "--server" | "-c" | "--client" | "--local" | "--mesh" | "--dashboard" |
-                "--history" => return true,
+                "--external" | "--history" => return true,
                 // Standalone help and version flags also work after the
                 // original protocol's positional commands.
                 "-h" | "-v" if arg.len() > 2 => return true,
@@ -71,6 +71,7 @@ priv fn unknown_option(flag: str) -> str {
         "--json" | "--json-stream" | "--json-stream-full-output" | "--json-extended" |
         "--no-delay" | "--zerocopy" | "--verbose" | "--skip-rx-copy" | "--get-server-output" |
         "--forceflush" | "--dont-fragment" | "--repeating-payload" | "--udp-counters-64bit" |
+        "--cps" | "--udp-pps" | "--tcp-latency" | "--live" |
         "--no-fq-socket-pacing" | "--use-pkcs1-padding" => return "option '$flag' doesn't allow an argument",
         _ => {}
     }
@@ -85,6 +86,8 @@ priv fn missing_argument(flag: str) -> str {
     }
     if !client_only(flag) {
         match flag {
+            "--iterations" | "--max-streams" | "--scale-streams" | "--clients" | "--sessions" |
+            "--external" | "--ping" | "--traceroute" | "--mtr" | "--gap-ms" | "--max-hops" | "--rounds" | "--warmup-count" |
             "--client" | "--port" | "--format" | "--interval" | "--file" | "--affinity" | "--bind" | "--bind-dev" |
             "--xbind" | "--cport" | "--pidfile" | "--logfile" | "--server-bitrate-limit" | "--server-max-duration" |
             "--idle-timeout" | "--rcv-timeout" | "--snd-timeout" | "--rsa-private-key-path" | "--authorized-users-path" |

@@ -1,0 +1,83 @@
+namespace bloodyiperf
+
+priv const TINY_READY: u8 = 95
+
+priv fn tiny_send(ctrl: std.os.Fd, mut input: Reader, fd: std.os.Fd, p: Parameters) -> Measurement
+    needs { std.sys.Clock, std.sys.Poll, std.sys.Net } fails { std.sys.IoError } {
+    let counts = Vec.filled<u64>(p.time, 0)
+    let start = std.sys.Clock.now()
+    let total = 0u64
+    loop {
+        let now = std.sys.Clock.now()
+        let bin = (now - start) / SECOND
+        if bin >= p.time { break }
+        if p.bandwidth > 0 {
+            let due = std.num.min(p.time * SECOND, (total.to_f64() * 8e9 / p.bandwidth.to_f64()).to_u64())
+            if now - start < due {
+                let wait = due - (now - start)
+                if wait > 100000 { std.sys.Clock.sleep(std.time.nanos(wait - 50000)) }
+                continue
+            }
+        }
+        std.sys.Net.send(fd, [1u8]) catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => continue,
+            err => fail err,
+        }
+        counts[bin] += 1
+        total += 1
+    }
+    state(ctrl, TEST_END)?
+    let body = json_read(ctrl, mut input, 8192)?
+    let received = std.json.decode<Vec<u64>>(body) catch { _ => fail std.sys.io(.Invalid, "UDP PPS counts") }
+    if received.len() != counts.len() { fail std.sys.io(.Invalid, "UDP PPS intervals") }
+    let rows: Vec<LabRow> = []
+    for i in 0..counts.len() {
+        let row = LabRow { group: "UDP", label: "${i+1}" }
+        metric(mut row, "Received packets/s", received[i].to_f64())
+        metric(mut row, "Sent packets/s", counts[i].to_f64())
+        rows.push(row)
+    }
+    Measurement { start: p.clone(), diagnostic: rows }
+}
+
+priv fn tiny_receive(ctrl: std.os.Fd, mut input: Reader, fd: std.os.Fd, c: Config, p: Parameters)
+    needs { std.sys.Net, std.sys.Clock, std.sys.Poll, std.os.Libc } fails { std.sys.IoError } {
+    let bins = Vec.filled<u64>(p.time, 0)
+    let r = reader(fd)?
+    defer std.sys.Poll.close(mut r.poll)?
+    register(ctrl, mut r.poll, 2, false)?
+    let buf = Vec.filled<u8>(65536, 0)
+    let start = std.sys.Clock.now()
+    let deadline = start + p.time * SECOND + IDLE_NS
+    let budget = transfer_budget(c, p, false, start)
+    state(ctrl, TEST_START)?
+    let finished = false
+    let first = 0u64
+    while readable(mut r, deadline)? {
+        for event in r.events {
+            if event.token.raw == 2 {
+                expect(ctrl, mut input, TEST_END)?
+                finished = true
+            }
+        }
+        // Bound each drain so that even a full receive queue cannot hide
+        // a control disconnect or extend the server deadline indefinitely.
+        for _ in 0..4096 {
+            let n = std.os.recv(fd, mut buf) catch {
+                e => {
+                    let err = std.sys.io_of(e.code, "UDP PPS")
+                    if err.kind == .WouldBlock { break }
+                    if err.is_interrupted() { continue }
+                    fail err
+                }
+            }
+            let now = std.sys.Clock.now()
+            charge(mut budget, n, now)?
+            if n != 1 || buf[0] != 1 { continue }
+            if first == 0 { first = now }
+            bins[std.num.min(p.time - 1, (now - first) / SECOND)] += 1
+        }
+        if finished { json_write(ctrl, std.json.encode(bins))?; return }
+    }
+    fail std.sys.io(.TimedOut, "UDP packet rate")
+}

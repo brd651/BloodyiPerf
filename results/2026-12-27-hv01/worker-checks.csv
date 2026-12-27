@@ -1,0 +1,13 @@
+cpus,streams,direction,window,workers_per_endpoint,data_sockets,active_sockets,min_bytes_either_end,client_send_request_bytes,server_receive_request_bytes
+8,128,duplex,128 KiB,64,256,256,52035531,0,0
+8,128,duplex,default,64,256,256,73670656,131072,3145728
+8,129,duplex,128 KiB,64,258,258,48365515,0,0
+8,129,duplex,default,3,258,258,62470144,40960,114688
+8,256,duplex,128 KiB,64,512,512,24117195,0,0
+8,256,duplex,default,3,512,512,28823552,40960,114688
+8,257,duplex,128 KiB,64,514,514,23592907,0,0
+8,257,duplex,default,3,514,514,28557312,40960,98304
+24,129,duplex,128 KiB,64,258,258,106430411,0,0
+24,129,duplex,default,11,258,258,165322752,40960,114688
+24,129,forward,default,11,129,129,254078976,40960,114688
+24,129,reverse + skip copy,default,11,129,129,258523136,0,0

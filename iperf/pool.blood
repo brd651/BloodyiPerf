@@ -1,11 +1,36 @@
 namespace bloodyiperf
 
-// Keep a bounded number of concurrent tasks even with 256 data sockets.
+// Keep a bounded number of concurrent tasks even with 2048 data sockets.
 // Every socket is serviced for the entire transfer, never queued behind a
 // task that cannot finish until the coordinator stops all streams.
 priv const MAX_WORKERS: u64 = 64
 
+// Reserve enough capacity at startup for the general path. Only after
+// connect can we verify loopback and choose a smaller active team.
 priv fn worker_count(p: Parameters) -> u64 { std.num.min(MAX_WORKERS, stream_count(p)) }
+
+priv fn allowed_cpus() -> u64 needs { SocketFlags } {
+    let mask = std.os.SockValue { bytes: [0u8; 128] }
+    if (try SocketFlags.affinity_get(0, 128, mut mask)) is .Err { return 0 }
+    let total = 0u64
+    for byte in mask.bytes {
+        let bits = byte
+        while bits != 0 {
+            bits = bits & (bits - 1)
+            total += 1
+        }
+    }
+    total
+}
+
+// Both loopback endpoints share the machine. Leave one logical CPU
+// per side for coordination when possible. Zero selects the general
+// path if the kernel could not report the allowed CPU set.
+priv fn wide_width(cpus: u64) -> u64 {
+    if cpus == 0 { return 0 }
+    if cpus < 4 { return 1 }
+    std.num.min(MAX_WORKERS, cpus / 2 - 1)
+}
 
 @derive(Copy)
 priv struct WorkerGroup {
@@ -26,11 +51,13 @@ priv fn worker_group(p: Parameters, slot: u64) -> WorkerGroup {
 // Two extra slots per endpoint keep the coordinator and the worker group
 // runnable even when every data socket has work. A local test shares one pool.
 priv fn worker_slots(c: Config, p: Parameters) -> u64 {
-    if !p.tcp || p.time == 0 || p.bandwidth > 0 || !c.file.is_empty() { return 0 }
+    if c.clients > 0 || !p.tcp || p.time == 0 || p.bandwidth > 0 || !c.file.is_empty() { return 0 }
     (worker_count(p) + 2) * (if c.local_run { 2 } else { 1 })
 }
 
 priv fn startup_slots(c: Config) -> u64 {
+    if c.clients > 0 { return c.clients + 2 }
+    if c.lab.mode == "Connection rate" { return c.params.parallel + 2 }
     if !c.server { return worker_slots(c, c.params) }
     // The server learns the stream count after accept. Blood starts carriers
     // lazily, so allow the largest valid session but fork only negotiated work.

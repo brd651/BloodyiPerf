@@ -1,0 +1,140 @@
+namespace bloodyiperf
+
+@tag("interop")
+test "concurrent server isolates failed login and overlaps upstream TCP and BloodyiPerf UDP" {
+    provide { std.sys.Host } {
+        let tester = std.os.env("BLOODYIPERF_TEST_BIN") ?? "./bloodyiperf"
+        let upstream = std.os.env("IPERF3") ?? "iperf3"
+        let dir = "/tmp/bloodyiperf-multi-${run_id()?}"
+        std.sys.Fs.create_dir_mode(dir,448)?
+        defer std.sys.Fs.remove_tree(dir)?
+        auth_fixture(dir)?
+        let port = test_port()?
+        let server = std.sys.command(tester)
+        server.args = ["-s","-B","127.0.0.1","-p",port.clone(),"--clients","2","--sessions","2","--live",
+            "--rsa-private-key-path","$dir/key","--authorized-users-path","$dir/users","--graph","$dir/live.html","-J"]
+        server.timeout_ns = 12 * SECOND
+        let first = test_client(upstream,dir,port,"tcp")
+        first.args[5] = "3"
+        let second = test_client(tester,dir,port,"udp")
+        second.args.push("-u")
+        second.args.push("-l1200")
+        let (peer, client, rejected, udp) = {
+            let peer = std.sys.spawn_io(server,std.sys.SpawnOptions.piped())?
+            errdefer std.sys.IoChild.abort(move peer)
+            await_listener(mut peer,port)?
+            let client = std.sys.spawn_io(first,std.sys.SpawnOptions.piped())?
+            errdefer std.sys.IoChild.abort(move client)
+            let banner = std.bytes.Bytes.new()
+            for _ in 0..4 {
+                let _ = std.sys.IoChild.read_stderr_within(mut peer, mut banner, SECOND)?
+                if std.bytes.find(banner, 0, banner.len(), "1 active") < banner.len() { break }
+            }
+            let rejected = std.sys.Process.run_status(test_client(tester,dir,port,"wrong"))?
+            let udp = std.sys.Process.run_status(second)?
+            (move peer,move client,rejected,udp)
+        }
+        let tcp = std.sys.IoChild.close(move client) catch { err => { std.sys.IoChild.abort(move peer); fail err } }
+        let result = std.sys.IoChild.close(move peer)?
+        assert rejected.status != .Code(0) && !rejected.timed_out
+        assert udp.status == .Code(0) && tcp.status == .Code(0) && result.status == .Code(0)
+        assert result.stderr.contains("2 active") && result.stderr.contains("Admission failed")
+        assert clean_output(result.stderr) && clean_output(result.stdout)
+        let report = std.json.decode<LabReport>(result.stdout)?
+        assert report.feature == "Live server" && report.passed
+        let (_, count) = mean_reading(report,"Throughput (Mbit/s)")
+        assert count == 2
+        let graph = std.sys.Fs.read_text("$dir/live.html")?
+        assert graph.contains("NIC RX (Mbit/s)") && graph.contains("Client 2")
+    }
+}
+
+@tag("interop")
+test "continuous ICMP monitor saves observations at termination on IPv4 and IPv6 loopback" {
+    provide { std.sys.Host } {
+        let tester = std.os.env("BLOODYIPERF_TEST_BIN") ?? "./bloodyiperf"
+        for addr in ["127.0.0.1","::1"] {
+            let cmd = std.sys.command(tester)
+            cmd.args = ["--external",addr.clone(),"--mtr","icmp","--rounds","0","--gap-ms","50","-J","--debug=1"]
+            cmd.timeout_ns = 6 * SECOND
+            let child = std.sys.spawn_io(cmd,std.sys.SpawnOptions.piped())?
+            let banner = std.bytes.Bytes.new()
+            let _ = std.sys.IoChild.read_stderr_within(mut child, mut banner, 2*SECOND) catch {
+                err => { std.sys.IoChild.abort(move child); fail err }
+            }
+            std.sys.Process.kill(child.pid().to_u64(),15) catch { e => { std.sys.IoChild.abort(move child); fail e } }
+            let result = std.sys.IoChild.close(move child)?
+            assert result.status == .Code(0)
+            let r = std.json.decode<LabReport>(result.stdout)?
+            assert r.feature == "MTR" && r.passed && r.rows.len() >= 2
+            assert r.rows[0].status.contains("Echo")
+        }
+    }
+}
+
+@tag("interop")
+test "1024 TCP and UDP streams carry traffic in both directions and import into the dashboard" {
+    provide { std.sys.Host } {
+        let tester = std.os.env("BLOODYIPERF_TEST_BIN") ?? "./bloodyiperf"
+        let dir = "/tmp/bloodyiperf-wide-${run_id()?}"
+        std.sys.Fs.create_dir_mode(dir,448)?
+        defer std.sys.Fs.remove_tree(dir)?
+        for protocol in ["TCP","UDP"] {
+            let cmd = std.sys.command(tester)
+            let file = "$dir/$protocol.json"
+            cmd.args = ["--local","--scale-streams","1024","--bidir","-t","2","-J","--logfile",file.clone()]
+            let settings: Vec<str> = if protocol == "UDP" { ["-u","-b128K","-l256"] } else { ["-b2M","-l16K"] }
+            for flag in settings { cmd.args.push(flag.clone()) }
+            cmd.timeout_ns = 30 * SECOND
+            let result = std.sys.Process.run_status(cmd)?
+            assert result.status == .Code(0) && !result.timed_out
+            let loaded = load_reports([file.clone()],true)?
+            assert loaded[0].passed && loaded[0].rows.len() == 2 && loaded[0].protocol == protocol
+            let (active, n) = mean_reading(loaded[0],"Active streams")
+            assert n == 2 && active == 1024.0
+        }
+    }
+}
+
+@tag("interop")
+test "external diagnostics and peer measurements combine in one offline dashboard" {
+    provide { std.sys.Host } {
+        let tester = std.os.env("BLOODYIPERF_TEST_BIN") ?? "./bloodyiperf"
+        let dir = "/tmp/bloodyiperf-dashboard-${run_id()?}"
+        std.sys.Fs.create_dir_mode(dir,448)?
+        defer std.sys.Fs.remove_tree(dir)?
+        let fd = std.sys.Net.listen(std.sys.SocketAddr.localhost(0),std.sys.ListenOptions { backlog: 12 })?
+        defer std.sys.Net.close_quiet(move fd)
+        let dest = "127.0.0.1:${std.sys.Net.local_port(fd)?}"
+        let modes: Vec<Vec<str>> = [
+            ["--external",dest.clone()], ["--external",dest.clone(),"--ping","tcp","--rounds","1"],
+            ["--external",dest.clone(),"--traceroute","tcp"], ["--external","::1","--traceroute","icmp"],
+            ["--external",dest.clone(),"--mtr","tcp","--rounds","2","--gap-ms","0"],
+            ["--local","--cps","-t1"], ["--local","--tcp-latency","--iterations","64"],
+            ["--local","--udp-pps","-b9","-t1"],
+        ]
+        let files = ""
+        for i in 0..modes.len() {
+            let cmd = std.sys.command(tester)
+            let file = "$dir/$i.json"
+            cmd.args = modes[i].clone()
+            cmd.args.push("-J")
+            cmd.args.push("--logfile")
+            cmd.args.push(file.clone())
+            cmd.timeout_ns = 7 * SECOND
+            let result = std.sys.Process.run_status(cmd)?
+            assert !result.timed_out && result.status == .Code(0)
+            if i > 0 { files.push(",") }
+            files.push(file)
+        }
+        let build = std.sys.command(tester)
+        build.args = ["--dashboard",files,"--graph","$dir/all.html","-J"]
+        build.timeout_ns = 5 * SECOND
+        let result = std.sys.Process.run(build)?
+        let reports = std.json.decode<Vec<LabReport>>(result.stdout)?
+        let html = std.sys.Fs.read_text("$dir/all.html")?
+        assert reports.len()==modes.len() && html.contains("id=\"metric\"")
+        for r in reports { assert r.passed && html.contains(r.feature) && !r.rows.is_empty() }
+        assert reports[7].rows[0].metrics[1].value == 2.0
+    }
+}

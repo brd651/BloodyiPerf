@@ -1,17 +1,24 @@
 # BloodyiPerf benchmarks
 
 These measurements cover the Linux network tester written in Blood.
-The archived benchmarks used IPv4 loopback in one WSL2 guest. The diagnostic examples since 1.0.0 also use IPv6 loopback.
+The throughput benchmarks use IPv4 loopback. The HV01 comparison repeats
+the WSL2 workloads inside an Ubuntu VM on KVM. The diagnostic examples
+since 1.0.0 also use IPv6 loopback.
 Run new benchmarks only on the latest BloodyiPerf build. For version
 comparisons, use the archived results below for earlier builds and iperf3.
 
 The repository includes reports, dashboards, summaries and BloodyiPerf
-measurement JSON. Raw iperf3 and BloodyiPerf 1.10.0 JSON can include host names and session cookies. Those files,
-per-run server logs and individual resource traces stay on the benchmark
-host, apart from the [disk activity example](2026-12-24/raw/bloodyiperf-tcp4-3.csv).
+measurement JSON. Raw iperf3 and ordinary BloodyiPerf throughput JSON since 1.10.0 can include host names and session cookies. Those files,
+per-run server logs and individual resource traces stay out of the
+published reports, apart from the [disk activity example](2026-12-24/raw/bloodyiperf-tcp4-3.csv).
 
 | Report | Coverage | Data |
 | --- | --- | --- |
+| [2.0.2 on HV01 and WSL2](2026-12-27-hv01/REPORT.md) | Same binaries on two 24-CPU Ubuntu guests, 120 completed HV01 trials and 133 saved WSL2 trials through 1,024 streams per direction | [Comparison](2026-12-27-hv01/comparison.html) · [HV01 dashboard](2026-12-27-hv01/dashboard.html) · [Differences](2026-12-27-hv01/comparison.csv) |
+| [2.0.2 TCP efficiency](2026-12-27-tcp-efficiency/REPORT.md) | 94 resource trials and a separate 39-run TCP repeat through 1,024 streams per direction | [Dashboard](2026-12-27-tcp-efficiency/dashboard.html) · [TCP repeat](2026-12-27-tcp-efficiency/dashboard/tcp-repeat.html) · [Six-trial medians](2026-12-27-tcp-efficiency/tcp-medians.csv) |
+| [2.0.1 TCP tuning](2026-12-26-tcp-tuning/REPORT.md) | 94 resource trials, 16-stream recovery and a 2.0.0 comparison through 1,024 streams | [Dashboard](2026-12-26-tcp-tuning/dashboard.html) · [Performance](2026-12-26-tcp-tuning/performance.html) · [Trials](2026-12-26-tcp-tuning/trials.csv) · [Medians](2026-12-26-tcp-tuning/medians.csv) |
+| [2.0.0 full benchmark rerun](2026-12-26-v2-retest/REPORT.md) | 94 resource trials, TCP and UDP through 1,024 streams each way, 31 diagnostics, latency and capacity | [Full dashboard](2026-12-26-v2-retest/dashboard.html) · [Performance](2026-12-26-v2-retest/performance.html) · [Medians](2026-12-26-v2-retest/medians.csv) |
+| [2.0.0 diagnostics and live tests](2026-12-26-v2/REPORT.md) | Thirteen new views across ten features, plus 26 archived reports | [Interactive dashboard](2026-12-26-v2/dashboard.html) |
 | [1.10.0 interoperability](2026-12-26-counts/REPORT.md) | Byte and block targets, standard JSON, server policy and CLI exit codes in both roles | [Blood regression tests](../iperf/parity_tests.blood) · [Live suite](../iperf/live_tests.blood) |
 | [1.9.0 live interoperability](2026-12-26-interop/REPORT.md) | iperf3 3.22.2 in both roles, RSA TCP and UDP, plain TCP, rejected logins and daemon tests | [Case results](2026-12-26-interop/summary.csv) |
 | [1.8.0 JSON compatibility](2026-12-26-compatibility/REPORT.md) | Eight streams each way over TCP and UDP with saved iperf3 reports | [Dashboard](2026-12-26-compatibility/dashboard.html) · [Resources](2026-12-26-compatibility/summary.csv) |

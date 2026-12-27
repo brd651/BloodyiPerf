@@ -1,0 +1,99 @@
+namespace bloodyiperf
+
+@derive(Copy)
+priv struct HopStats {
+    sent: u64 = 0, received: u64 = 0, total: u64 = 0,
+    best: u64 = std.u64.MAX, worst: u64 = 0,
+}
+
+priv fn record_hop(mut stats: HopStats, reply: PathReply, mut row: LabRow) {
+    stats.sent += 1
+    if !reply.address.is_empty() {
+        stats.received += 1
+        stats.total += reply.ns
+        stats.best = std.num.min(stats.best, reply.ns)
+        stats.worst = std.num.max(stats.worst, reply.ns)
+        metric(mut row, "Latest (ms)", ns_ms(reply.ns))
+        row.status = "${reply.address} · ${reply.status}"
+    } else { row.status = reply.status.clone() }
+    metric(mut row, "No reply (%)", 100.0 * (stats.sent - stats.received).to_f64() / stats.sent.to_f64())
+    metric(mut row, "Sent", stats.sent.to_f64())
+    metric(mut row, "Replies", stats.received.to_f64())
+    if stats.received > 0 {
+        metric(mut row, "Mean (ms)", ns_ms(stats.total) / stats.received.to_f64())
+        metric(mut row, "Best (ms)", ns_ms(stats.best))
+        metric(mut row, "Worst (ms)", ns_ms(stats.worst))
+    }
+}
+
+priv fn path_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { std.sys.Signals, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Dns, std.os.Libc, SocketFlags, std.sys.Stdio, std.sys.Fs }
+    fails { std.sys.IoError } {
+    let opts = c.path
+    let trace = c.lab.mode == "Traceroute" || c.lab.mode == "MTR"
+    let once = c.lab.mode == "Traceroute"
+    let hops = if trace { opts.hops } else { 1u64 }
+    report.protocol = if opts.icmp { "ICMP" } else { "TCP" }
+    if opts.icmp { report.target = addr.ip().text() }
+    report.axis = if once { "Hop" } else { "Round" }
+    report.load_seconds = 0
+    if c.lab.mode == "Endpoint" {
+        report.notes.push("Resolved once in ${fixed(ns_ms(opts.resolved_ns))} ms. Timings cover TCP establishment only. No application data was sent.")
+    }
+    let watchers = Vec.new_linear<std.sys.SignalWatcher>()
+    defer close_stops(move watchers)
+    if opts.continuous {
+        watchers.push_linear(std.sys.Signals.open([.Term, .Int])?)
+        report.notes.push("Continuous route monitoring. Hop counters include all rounds. History retains up to 30000 recent samples.")
+    } else { report.notes.push("One destination. ${opts.rounds} rounds, ${opts.gap} ms minimum between starts, ${c.connect_ms} ms timeout per attempt.") }
+    if trace { report.notes.push("A router may forward traffic while limiting its own replies. Check the destination before attributing packet loss.") }
+    let observer = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move observer)
+    if trace && !opts.icmp && !is_loopback(addr.ip()) {
+        observer.push_linear(observe_hops(addr)?)
+    }
+    let stats = Vec.filled<HopStats>(hops, HopStats {})
+    let successes = 0u64
+    let start = std.sys.Clock.now()
+    let i = 0u64
+    let stopping = false
+    while !stopping && (opts.continuous || i < opts.rounds + opts.warm) {
+        let round = std.sys.Clock.now()
+        for j in 0..hops {
+            if opts.continuous && std.sys.Signals.try_recv(watchers.view_linear()[0])?.is_some() {
+                stopping = true
+                break
+            }
+            let ttl = if trace { j + 1 } else { 0u64 }
+            let reply = if opts.icmp { ping_echo(c, addr, ttl, i + 1)? }
+                else { tcp_probe(c, addr, ttl, observer.view_linear())? }
+            if i < opts.warm { break }
+            let n = i - opts.warm + 1
+            let group = if once { "Round $n" } else if trace { "Hop $ttl" } else { report.protocol.clone() }
+            let row = LabRow { group, label: if once { "$ttl" } else { "$n" } }
+            record_hop(mut stats[j], reply, mut row)
+            if reply.reached { successes += 1 }
+            if !trace { metric(mut row, "Success (%)", 100.0 * successes.to_f64() / n.to_f64()) }
+            metric(mut row, "Elapsed (ms)", ns_ms(std.sys.Clock.now() - start))
+            if !c.json && c.lab.mode == "MTR" {
+                output(c, "Round $n  hop $ttl  ${row.status}  ${stats[j].received}/${stats[j].sent} replies\n")?
+            }
+            if report.rows.len() >= 30000 {
+                let keep: Vec<LabRow> = []
+                for k in 10000..report.rows.len() { keep.push(report.rows[k].clone()) }
+                report.rows = keep
+            }
+            report.rows.push(row)
+            if reply.reached { break }
+        }
+        let now = std.sys.Clock.now()
+        let next = round + opts.gap * 1000000
+        i += 1
+        if opts.continuous && i == 2 { debug_event(c, 1, "continuous path sampling active") }
+        if opts.continuous && !stopping && now < next {
+            stopping = std.sys.Signals.wait(watchers.view_linear()[0], .Some(next-now))?.is_some()
+        } else if !opts.continuous && i < opts.rounds + opts.warm && now < next { std.sys.Clock.sleep(std.time.nanos(next - now)) }
+    }
+    report.notes.push("Destination reached in $successes of ${stats[0].sent} rounds.")
+    report.passed = successes > 0
+}

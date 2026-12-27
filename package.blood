@@ -1,6 +1,6 @@
 Package {
     name: "bloodyiperf"
-    version: "1.10.0"
+    version: "2.0.2"
     ffi: Ffi {
         symbols: [
             "setsockopt", "getsockopt", "recv", "memfd_create", "sendfile", "execve", "recvmsg", "memset", "sched_getaffinity", "sched_setaffinity", "dup2",

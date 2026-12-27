@@ -110,7 +110,7 @@ priv fn import_iperf3(mut report: LabReport, body: str, version: str) fails { st
     let settings = run.start.test_start
     let data = run.end
     let cpu = data.cpu_utilization_percent.host_total
-    if !run.error.is_empty() || version.len() > 64 || settings.num_streams == 0 || settings.num_streams > MAX_PARALLEL ||
+    if !run.error.is_empty() || version.len() > 64 || settings.num_streams == 0 || settings.num_streams > MAX_WIDE ||
         settings.blksize == 0 || settings.blksize > 1048576 || settings.reverse > 1 || settings.bidir > 1 ||
         (settings.reverse == 1 && settings.bidir == 1) || !(cpu == -1.0 || (cpu >= 0.0 && cpu <= 1e7)) ||
         (settings.protocol != "TCP" && settings.protocol != "UDP" && settings.protocol != "SCTP" && settings.protocol != "MPTCP") {

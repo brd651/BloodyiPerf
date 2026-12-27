@@ -1,0 +1,7 @@
+guest,series,trial,bps_per_stream,sender_duration_ms,receiver_duration_ms,packet_52_due_ms,reverse_sent,reverse_received,reverse_missing,reverse_streams_missing_one,reverse_sequence_errors,reverse_out_of_order,forward_missing,max_direction_loss_pct
+WSL2,main,1,97656,5006.2226,5000.2775,5013.5168,52224,52224,0,0,0,0,0,0.0
+WSL2,main,2,97656,5006.2185,5000.2952,5013.5168,52224,52224,0,0,0,0,0,0.0
+WSL2,main,3,97656,5006.4993,5000.2694,5013.5168,52224,52224,0,0,0,0,0,0.0
+HV01,main,1,97656,5023.2077,5000.7362,5013.5168,53248,52224,1024,1024,0,0,0,1.923077
+HV01,main,2,97656,5024.2456,5000.8455,5013.5168,53248,52224,1024,1024,0,0,0,1.923077
+HV01,main,3,97656,5021.9888,5000.893,5013.5168,53248,52224,1024,1024,0,0,0,1.923077

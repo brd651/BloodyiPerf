@@ -102,7 +102,7 @@ priv fn stream_intervals(mut frame: Interval, mut m: Measurement, fds: [std.os.F
                 row.rttvar = .Some(reading.rttvar_us)
             }
         } else if p.udp {
-            if s.packets > std.u64.MAX / (2 * MAX_PARALLEL) { fail std.sys.io(.Invalid, "UDP packet count") }
+            if s.packets > std.u64.MAX / (2 * MAX_WIDE) { fail std.sys.io(.Invalid, "UDP packet count") }
             let packets = s.packets - s.omitted_packets
             let n = packets - prev.packets
             previous[i].packets = packets

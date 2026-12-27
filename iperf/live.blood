@@ -1,0 +1,125 @@
+namespace bloodyiperf
+
+priv struct Adapter {
+    name: str,
+    tx: u64, rx: u64, tx_packets: u64, rx_packets: u64,
+}
+
+priv struct HostSample {
+    nics: Vec<Adapter> = [],
+    retrans: Option<u64> = .None,
+    time: u64,
+}
+
+priv fn adapter_counts(dev: str) -> Vec<Adapter> {
+    let interfaces: Vec<Adapter> = []
+    for line in dev.lines() {
+        let f = std.text.split_whitespace(line)
+        if f.len() != 17 || !f[0].ends_with(":") { continue }
+        let name = f[0][0..f[0].len()-1].clone()
+        let clean = true
+        for ch: u32 in name.chars() { if ch < 32 || ch > 126 { clean = false } }
+        if !clean { continue }
+        interfaces.push(Adapter { name, rx: std.num.parse_u64(f[1]) ?? 0, tx: std.num.parse_u64(f[9]) ?? 0,
+            rx_packets: std.num.parse_u64(f[2]) ?? 0, tx_packets: std.num.parse_u64(f[10]) ?? 0 })
+    }
+    interfaces
+}
+
+priv fn retrans_counter(snmp: str) -> Option<u64> {
+    let field = 0u64
+    for line in snmp.lines() {
+        if !line.starts_with("Tcp:") { continue }
+        let parts = std.text.split_whitespace(line)
+        if field > 0 && field < parts.len() {
+            let n = std.num.parse_u64(parts[field]) catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
+            return .Some(n)
+        }
+        for i in 1..parts.len() { if parts[i] == "RetransSegs" { field = i } }
+    }
+    .None
+}
+
+priv fn host_sample(device: str) -> HostSample needs { std.sys.Clock, std.sys.Fs } {
+    let nics: Vec<Adapter> = []
+    for nic in adapter_counts(std.sys.Fs.read_text("/proc/net/dev") ?? "") {
+        if device.is_empty() || nic.name == device { nics.push(nic.clone()) }
+    }
+    HostSample { time: std.sys.Clock.now(), nics,
+        retrans: retrans_counter(std.sys.Fs.read_text("/proc/net/snmp") ?? "") }
+}
+
+priv fn live_frame(mut rows: Vec<LabRow>, slots: [std.sync.Atomic<u64>], before: HostSample, now: HostSample, start: u64, tty: bool) -> str {
+    let label = fixed((now.time-start).to_f64() / 1e9)
+    let seconds = std.num.max(1, now.time-before.time).to_f64() / 1e9
+    let screen = if tty { "\u{1b}[H\u{1b}[2J" } else { "" }
+    screen.push("BloodyiPerf · live server   $label s\n")
+    let rx = 0.0
+    let tx = 0.0
+    let active = 0u64
+    for i in 0..slots.len()/4 {
+        let k = i * 4
+        let id = read_cell(slots[k])
+        if id == 0 { continue }
+        let sent = read_cell(slots[k+1]).to_f64()/1e6
+        let received = read_cell(slots[k+2]).to_f64()/1e6
+        let count = read_cell(slots[k+3])
+        if id != read_cell(slots[k]) { continue }
+        let row = LabRow { group: "Client $id", label: label.clone() }
+        metric(mut row, "RX (Mbit/s)", received)
+        metric(mut row, "TX (Mbit/s)", sent)
+        metric(mut row, "Data sockets", count.to_f64())
+        rows.push(row)
+        screen.push("  Client $id   $count sockets   RX ${fixed(received)}   TX ${fixed(sent)} Mbit/s\n")
+        active += 1
+        tx += sent
+        rx += received
+    }
+    let sum = LabRow { group: "All clients", label: label.clone() }
+    metric(mut sum, "RX (Mbit/s)", rx)
+    metric(mut sum, "TX (Mbit/s)", tx)
+    metric(mut sum, "Active clients", active.to_f64())
+    screen.push("  Total   $active active   RX ${fixed(rx)}   TX ${fixed(tx)} Mbit/s\n")
+    if before.retrans is .Some(a) && now.retrans is .Some(b) && b >= a {
+        let rate = (b-a).to_f64()/seconds
+        metric(mut sum, "Host retransmits/s", rate)
+        screen.push("  Host TCP retransmits/s ${fixed(rate)}\n")
+    }
+    rows.push(sum)
+    for nic in now.nics {
+        for old in before.nics {
+            if old.name != nic.name || nic.tx < old.tx || nic.rx < old.rx ||
+                nic.tx_packets < old.tx_packets || nic.rx_packets < old.rx_packets { continue }
+            let row = LabRow { group: "NIC ${nic.name}", label: label.clone() }
+            let incoming = (nic.rx-old.rx).to_f64()*8.0/seconds/1e6
+            let outgoing = (nic.tx-old.tx).to_f64()*8.0/seconds/1e6
+            let in_rate = (nic.rx_packets-old.rx_packets).to_f64()/seconds
+            let out_rate = (nic.tx_packets-old.tx_packets).to_f64()/seconds
+            metric(mut row, "NIC RX (Mbit/s)", incoming)
+            metric(mut row, "NIC TX (Mbit/s)", outgoing)
+            metric(mut row, "NIC RX (packets/s)", in_rate)
+            metric(mut row, "NIC TX (packets/s)", out_rate)
+            rows.push(row)
+            screen.push("  ${nic.name}   RX ${fixed(incoming)}   TX ${fixed(outgoing)} Mbit/s   ${fixed(in_rate)} / ${fixed(out_rate)} packets/s\n")
+        }
+    }
+    screen
+}
+
+priv fn watch_server(c: Config, slots: [std.sync.Atomic<u64>], done: std.sync.Atomic<u64>) -> Vec<LabRow>
+    needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    let rows: Vec<LabRow> = []
+    if !c.live { return rows }
+    let before = host_sample(c.device)
+    let start = before.time
+    loop {
+        std.sys.Clock.sleep(std.time.millis(500))
+        let now = host_sample(c.device)
+        let frame: Vec<LabRow> = []
+        std.sys.Stdio.eprintln(live_frame(mut frame, slots, before, now, start, std.sys.Stdio.is_tty(2)))
+        if rows.len() + frame.len() <= 30000 { for row in frame { rows.push(row.clone()) } }
+        if done.load(.Acquire) >= c.clients { break }
+        before = now
+    }
+    rows
+}

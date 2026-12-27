@@ -126,6 +126,8 @@ priv fn wire_parameters(c: Config, token: str) -> str {
     if p.reverse { out.push(",\"reverse\":true") }
     if p.bidirectional { out.push(",\"bidirectional\":true") }
     if !p.mesh_to.is_empty() { out.push(",\"mesh_to\":${std.json.encode(p.mesh_to)}") }
+    if p.tiny_udp { out.push(",\"tiny_udp\":true") }
+    if p.echo_count > 0 { out.push(",\"echo_count\":${p.echo_count},\"echo_batches\":${p.echo_batches}") }
     if p.connect_only { out.push(",\"connect_only\":true") }
     if p.controlled_buffers { out.push(",\"controlled_buffers\":true") }
     if p.monitor_sockets { out.push(",\"monitor_sockets\":true") }
@@ -143,6 +145,7 @@ priv fn wire_parameters(c: Config, token: str) -> str {
     if p.bandwidth > 0 { out.push(",\"bandwidth\":${p.bandwidth}") }
     if p.reverse_bandwidth > 0 { out.push(",\"reverse_bandwidth\":${p.reverse_bandwidth}") }
     if p.burst > 0 { out.push(",\"burst\":${p.burst}") }
+    if p.auto_window { out.push(",\"auto_window\":true") }
     if p.window > 0 { out.push(",\"window\":${p.window}") }
     if p.MSS > 0 { out.push(",\"MSS\":${p.MSS}") }
     if p.TOS > 0 { out.push(",\"TOS\":${p.TOS}") }
@@ -165,7 +168,8 @@ priv fn negotiate(c: Config, body: str) -> Parameters fails { std.sys.IoError } 
     let p = std.json.decode<Parameters>(body) catch { _ => fail std.sys.io(.Invalid, "test parameters") }
     let obj = std.json.Cursor.new(body)
     p.tcp = obj.bool_or("tcp", false) ?? false
-    if !valid_parameters(p) { fail std.sys.io(.Invalid, "test limits or protocol") }
+    if !valid_parameters(p) || p.parallel > c.max_streams || (p.parallel > MAX_PARALLEL &&
+        (!p.monitor_sockets || p.sctp || p.mptcp || p.gso > 0 || p.latency_load || p.timeline_ms > 0 || p.window == 0)) { fail std.sys.io(.Invalid, "test limits or protocol") }
     if c.server && c.affinity >= 0 && p.server_affinity >= 0 && p.server_affinity != c.affinity {
         fail std.sys.io(.Denied, "server CPU already selected")
     }
@@ -237,6 +241,18 @@ priv fn ip_client(mut c: Config, addr: std.sys.SocketAddr, token: str) -> Measur
         let row = std.json.decode<LabRow>(body) catch { _ => fail std.sys.io(.Invalid, "mesh result") }
         return Measurement { start: c.params.clone(), mesh_result: .Some(row) }
     }
+    if c.params.tiny_udp {
+        expect(ctrl, mut input, TINY_READY)?
+        let fd = open_connection(c, addr, true, 0, false, 0)?
+        defer std.sys.Net.close_quiet(move fd)
+        let _ = probe_client(ctrl, mut input, fd, c.params, addr.is_v6())?
+        expect(ctrl, mut input, TEST_START)?
+        return tiny_send(ctrl, mut input, fd, c.params)?
+    }
+    if c.params.echo_count > 0 {
+        expect(ctrl, mut input, ECHO_READY)?
+        return tcp_echo(ctrl, mut input, c.params, true)?
+    }
     if c.params.connect_only {
         expect(ctrl, mut input, CONNECT_READY)?
         return Measurement { start: c.params.clone(), connect_ns: dial_ns }
@@ -291,7 +307,7 @@ priv fn ip_client(mut c: Config, addr: std.sys.SocketAddr, token: str) -> Measur
     expect(ctrl, mut input, TEST_START)?
     expect(ctrl, mut input, TEST_RUNNING)?
     debug_event(c, 3, "client transfer started")
-    let measurement = measure(ctrl, mut input, fds.view_linear(), c, c.params, true, probes.view_linear(), tag)?
+    let measurement = measure(ctrl, mut input, fds.view_linear(), c, c.params, true, probes.view_linear(), tag, [])?
     debug_event(c, 4, "client transfer ended, exchanging results")
     if c.params.tcp && !c.params.reverse && count_target(c.params) > 0 {
         settle_upload(fds.view_linear(), c.params)
@@ -341,22 +357,23 @@ priv fn ip_server(c: Config, mut auth: Verifier, local: [std.os.Fd], mut listene
     control_keepalive(ctrl, c)?
     frame_into(ctrl, mut input, 37)?
     let cookie = input.buf.clone()
-    state(ctrl, PARAM_EXCHANGE)?
-    let body = json_read(ctrl, mut input, 8192)?
-    authorize(mut auth, body, c.auth.skew) catch { err => { rejection(ctrl, err); fail err } }
-    if auth.key != 0 { debug_event(c, 3, "client authenticated") }
-    let p = negotiate(c, body) catch {
-        err => { rejection(ctrl, err); fail err }
-    }
-    debug_streams(c, p)
-    if p.flowlabel > 0 && !addr.is_v6() {
-        let err = std.sys.io(.Invalid, "IPv6 flow label")
-        rejection(ctrl, err)
-        fail err
-    }
+    let p = server_parameters(c, ctrl, mut input, mut auth, addr)?
     if !p.mesh_to.is_empty() {
         mesh_agent(ctrl, c, p, remote)?
         return Measurement { start: p }
+    }
+    if p.tiny_udp {
+        let fd = udp_listen(addr)?
+        defer std.sys.Net.close_quiet(move fd)
+        bind_device(fd, c.device)?
+        state(ctrl, TINY_READY)?
+        let _ = probe_server(ctrl, fd, p, remote, addr.is_v6())?
+        tiny_receive(ctrl, mut input, fd, c, p)?
+        return Measurement { start: p }
+    }
+    if p.echo_count > 0 {
+        state(ctrl, ECHO_READY)?
+        return tcp_echo(ctrl, mut input, p, false)?
     }
     if p.connect_only {
         state(ctrl, CONNECT_READY)?
@@ -385,7 +402,43 @@ priv fn ip_server(c: Config, mut auth: Verifier, local: [std.os.Fd], mut listene
     }
     let active = if special.len_linear() > 0 { special.view_linear() }
         else if c.local_run { local } else { listeners.view_linear() }
-    let incoming = reader(active[0])?
+    let waiting = Vec.new_linear<WaitingPeer>()
+    defer close_waiting(move waiting)
+    server_streams(c, p, ctrl, active[0], addr, remote, cookie, mut fds, mut waiting)?
+    let probes = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move probes)
+    let tag = if p.latency_load {
+        let fd = udp_listen(addr)?
+        probes.push_linear(move fd)
+        bind_device(probes.view_linear()[0], c.device)?
+        probe_server(ctrl, probes.view_linear()[0], p, remote, addr.is_v6())?
+    } else { 0 }
+    finish_session(c, p, ctrl, mut input, cookie, fds.view_linear(), probes.view_linear(), tag, [])?
+}
+
+priv fn server_parameters(c: Config, ctrl: std.os.Fd, mut input: Reader, mut auth: Verifier, addr: std.sys.SocketAddr) -> Parameters
+    needs { Rsa, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.sys.Fs }
+    fails { std.sys.IoError } {
+    state(ctrl, PARAM_EXCHANGE)?
+    let body = json_read(ctrl, mut input, 8192)?
+    authorize(mut auth, body, c.auth.skew) catch { err => { rejection(ctrl, err); fail err } }
+    if auth.key != 0 { debug_event(c, 3, "client authenticated") }
+    let p = negotiate(c, body) catch {
+        err => { rejection(ctrl, err); fail err }
+    }
+    debug_streams(c, p)
+    if p.flowlabel > 0 && !addr.is_v6() {
+        let err = std.sys.io(.Invalid, "IPv6 flow label")
+        rejection(ctrl, err)
+        fail err
+    }
+    p
+}
+
+priv fn server_streams(c: Config, p: Parameters, ctrl: std.os.Fd, listener: std.os.Fd, addr: std.sys.SocketAddr,
+    remote: std.sys.IpAddr, cookie: std.bytes.Bytes, mut fds: Vec<std.os.Fd>, mut waiting: Vec<WaitingPeer>)
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc } fails { std.sys.IoError } {
+    let incoming = reader(listener)?
     defer std.sys.Poll.close(mut incoming.poll)?
     if p.controlled_buffers { state(ctrl, BUFFERS_READY)? }
     if p.strict_udp { state(ctrl, STRICT_READY)? }
@@ -408,32 +461,26 @@ priv fn ip_server(c: Config, mut auth: Verifier, local: [std.os.Fd], mut listene
             fds.push_linear(move fd)
         } else {
             if i == 0 { state(ctrl, CREATE_STREAMS)? }
-            let fd = if p.sctp { accept_sctp(active[0], mut incoming)? }
-                else { accept_stream(active[0], mut incoming, std.sys.Clock.now() + IDLE_NS)? }
+            let fd = accept_data(c, p, listener, mut incoming, cookie, remote, mut waiting)?
             errdefer std.sys.Net.close_quiet(move fd)
-            if !std.bytes.eq(cookie, read_frame(fd, 37)?) {
-                fail std.sys.io(.Invalid, "TCP data stream cookie")
-            }
             if p.mptcp { check_mptcp(fd)? }
             configure_socket(fd, p, addr.is_v6())?
             if p.tcp && c.send_ms > 0 { option(fd, std.os.IPPROTO_TCP, 18, c.send_ms)? }
             fds.push_linear(move fd)
         }
     }
-    let probes = Vec.new_linear<std.os.Fd>()
-    defer close_streams(move probes)
-    let tag = if p.latency_load {
-        let fd = udp_listen(addr)?
-        probes.push_linear(move fd)
-        bind_device(probes.view_linear()[0], c.device)?
-        probe_server(ctrl, probes.view_linear()[0], p, remote, addr.is_v6())?
-    } else { 0 }
+}
+
+priv fn finish_session(c: Config, p: Parameters, ctrl: std.os.Fd, mut input: Reader, cookie: std.bytes.Bytes,
+    fds: [std.os.Fd], probes: [std.os.Fd], tag: u64, traffic: [std.sync.Atomic<u64>]) -> Measurement
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
     state(ctrl, TEST_START)?
     debug_event(c, 3, "server transfer started")
     state(ctrl, TEST_RUNNING)?
     let session = c.clone()
     session.cookie = std.bytes.to_str(cookie.view_of()[0..36]) ?? ""
-    let measurement = measure(ctrl, mut input, fds.view_linear(), session, p, false, probes.view_linear(), tag) catch {
+    let measurement = measure(ctrl, mut input, fds, session, p, false, probes, tag, traffic) catch {
         err => {
             if err.path == "server bitrate limit" || err.path == "server file byte limit" { rejection(ctrl, err) }
             fail err

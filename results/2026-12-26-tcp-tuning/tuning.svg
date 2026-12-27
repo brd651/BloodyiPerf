@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 600" width="1140" height="600" role="img" aria-labelledby="t d">
+<title id="t">Duplex TCP performance on loopback</title><desc id="d">16 streams each way. Received changed from 448.47 to 508.66 Gbit/s. Retransmissions changed from 27.00 to 33.00 count. 256 streams each way. Received changed from 364.92 to 371.47 Gbit/s. Retransmissions changed from 7,867.00 to 6,547.00 count. Kernel socket memory changed from 121.45 to 112.84 MiB. 512 streams each way. Received changed from 342.43 to 364.82 Gbit/s. Retransmissions changed from 18,570.00 to 9,686.00 count. Kernel socket memory changed from 227.77 to 131.51 MiB. 1024 streams each way. Received changed from 329.19 to 364.72 Gbit/s. Retransmissions changed from 34,515.00 to 14,997.00 count. Kernel socket memory changed from 413.78 to 256.00 MiB.</desc>
+<rect x="1" y="1" width="1138" height="598" fill="#FFFFFF" stroke="#D8E3EB" rx="18"/>
+<g font-family="DejaVu Sans,Arial,sans-serif" font-variant-numeric="tabular-nums">
+<text x="32" y="46" font-size="28" fill="#10283F" text-anchor="start" font-weight="700">Duplex TCP performance on loopback</text>
+<text x="32" y="78" font-size="17" fill="#445E74" text-anchor="start" font-weight="400">Streams per direction   ·   Median of three 5-second trials   ·   24 logical CPUs</text>
+<rect x="801" y="62" width="15.00" height="15" rx="3" fill="#4364B0"/>
+<text x="825" y="76" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">2.0.0 archived</text>
+<rect x="989" y="62" width="15.00" height="15" rx="3" fill="#00796F"/>
+<text x="1013" y="76" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">2.0.1</text>
+<path d="M32 102L1108 102" stroke="#D8E3EB"/>
+<text x="32" y="137" font-size="16" fill="#445E74" text-anchor="start" font-weight="700">Streams</text>
+<text x="102" y="198" font-size="19" fill="#10283F" text-anchor="end" font-weight="700">16</text>
+<path d="M32 238L1108 238" stroke="#D8E3EB"/>
+<text x="102" y="288" font-size="19" fill="#10283F" text-anchor="end" font-weight="700">256</text>
+<path d="M32 328L1108 328" stroke="#D8E3EB"/>
+<text x="102" y="378" font-size="19" fill="#10283F" text-anchor="end" font-weight="700">512</text>
+<path d="M32 418L1108 418" stroke="#D8E3EB"/>
+<text x="102" y="468" font-size="19" fill="#10283F" text-anchor="end" font-weight="700">1,024</text>
+<path d="M32 508L1108 508" stroke="#D8E3EB"/>
+<text x="142" y="137" font-size="17" fill="#10283F" text-anchor="start" font-weight="700">Received (Gbit/s)</text>
+<rect x="142" y="168" width="171.05" height="15" rx="3" fill="#4364B0"/>
+<text x="428" y="181" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">448.47</text>
+<rect x="142" y="194" width="194.00" height="15" rx="3" fill="#00796F"/>
+<text x="428" y="207" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">508.66</text>
+<rect x="142" y="258" width="139.18" height="15" rx="3" fill="#4364B0"/>
+<text x="428" y="271" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">364.92</text>
+<rect x="142" y="284" width="141.68" height="15" rx="3" fill="#00796F"/>
+<text x="428" y="297" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">371.47</text>
+<rect x="142" y="348" width="130.60" height="15" rx="3" fill="#4364B0"/>
+<text x="428" y="361" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">342.43</text>
+<rect x="142" y="374" width="139.14" height="15" rx="3" fill="#00796F"/>
+<text x="428" y="387" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">364.82</text>
+<rect x="142" y="438" width="125.55" height="15" rx="3" fill="#4364B0"/>
+<text x="428" y="451" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">329.19</text>
+<rect x="142" y="464" width="139.10" height="15" rx="3" fill="#00796F"/>
+<text x="428" y="477" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">364.72</text>
+<text x="470" y="137" font-size="17" fill="#10283F" text-anchor="start" font-weight="700">Retransmissions</text>
+<rect x="470" y="168" width="0.15" height="15" rx="3" fill="#4364B0"/>
+<text x="756" y="181" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">27</text>
+<rect x="470" y="194" width="0.19" height="15" rx="3" fill="#00796F"/>
+<text x="756" y="207" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">33</text>
+<rect x="470" y="258" width="44.22" height="15" rx="3" fill="#4364B0"/>
+<text x="756" y="271" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">7,867</text>
+<rect x="470" y="284" width="36.80" height="15" rx="3" fill="#00796F"/>
+<text x="756" y="297" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">6,547</text>
+<rect x="470" y="348" width="104.38" height="15" rx="3" fill="#4364B0"/>
+<text x="756" y="361" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">18,570</text>
+<rect x="470" y="374" width="54.44" height="15" rx="3" fill="#00796F"/>
+<text x="756" y="387" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">9,686</text>
+<rect x="470" y="438" width="194.00" height="15" rx="3" fill="#4364B0"/>
+<text x="756" y="451" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">34,515</text>
+<rect x="470" y="464" width="84.29" height="15" rx="3" fill="#00796F"/>
+<text x="756" y="477" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">14,997</text>
+<text x="798" y="137" font-size="17" fill="#10283F" text-anchor="start" font-weight="700">Kernel socket memory (MiB)</text>
+<text x="798" y="198" font-size="16" fill="#445E74" text-anchor="start" font-weight="400">Not sampled</text>
+<rect x="798" y="258" width="56.94" height="15" rx="3" fill="#4364B0"/>
+<text x="1084" y="271" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">121.45</text>
+<rect x="798" y="284" width="52.91" height="15" rx="3" fill="#00796F"/>
+<text x="1084" y="297" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">112.84</text>
+<rect x="798" y="348" width="106.79" height="15" rx="3" fill="#4364B0"/>
+<text x="1084" y="361" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">227.77</text>
+<rect x="798" y="374" width="61.66" height="15" rx="3" fill="#00796F"/>
+<text x="1084" y="387" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">131.51</text>
+<rect x="798" y="438" width="194.00" height="15" rx="3" fill="#4364B0"/>
+<text x="1084" y="451" font-size="17" fill="#4364B0" text-anchor="end" font-weight="650">413.78</text>
+<rect x="798" y="464" width="120.02" height="15" rx="3" fill="#00796F"/>
+<text x="1084" y="477" font-size="17" fill="#00796F" text-anchor="end" font-weight="650">256.00</text>
+<text x="32" y="543" font-size="16" fill="#445E74" text-anchor="start" font-weight="400">Rates sum both receivers. Retransmissions count both senders. Each column has its own scale.</text>
+<text x="32" y="570" font-size="16" fill="#445E74" text-anchor="start" font-weight="400">Socket memory sums sampled endpoint peaks. Only runs above 128 streams measured it.</text>
+</g></svg>

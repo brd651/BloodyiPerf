@@ -1,0 +1,73 @@
+namespace bloodyiperf
+
+priv const ECHO_READY: u8 = 94
+
+priv fn valid_echo(p: Parameters) -> bool {
+    if p.echo_count == 0 { return p.echo_batches == 0 }
+    p.tcp && !p.mptcp && p.parallel == 1 && p.echo_batches > 0 && p.echo_batches <= 1000 &&
+        p.echo_count <= 1000000 / p.echo_batches && p.len > 0 && p.len <= 65536 &&
+        p.time > 0 && p.time <= 3600 && p.bandwidth == 0 && p.omit == 0 && !p.reverse && !p.bidirectional &&
+        p.num == 0 && p.blockcount == 0 && !p.latency_load && !p.connect_only && p.mesh_to.is_empty() && p.mtu_limit == 0
+}
+
+priv fn echo_summary(mut times: Vec<u64>, batch: u64) -> LabRow {
+    let row = LabRow { group: "TCP", label: "$batch" }
+    let n = times.len()
+    let total = 0u64
+    for v in times { total += v }
+    std.sort.sort_by_key(mut times) { v => v }
+    let ranks = [5000u64, 9000, 9500, 9900, 9990, 9999]
+    let names = ["P50", "P90", "P95", "P99", "P99.9", "P99.99"]
+    for i in 0..6 {
+        metric(mut row, "${names[i]} (ms)", ns_ms(times[(ranks[i] * n - 1) / 10000]))
+    }
+    metric(mut row, "Mean (ms)", ns_ms(total) / n.to_f64())
+    metric(mut row, "Min (ms)", ns_ms(times[0]))
+    metric(mut row, "Max (ms)", ns_ms(times[n-1]))
+    metric(mut row, "Samples", n.to_f64())
+    row
+}
+
+// Never extend the session deadline for partial reads or writes.
+priv fn echo_write(fd: std.os.Fd, mut writable: Reader, data: [u8], deadline: u64)
+    needs { std.sys.Net, std.sys.Clock, std.sys.Poll } fails { std.sys.IoError } {
+    let offset = 0u64
+    while offset < data.len() {
+        if std.sys.Clock.now() >= deadline { fail std.sys.io(.TimedOut, "TCP echo write") }
+        let n = std.sys.Net.send_vectored2(fd, data[offset..data.len()], []) catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => {
+                if !readable(mut writable, deadline)? { fail std.sys.io(.TimedOut, "TCP echo write") }
+                continue
+            }
+            e => fail e,
+        }
+        if n == 0 { fail std.sys.io(.BrokenPipe, "TCP echo") }
+        offset += n
+    }
+}
+
+priv fn tcp_echo(fd: std.os.Fd, mut input: Reader, p: Parameters, client: bool) -> Measurement
+    needs { std.os.Libc, std.sys.Net, std.sys.Clock, std.sys.Poll } fails { std.sys.IoError } {
+    option(fd, std.os.IPPROTO_TCP, std.os.TCP_NODELAY, 1)?
+    let out = Reader { poll: std.sys.Poll.open()? }
+    defer std.sys.Poll.close(mut out.poll)?
+    register(fd, mut out.poll, 1, true)?
+    let buf = std.bytes.Bytes.zeroed(p.len)
+    let rows: Vec<LabRow> = []
+    let end = std.sys.Clock.now() + p.time * SECOND
+    for batch in 0..p.echo_batches {
+        let times: Vec<u64> = []
+        for _ in 0..p.echo_count {
+            let start = std.sys.Clock.now()
+            let deadline = std.num.min(end, start + IDLE_NS)
+            if client { echo_write(fd, mut out, buf, deadline)? }
+            frame_before(fd, mut input, p.len, deadline)?
+            if client {
+                times.push(std.sys.Clock.now() - start)
+                if !std.bytes.eq(input.buf, buf) { fail std.sys.io(.Invalid, "TCP echo mismatch") }
+            } else { echo_write(fd, mut out, input.buf, deadline)? }
+        }
+        if client { rows.push(echo_summary(mut times, batch + 1)) }
+    }
+    Measurement { start: p.clone(), diagnostic: rows }
+}

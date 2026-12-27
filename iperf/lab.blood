@@ -55,14 +55,25 @@ priv fn lab_defaults(mut c: Config, mut p: Parameters, sized: bool, rated: bool,
         check_nodes(c.lab.peers, c.port, 1)?
     }
     if mode.is_empty() {
-        if !c.lab.graph.is_empty() { fail Usage { message: "--graph needs a diagnostic mode" } }
+        if !c.lab.graph.is_empty() && c.clients == 0 { fail Usage { message: "--graph needs a diagnostic mode" } }
         return
     }
     if c.server || c.discover || c.lines || p.time == 0 || !c.file.is_empty() || c.cport != 0 ||
         !c.latency_graph.is_empty() || (!c.lab.graph.is_empty() && c.lab.graph == c.logfile) {
         fail Usage { message: "use one timed diagnostic with -J or text output and separate --graph and --logfile paths" }
     }
+    if c.path.external || mode == "Connection rate" || mode == "TCP latency" { return }
     if limits == 0 { p.time = 1 }
+    if mode == "UDP PPS" {
+        if sized || (rated && p.bandwidth > 0 && p.bandwidth < 8) { fail Usage { message: "--udp-pps fixes the payload to one byte, use -b 0 or at least 8 bit/s" } }
+        p.udp = true
+        p.tcp = false
+        p.tiny_udp = true
+        p.len = 1
+        if limits == 0 { p.time = 3 }
+        if !rated { p.bandwidth = 80000 }
+        return
+    }
     if mode == "Dashboard" && c.lab.graph.is_empty() { fail Usage { message: "provide --graph for the dashboard" } }
     if mode == "Mesh" {
         check_nodes(c.lab.names, c.port, 2)?
@@ -72,6 +83,11 @@ priv fn lab_defaults(mut c: Config, mut p: Parameters, sized: bool, rated: bool,
         }
         if !rated { p.bandwidth = 10000000 }
         if !p.udp { p.len = 16384 }
+    }
+    if mode == "Stream scaling" {
+        if c.lab.parallel_set || p.latency_load { fail Usage { message: "choose stream counts with --scale-streams without -P or --latency-load" } }
+        for count in c.lab.values { p.parallel = std.num.max(p.parallel, count) }
+        p.monitor_sockets = true
     }
     if mode == "Stream optimizer" {
         if c.lab.parallel_set { fail Usage { message: "choose stream counts with --stream-sweep, omit -P" } }
@@ -253,6 +269,9 @@ priv fn settings_for(p: Parameters) -> TestSettings {
 priv fn lab_settings(c: Config) -> TestSettings {
     let s = settings_for(c.params)
     s.duration = c.lab.duration
+    if c.path.external {
+        s.limits = [c.path.rounds.to_f64(),c.path.gap.to_f64(),c.path.hops.to_f64(),c.path.warm.to_f64(),c.connect_ms.to_f64()]
+    }
     if c.lab.mode == "MTU" { s.mtu_limit = c.lab.limit }
     if c.lab.mode == "One-way delay" { s.clock_bound = c.lab.clock_us }
     if c.lab.mode == "Packet rate" {
@@ -360,7 +379,7 @@ priv fn lab_output(c: Config, reports: Vec<LabReport>) needs { std.sys.Stdio, st
 }
 
 priv fn run_lab(c: Config, addr: std.sys.SocketAddr)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if !c.lab.graph.is_empty() && std.sys.Fs.exists(c.lab.graph)? {
@@ -379,6 +398,23 @@ priv fn run_lab(c: Config, addr: std.sys.SocketAddr)
     if c.lab.mode != "History" { report.setup = .Some(lab_settings(c)) }
     if c.lab.mode != "Connections" && c.lab.mode != "History" { report.load_seconds = c.params.time }
     if c.local_run { report.target = if addr.is_v6() { "IPv6 loopback" } else { "IPv4 loopback" } }
+    if c.lab.mode == "UDP PPS" {
+        report.axis = "Second"
+        report.rows = client_session(c, addr)?.diagnostic
+        report.notes.push("One payload byte per UDP datagram. Counts are independent at each end. No sequence header, jitter or sequence-based loss measurement.")
+        let (mean, _) = mean_reading(report, "Received packets/s")
+        report.passed = mean > 0.0
+    }
+    if c.lab.mode == "TCP latency" {
+        report.axis = "Batch"
+        report.rows = client_session(c, addr)?.diagnostic
+        report.load_seconds = 0
+        report.notes.push("${c.params.echo_count} exchanges per batch, ${c.params.len} bytes each way over one established connection. Connection setup is excluded.")
+        if c.params.echo_count < 10000 { report.notes.push("Fewer than 10000 observations per batch. P99.99 is a sample maximum at this resolution.") }
+    }
+    if c.lab.mode == "Connection rate" { cps_trials(c, addr, mut report)? }
+    else if c.path.external { path_trials(c, addr, mut report)? }
+    if c.lab.mode == "Stream scaling" { scaling_trials(c, addr, mut report)? }
     if c.lab.mode == "TCP timeline" { trace_tcp(c, addr, mut report)? }
     if c.lab.mode == "Stream optimizer" || c.lab.mode == "Buffer optimizer" { optimize_trials(c, addr, mut report)? }
     if c.lab.mode == "UDP sequence" { sequence_trials(c, addr, mut report)? }
@@ -396,7 +432,7 @@ priv fn run_lab(c: Config, addr: std.sys.SocketAddr)
     if c.lab.mode == "Connections" { connection_trials(c, addr, mut report) }
     if c.lab.mode == "History" { history_trials(c, mut report)? }
     else if c.lab.mode == "Mesh" { mesh_trials(c, mut report)? }
-    else if c.local_run { report.notes.push("CPU and resident memory cover both endpoints in this process.") }
+    else if c.local_run && c.lab.mode != "Connection rate" && c.lab.mode != "TCP latency" && c.lab.mode != "UDP PPS" { report.notes.push("CPU and resident memory cover both endpoints in this process.") }
     let passed = report.passed
     lab_output(c, [report])?
     if !passed { fail std.sys.io(.Invalid, "diagnostic failed, see report") }

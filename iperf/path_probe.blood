@@ -1,0 +1,104 @@
+namespace bloodyiperf
+
+priv struct PathReply {
+    address: str = "",
+    status: str = "Timeout",
+    reached: bool = false,
+    ns: u64 = 0,
+}
+
+priv fn path_socket(c: Config, addr: std.sys.SocketAddr, ttl: u64) -> std.os.Fd from {}
+    needs { std.sys.Net, std.sys.Dns, std.os.Libc, SocketFlags } fails { std.sys.IoError } {
+    let v6 = addr.is_v6()
+    let proto: i32 = if !c.path.icmp { 6 } else if v6 { 58 } else { 1 }
+    let kind = if c.path.icmp { std.os.SOCK_DGRAM } else { std.os.SOCK_STREAM }
+    let raw = std.os.Libc.socket(if v6 { std.os.AF_INET6 } else { std.os.AF_INET }, kind | std.os.SOCK_CLOEXEC, proto) catch {
+        e => fail std.sys.io_of(e.code, if c.path.icmp { "ICMP echo socket, check Linux ping_group_range" } else { "TCP socket" })
+    }
+    let fd = std.os.from_raw(raw)
+    errdefer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.set_nonblocking(fd, true)?
+    bind_device(fd, c.device)?
+    if !c.bind_ip.is_empty() { std.sys.Net.bind(fd, resolve_ip(c.bind_ip, 0, if v6 { 6 } else { 4 })?)? }
+    let level: i32 = if v6 { 41 } else { 0 }
+    if c.params.TOS > 0 { option(fd, level, if v6 { 67 } else { 1 }, c.params.TOS)? }
+    if ttl > 0 {
+        option(fd, level, if v6 { 16 } else { 2 }, ttl)?
+        if c.path.icmp { option(fd, level, if v6 { 25 } else { 11 }, 1)? }
+    }
+    fd
+}
+
+priv fn ping_echo(c: Config, addr: std.sys.SocketAddr, ttl: u64, seq: u64) -> PathReply
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Dns, std.os.Libc, SocketFlags }
+    fails { std.sys.IoError } {
+    let fd = path_socket(c, addr, ttl)?
+    defer std.sys.Net.close_quiet(move fd)
+    let input = reader(fd)?
+    defer std.sys.Poll.close(mut input.poll)?
+    let packet = std.bytes.Bytes.zeroed(16)
+    let nonce = run_id()?
+    packet.put_u16_be(0, if addr.is_v6() { 32768 } else { 2048 })
+    let sequence = (seq % 65536).to_u16()
+    packet.put_u16_be(6, sequence)
+    packet.put_u64_be(8, nonce)
+    let start = std.sys.Clock.now()
+    let _ = std.sys.Net.send_to(fd, addr.with_port(0), packet)?
+    while readable(mut input, start + c.connect_ms * 1000000)? {
+        if ttl > 0 && hop_error(fd, addr.is_v6()) is .Some(router) {
+            return PathReply { address: router.text(), status: "Hop", ns: std.sys.Clock.now() - start }
+        }
+        input.buf.clear()
+        let data = std.sys.Net.recv_from(fd, mut input.buf, 64) catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => continue,
+            e => return PathReply { status: e.kind.message() },
+        }
+        if data.addr.ip() == addr.ip() && input.buf.len() == 16 &&
+            input.buf.view_of()[0] == (if addr.is_v6() { 129u8 } else { 0u8 }) &&
+            std.bytes.load_u16_be(input.buf, 6) == sequence && std.bytes.load_u64_be(input.buf, 8) == nonce {
+            return PathReply { address: addr.ip().text(), status: "Echo", reached: true, ns: std.sys.Clock.now() - start }
+        }
+    }
+    PathReply {}
+}
+
+priv fn tcp_probe(c: Config, addr: std.sys.SocketAddr, ttl: u64, observer: [std.os.Fd]) -> PathReply
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Dns, std.os.Libc, SocketFlags }
+    fails { std.sys.IoError } {
+    let fd = path_socket(c, addr, ttl)?
+    defer std.sys.Net.close_quiet(move fd)
+    let poll = std.sys.Poll.open()?
+    defer std.sys.Poll.close(mut poll)?
+    register(fd, mut poll, 1, true)?
+    if !observer.is_empty() { register(observer[0], mut poll, 2, false)? }
+    let start = std.sys.Clock.now()
+    let end = start + c.connect_ms * 1000000
+    let error = 0i32
+    start_connect(fd, addr, 0) catch { e => error = e.code }
+    if error == std.os.EINPROGRESS {
+        let events: Vec<std.sys.PollEvent> = []
+        loop {
+            let now = std.sys.Clock.now()
+            if now >= end || std.sys.Poll.wait(mut poll, mut events, .Some(end - now))? == 0 { return PathReply {} }
+            let connected = false
+            for ev in events {
+                if ev.token.raw == 1 { connected = true }
+                else if !observer.is_empty() {
+                    if tcp_hop(observer[0], fd, addr)? is .Some(hop) {
+                        return PathReply { address: hop, status: "Hop", ns: std.sys.Clock.now() - start }
+                    }
+                }
+            }
+            if connected {
+                error = std.os.get_option(fd, std.os.SOL_SOCKET, std.os.SO_ERROR) catch { e => fail std.sys.io_of(e.code, "TCP status") }
+                break
+            }
+        }
+    }
+    let ns = std.sys.Clock.now() - start
+    if error == 0 { return PathReply { reached: true, ns, address: addr.ip().text(), status: "Connected" } }
+    if error == 111 {
+        return PathReply { reached: ttl > 0, ns, address: addr.ip().text(), status: "Refused" }
+    }
+    PathReply { status: std.sys.io_of(error, "connect").kind.message() }
+}

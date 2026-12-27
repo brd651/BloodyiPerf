@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>BloodyiPerf · Capacity discovery</title>
+<style>
+:root{color-scheme:light dark;--paper:#f5f7fa;--panel:#fff;--ink:#14293e;--dim:#526579;--grid:#dbe2ea;--blue:#165bd4;--teal:#007c70;--orange:#b44c00;--red:#b32648;--shade:#edf4ff}
+@media(prefers-color-scheme:dark){:root{--paper:#11171e;--panel:#19232e;--ink:#f2f6fc;--dim:#b0bfd1;--grid:#394a5c;--blue:#80b4ff;--teal:#56d7bf;--orange:#ffb16c;--red:#ff89a4;--shade:#233853}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1280px;margin:auto;padding:clamp(12px,3vw,36px)}
+header,.row,nav,.choice{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1,h2,p,dl,dd{margin:0}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.04em;line-height:1.2}
+h2{font-size:16px}
+header{margin-bottom:20px}
+small,.small,dt,footer,p{color:var(--dim);font-size:13px}
+.brand{letter-spacing:.13em;text-transform:uppercase;font-size:11px;font-weight:750;color:var(--blue);margin-bottom:6px}
+button,select{font:inherit;font-weight:550;color:var(--ink);background:var(--panel);border:1px solid var(--grid);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:38px;max-width:100%}
+button:hover,select:hover{border-color:var(--blue)}
+button[aria-pressed=true]{background:var(--blue);color:var(--panel);border-color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input{accent-color:var(--blue)}
+nav{gap:6px}
+#summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.box,#summary div{background:var(--panel);border:1px solid var(--grid);border-radius:14px;padding:18px;min-width:0}
+#summary b{display:block;font-size:clamp(20px,2.6vw,32px);letter-spacing:-.04em;font-weight:630}
+#summary div:nth-child(2) b{color:var(--blue)}
+#summary span{display:block;font-weight:550}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:14px}
+#chart{display:block;width:100%;height:546px;touch-action:pan-y;cursor:crosshair}
+#chart text{font-family:inherit;font-size:12px;fill:var(--dim)}
+#chart .measure{fill:var(--ink);font-weight:650;font-size:13px}
+#chart .value{font-weight:600}
+#chart .grid{stroke:var(--grid);stroke-width:1}
+#chart .guide{stroke:var(--dim);stroke-dasharray:4 4}
+#chart .cursor{stroke:var(--blue);stroke-dasharray:2 3}
+.foot{padding-top:10px;border-top:1px solid var(--grid);font-size:12px;color:var(--dim)}
+.choice{margin:10px 0 8px}
+.choice select{flex:1}
+#verdict{font-weight:650}
+.pass{color:var(--teal)}
+.fail{color:var(--red)}
+dl{display:grid;grid-template-columns:1fr auto;gap:5px 10px;margin:12px 0}
+dd{text-align:right;font-size:13px;font-weight:600}
+.sep{border-top:1px solid var(--grid);padding-top:12px;margin-top:14px}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:650}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin-top:14px;font-size:13px}
+th,td{text-align:right;white-space:nowrap;padding:8px 9px;border-top:1px solid var(--grid)}
+th{color:var(--dim);font-weight:550}
+td:first-child,th:first-child{text-align:left}
+tr.selected{background:var(--shade)}
+td button{padding:4px 8px;min-height:30px}
+footer{padding:16px 0 4px;line-height:1.7}
+@media(max-width:920px){.layout{grid-template-columns:1fr}#summary div,.box{padding:14px}}
+@media(max-width:610px){#summary{grid-template-columns:1fr;gap:6px}#summary div{display:grid;grid-template-columns:1fr auto;align-items:center;padding:9px 12px}#summary small{grid-column:1/-1}.box{padding:10px}button,select{min-height:44px}#chart text{font-size:11px}#chart .measure{font-size:12px}.choice{gap:6px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><div class="brand" id="version">BloodyiPerf</div><h1>Capacity discovery</h1><p id="meta"></p></div>
+<nav aria-label="Direction"><button id="upload">Upload</button><button id="download">Download</button></nav>
+</header>
+<section id="summary" aria-label="Capacity estimates"></section>
+<div class="layout">
+<section class="box">
+<div class="row"><h2 id="heading">Response to offered traffic</h2><label class="small"><input type="checkbox" id="log"> Log rate axis</label></div>
+<svg id="chart" role="img" aria-label="Throughput, latency, loss and CPU by offered rate"></svg>
+<div class="foot">Point at a sample or choose a trial to inspect it. Hollow circles mark failed trials. The dashed diagonal shows the requested rate.</div>
+</section>
+<aside class="box">
+<div class="row"><h2>Trial details</h2><span id="verdict" aria-live="polite"></span></div>
+<div class="choice"><button id="prev" aria-label="Previous trial">←</button><select id="trial" aria-label="Trial"></select><button id="next" aria-label="Next trial">→</button></div>
+<dl id="detail"></dl><p id="note"></p>
+<h2 class="sep">First observed at</h2><dl id="onsets"></dl>
+</aside>
+</div>
+<details class="box"><summary>All trials in test order</summary>
+<div class="scroll"><table><thead id="cols"></thead><tbody id="body"></tbody></table></div></details>
+<footer id="method"></footer>
+</main>
+<script type="application/json" id="data">{"version":"BloodyiPerf 2.0.2","protocol":"UDP","parallel":2,"seconds":1,"omit":0,"local_run":false,"limits":{"start_bps":200000000,"max_bps":3000000000,"steps":9,"loss_percent":1.0,"retransmit_percent":1.0,"p95_increase_ms":10.0,"jitter_ms":5.0},"reference_trial":9,"confirmation_trial":10,"upload":{"enabled":false,"peak_bps":0.0,"verified_offer_bps":0,"sustainable_bps":0.0,"recommended_bps":0.0,"status":"off","first_failure_bps":0,"congestion_bps":0,"bufferbloat_bps":0,"loss_onset_bps":0,"retransmit_onset_bps":0,"cpu_pressure_bps":0,"sender_shortfall_bps":0},"download":{"enabled":true,"peak_bps":2178431389.043925,"verified_offer_bps":2037500000,"sustainable_bps":1999850064.2688172,"recommended_bps":1899857561.0553763,"status":"bracketed","first_failure_bps":2125000000,"congestion_bps":2125000000,"bufferbloat_bps":0,"loss_onset_bps":2125000000,"retransmit_onset_bps":0,"cpu_pressure_bps":1950000000,"sender_shortfall_bps":2125000000},"trials":[{"number":1,"stage":"Search","block_bytes":1200,"upload":{"offered_bps":0,"sent_bps":0.0,"received_bps":0.0,"loss_percent":-1.0,"lost_packets":0,"data_jitter_ms":-1.0,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"download":{"offered_bps":200000000,"sent_bps":199935842.01412833,"received_bps":200096934.54507664,"loss_percent":0.0,"lost_packets":0,"data_jitter_ms":0.08217932410303953,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"idle":{"sent":40,"received":40,"lost":0,"loss_percent":0.0,"min_ms":0.109036,"avg_ms":0.210850875,"p95_ms":0.320501,"p99_ms":0.352243,"max_ms":0.352243,"jitter_ms":0.06381082051282051},"loaded":{"sent":20,"received":20,"lost":0,"loss_percent":0.0,"min_ms":0.049581,"avg_ms":0.08477825,"p95_ms":0.1377,"p99_ms":0.147209,"max_ms":0.147209,"jitter_ms":0.022349263157894737},"p95_increase_ms":-0.182801,"has_comparison":true,"skipped_probes":0,"client_cpu_pct":16.852803869418604,"server_cpu_pct":28.200571570119383,"cpu_pressure":false},{"number":2,"stage":"Search","block_bytes":1200,"upload":{"offered_bps":0,"sent_bps":0.0,"received_bps":0.0,"loss_percent":-1.0,"lost_packets":0,"data_jitter_ms":-1.0,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"download":{"offered_bps":400000000,"sent_bps":399815656.4652172,"received_bps":400016825.71612895,"loss_percent":0.0,"lost_packets":0,"data_jitter_ms":0.04190546178433259,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"idle":{"sent":40,"received":40,"lost":0,"loss_percent":0.0,"min_ms":0.067882,"avg_ms":0.24020959999999997,"p95_ms":0.299264,"p99_ms":0.375978,"max_ms":0.375978,"jitter_ms":0.04835458974358974},"loaded":{"sent":20,"received":20,"lost":0,"loss_percent":0.0,"min_ms":0.034725,"avg_ms":0.0641361,"p95_ms":0.096754,"p99_ms":0.108061,"max_ms":0.108061,"jitter_ms":0.014665526315789473},"p95_increase_ms":-0.20250999999999997,"has_comparison":true,"skipped_probes":0,"client_cpu_pct":24.67339519769038,"server_cpu_pct":38.15355780557175,"cpu_pressure":false},{"number":3,"stage":"Search","block_bytes":1200,"upload":{"offered_bps":0,"sent_bps":0.0,"received_bps":0.0,"loss_percent":-1.0,"lost_packets":0,"data_jitter_ms":-1.0,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"download":{"offered_bps":800000000,"sent_bps":799690668.1347257,"received_bps":800184820.1702503,"loss_percent":0.0,"lost_packets":0,"data_jitter_ms":0.025906073727426187,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"idle":{"sent":40,"received":40,"lost":0,"loss_percent":0.0,"min_ms":0.092867,"avg_ms":0.20823049999999999,"p95_ms":0.273122,"p99_ms":0.279214,"max_ms":0.279214,"jitter_ms":0.041548358974358976},"loaded":{"sent":20,"received":20,"lost":0,"loss_percent":0.0,"min_ms":0.030661,"avg_ms":0.053771,"p95_ms":0.067569,"p99_ms":0.084202,"max_ms":0.084202,"jitter_ms":0.012599736842105263},"p95_increase_ms":-0.20555299999999999,"has_comparison":true,"skipped_probes":0,"client_cpu_pct":40.64761472614717,"server_cpu_pct":63.18456194771036,"cpu_pressure":false},{"number":4,"stage":"Search","block_bytes":1200,"upload":{"offered_bps":0,"sent_bps":0.0,"received_bps":0.0,"loss_percent":-1.0,"lost_packets":0,"data_jitter_ms":-1.0,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"download":{"offered_bps":1600000000,"sent_bps":1599606522.9927132,"received_bps":1600155033.9930916,"loss_percent":0.0,"lost_packets":0,"data_jitter_ms":0.009500994960591293,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"idle":{"sent":40,"received":40,"lost":0,"loss_percent":0.0,"min_ms":0.086387,"avg_ms":0.201452375,"p95_ms":0.28724,"p99_ms":0.336976,"max_ms":0.336976,"jitter_ms":0.04834792307692308},"loaded":{"sent":20,"received":20,"lost":0,"loss_percent":0.0,"min_ms":0.028566,"avg_ms":0.04538015,"p95_ms":0.061482,"p99_ms":0.062814,"max_ms":0.062814,"jitter_ms":0.010953684210526315},"p95_increase_ms":-0.225758,"has_comparison":true,"skipped_probes":0,"client_cpu_pct":62.75859736647229,"server_cpu_pct":86.20342691761911,"cpu_pressure":false},{"number":5,"stage":"Search","block_bytes":1200,"upload":{"offered_bps":0,"sent_bps":0.0,"received_bps":0.0,"loss_percent":-1.0,"lost_packets":0,"data_jitter_ms":-1.0,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"download":{"offered_bps":3000000000,"sent_bps":2124510767.401201,"received_bps":2114477533.1278598,"loss_percent":0.49679791164223325,"lost_packets":1100,"data_jitter_ms":0.004122189107430454,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":false,"reason":"sender below target"},"idle":{"sent":40,"received":40,"lost":0,"loss_percent":0.0,"min_ms":0.075797,"avg_ms":0.2016123,"p95_ms":0.283284,"p99_ms":0.286436,"max_ms":0.286436,"jitter_ms":0.0431604358974359},"loaded":{"sent":20,"received":20,"lost":0,"loss_percent":0.0,"min_ms":0.030683,"avg_ms":0.058504,"p95_ms":0.069453,"p99_ms":0.335489,"max_ms":0.335489,"jitter_ms":0.023085894736842107},"p95_increase_ms":-0.213831,"has_comparison":true,"skipped_probes":0,"client_cpu_pct":81.01120900946567,"server_cpu_pct":99.99351036632225,"cpu_pressure":true},{"number":6,"stage":"Search","block_bytes":1200,"upload":{"offered_bps":0,"sent_bps":0.0,"received_bps":0.0,"loss_percent":-1.0,"lost_packets":0,"data_jitter_ms":-1.0,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"download":{"offered_bps":2300000000,"sent_bps":2188966389.987867,"received_bps":2178431389.043925,"loss_percent":0.5340962863001455,"lost_packets":1219,"data_jitter_ms":0.0038089145787144514,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":false,"reason":"delivery below target"},"idle":{"sent":40,"received":40,"lost":0,"loss_percent":0.0,"min_ms":0.065654,"avg_ms":0.20284770000000002,"p95_ms":0.267828,"p99_ms":0.278901,"max_ms":0.278901,"jitter_ms":0.03359897435897436},"loaded":{"sent":20,"received":20,"lost":0,"loss_percent":0.0,"min_ms":0.027278,"avg_ms":0.04334635,"p95_ms":0.053825,"p99_ms":0.111835,"max_ms":0.111835,"jitter_ms":0.009223526315789474},"p95_increase_ms":-0.214003,"has_comparison":true,"skipped_probes":0,"client_cpu_pct":84.57108442606325,"server_cpu_pct":99.99178288018503,"cpu_pressure":true},{"number":7,"stage":"Search","block_bytes":1200,"upload":{"offered_bps":0,"sent_bps":0.0,"received_bps":0.0,"loss_percent":-1.0,"lost_packets":0,"data_jitter_ms":-1.0,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"download":{"offered_bps":1950000000,"sent_bps":1934219304.0040872,"received_bps":1925492820.8328023,"loss_percent":0.47721094509593825,"lost_packets":962,"data_jitter_ms":0.006288732746525179,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"idle":{"sent":40,"received":40,"lost":0,"loss_percent":0.0,"min_ms":0.044706,"avg_ms":0.219629075,"p95_ms":0.301575,"p99_ms":0.348965,"max_ms":0.348965,"jitter_ms":0.05564317948717949},"loaded":{"sent":20,"received":20,"lost":0,"loss_percent":0.0,"min_ms":0.029041,"avg_ms":0.06183925,"p95_ms":0.051768,"p99_ms":0.478659,"max_ms":0.478659,"jitter_ms":0.030442526315789475},"p95_increase_ms":-0.24980699999999997,"has_comparison":true,"skipped_probes":0,"client_cpu_pct":75.05342566119364,"server_cpu_pct":95.86285105844873,"cpu_pressure":true},{"number":8,"stage":"Search","block_bytes":1200,"upload":{"offered_bps":0,"sent_bps":0.0,"received_bps":0.0,"loss_percent":-1.0,"lost_packets":0,"data_jitter_ms":-1.0,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"download":{"offered_bps":2125000000,"sent_bps":1517157749.1316578,"received_bps":1498515672.8171442,"loss_percent":1.272777855056336,"lost_packets":2013,"data_jitter_ms":0.0020296856417836065,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":false,"reason":"UDP data loss"},"idle":{"sent":40,"received":40,"lost":0,"loss_percent":0.0,"min_ms":0.102269,"avg_ms":0.20727574999999998,"p95_ms":0.282131,"p99_ms":0.298063,"max_ms":0.298063,"jitter_ms":0.05226243589743589},"loaded":{"sent":20,"received":20,"lost":0,"loss_percent":0.0,"min_ms":0.033387,"avg_ms":0.056130400000000004,"p95_ms":0.072437,"p99_ms":0.072888,"max_ms":0.072888,"jitter_ms":0.008288105263157895},"p95_increase_ms":-0.20969400000000002,"has_comparison":true,"skipped_probes":0,"client_cpu_pct":71.36473197810504,"server_cpu_pct":99.99128495796094,"cpu_pressure":true},{"number":9,"stage":"Search","block_bytes":1200,"upload":{"offered_bps":0,"sent_bps":0.0,"received_bps":0.0,"loss_percent":-1.0,"lost_packets":0,"data_jitter_ms":-1.0,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"download":{"offered_bps":2037500000,"sent_bps":2016858222.0473597,"received_bps":1999850064.2688172,"loss_percent":0.8705497307480068,"lost_packets":1830,"data_jitter_ms":0.003455607286647154,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"idle":{"sent":40,"received":40,"lost":0,"loss_percent":0.0,"min_ms":0.095024,"avg_ms":0.2073918,"p95_ms":0.266825,"p99_ms":0.2802,"max_ms":0.2802,"jitter_ms":0.033132666666666664},"loaded":{"sent":20,"received":20,"lost":0,"loss_percent":0.0,"min_ms":0.02817,"avg_ms":0.05881815,"p95_ms":0.068859,"p99_ms":0.39549,"max_ms":0.39549,"jitter_ms":0.028820947368421054},"p95_increase_ms":-0.19796599999999998,"has_comparison":true,"skipped_probes":0,"client_cpu_pct":80.06681890028874,"server_cpu_pct":97.99783940086084,"cpu_pressure":true},{"number":10,"stage":"Confirm","block_bytes":1200,"upload":{"offered_bps":0,"sent_bps":0.0,"received_bps":0.0,"loss_percent":-1.0,"lost_packets":0,"data_jitter_ms":-1.0,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"download":{"offered_bps":2037500000,"sent_bps":2029513623.8641925,"received_bps":2018793201.0675526,"loss_percent":0.5691325927676673,"lost_packets":1204,"data_jitter_ms":0.004210272428175161,"retransmits":-1,"retransmitted_bytes":-1,"retransmit_percent":-1.0,"passed":true,"reason":""},"idle":{"sent":40,"received":40,"lost":0,"loss_percent":0.0,"min_ms":0.09216,"avg_ms":0.1964493,"p95_ms":0.243761,"p99_ms":0.249846,"max_ms":0.249846,"jitter_ms":0.03938928205128205},"loaded":{"sent":20,"received":20,"lost":0,"loss_percent":0.0,"min_ms":0.029086,"avg_ms":0.0374418,"p95_ms":0.048815,"p99_ms":0.060251,"max_ms":0.060251,"jitter_ms":0.004201421052631579},"p95_increase_ms":-0.194946,"has_comparison":true,"skipped_probes":0,"client_cpu_pct":75.82029219672043,"server_cpu_pct":98.48767417789671,"cpu_pressure":true}]}</script>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const report=JSON.parse(el('data').textContent)
+const trials=report.trials, tcp=report.protocol==='TCP', local=report.local_run
+let dir=report.upload.enabled?'upload':'download', index=(report.confirmation_trial||trials.length)-1
+const svg=el('chart'), limits=report.limits
+const num=(n,p=2)=>n.toLocaleString('en-US',{maximumFractionDigits:p})
+const ms=n=>n<0?'—':num(n,3)+' ms'
+const pct=n=>n<0?'—':num(n,3)+'%'
+const speed=n=>n===0?'0 bit/s':n>=1e9?num(n/1e9,3)+' Gbit/s':n>=1e6?num(n/1e6,3)+' Mbit/s':num(n/1e3,3)+' kbit/s'
+const colour=k=>'var(--'+k+')'
+const node=(tag,txt,parent)=>{const n=document.createElement(tag);n.textContent=txt;parent.append(n);return n}
+function pairs(id,list){
+  const root=el(id); root.replaceChildren()
+  for(const [key,value] of list){node('dt',key,root);node('dd',value,root)}
+}
+el('version').textContent=report.version
+el('meta').textContent=report.protocol+' · '+report.parallel+' stream'+(report.parallel===1?'':'s')+
+  (report.upload.enabled&&report.download.enabled?' each way':'')+' · '+report.seconds+' s measured per trial · '+trials.length+' trials'+(local?' · Local loopback':'')
+el('method').textContent='Pass criteria include 95% delivery, probe loss'+(tcp?'':' and data loss')+' ≤ '+pct(limits.loss_percent)+
+  (tcp?', retransmitted bytes ≤ '+pct(limits.retransmit_percent):'')+', P95 RTT increase ≤ '+ms(limits.p95_increase_ms)+' and jitter ≤ '+ms(limits.jitter_ms)+
+  '. Probe measurements cover both directions. A ceiling result is a lower bound. CPU pressure and sender limits can affect discovery.'
+function setDirection(name){
+  dir=name
+  for(const k of ['upload','download']){
+    el(k).hidden=!report[k].enabled
+    el(k).setAttribute('aria-pressed',String(dir===k))
+  }
+  el('heading').textContent=el(dir).textContent+' by offered rate'
+  const s=report[dir], root=el('summary')
+  root.replaceChildren()
+  const verified=report.confirmation_trial>0
+  const cards=[['Peak received',s.peak_bps,'Highest observed trial'],['Sustainable',s.sustainable_bps,s.status],
+    ['Recommended',s.recommended_bps,verified?'5% below sustainable':'No confirmed pair']]
+  for(const [label,value,hint] of cards){
+    const card=node('div','',root)
+    node('span',label,card);node('b',verified||label==='Peak received'?speed(value):'—',card);node('small',hint,card)
+  }
+  pairs('onsets',[['Congestion indicators',s.congestion_bps],['Bufferbloat',s.bufferbloat_bps],['Loss over limit',s.loss_onset_bps],
+    ...(tcp?[['Retransmits over limit',s.retransmit_onset_bps]]:[]),['CPU pressure',s.cpu_pressure_bps],['Sender shortfall',s.sender_shortfall_bps]]
+    .map(([k,v])=>[k,v?speed(v):'Not observed']))
+  el('trial').replaceChildren()
+  el('cols').replaceChildren()
+  el('body').replaceChildren()
+  const head=node('tr','',el('cols'))
+  for(const col of ['Trial','Offered','Sent','Received','P95','Jitter','Probe loss',tcp?'Retrans. bytes':'Data loss',local?'CPU':'Client CPU',...(local?[]:['Server CPU']),'Decision'])node('th',col,head)
+  for(const [i,t] of trials.entries()){
+    const x=t[dir], label='#'+t.number+' · '+t.stage
+    node('option',label,el('trial')).value=i
+    const row=node('tr','',el('body'))
+    const b=node('button',label,node('td','',row))
+    b.onclick=()=>choose(i)
+    for(const val of [speed(x.offered_bps),speed(x.sent_bps),speed(x.received_bps),ms(t.loaded.p95_ms),ms(t.loaded.jitter_ms),
+      pct(t.loaded.loss_percent),pct(tcp?x.retransmit_percent:x.loss_percent),pct(t.client_cpu_pct),...(local?[]:[pct(t.server_cpu_pct)])])node('td',val,row)
+    node('td',x.passed?'Pass':x.reason,row).className=x.passed?'pass':'fail'
+  }
+  const offers=trials.map(t=>t[dir].offered_bps)
+  el('log').disabled=Math.min(...offers)===Math.max(...offers)
+  el('log').checked=Math.max(...offers)>Math.min(...offers)*32
+  choose(index)
+}
+function choose(i){
+  index=(i+trials.length)%trials.length
+  const t=trials[index], x=t[dir], l=t.loaded
+  el('trial').value=index
+  el('verdict').textContent=x.passed?'Pass':'Fail'
+  el('verdict').className=x.passed?'pass':'fail'
+  Array.from(el('body').rows).forEach((row,j)=>row.classList.toggle('selected',j===index))
+  pairs('detail',[['Offered',speed(x.offered_bps)],['Sent',speed(x.sent_bps)],['Received',speed(x.received_bps)],
+    ['Delivery',pct(100*x.received_bps/x.offered_bps)],['P95 idle / loaded',ms(t.idle.p95_ms)+' / '+ms(l.p95_ms)],
+    ['P95 change',t.has_comparison?num(t.p95_increase_ms,3)+' ms':'—'],['Mean RTT',ms(l.avg_ms)],['Probe jitter',ms(l.jitter_ms)],
+    ['Probe loss',l.lost+' / '+l.sent+' · '+pct(l.loss_percent)],
+    ...(tcp?[['Retransmissions',x.retransmits<0?'—':num(x.retransmits)],['Retransmit share',pct(x.retransmit_percent)]]:
+      [['Data loss',num(x.lost_packets)+' · '+pct(x.loss_percent)],['Data jitter',ms(x.data_jitter_ms)]]),
+    [local?'Combined CPU':'Client CPU',pct(t.client_cpu_pct)],...(local?[]:[['Server CPU',pct(t.server_cpu_pct)]])])
+  el('note').textContent=(x.passed?'Within the selected limits.':x.reason+'.')+(t.cpu_pressure?' Possible CPU bottleneck.':'')+
+    (t.skipped_probes?' Skipped probes '+t.skipped_probes+'.':'')+
+    ([report.reference_trial,report.confirmation_trial].includes(t.number)?' Used for the confirmed estimate.':'')
+  draw()
+}
+const NS='http://www.w3.org/2000/svg'
+let points=[]
+function draw(){
+  svg.replaceChildren()
+  points=[]
+  const mark=(tag,attrs,text)=>{
+    const n=document.createElementNS(NS,tag)
+    for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v)
+    if(text!=null)n.textContent=text
+    svg.append(n)
+    return n
+  }
+  const line=(x1,y1,x2,y2,cls)=>mark('line',{x1,y1,x2,y2,class:cls})
+  const label=(x,y,text,cls='',anchor='start')=>mark('text',{x,y,class:cls,'text-anchor':anchor},text)
+  const W=svg.clientWidth, small=W<470
+  if(W<80)return
+  const rows=trials.map((t,i)=>({t,i,x:t[dir]})).sort((a,b)=>a.x.offered_bps-b.x.offered_bps)
+  const low=rows[0].x.offered_bps, high=rows[rows.length-1].x.offered_bps
+  const unit=high>=1e9?'Gbit/s':high>=1e6?'Mbit/s':'kbit/s'
+  const div=high>=1e9?1e9:high>=1e6?1e6:1e3
+  const log=el('log').checked
+  const left=small?54:64, right=W-13, width=right-left
+  const X=r=>left+width*(log?Math.log(r/low)/Math.log(high/low):r/high)
+  const chosen=X(trials[index][dir].offered_bps)
+  const tick=n=>n===0?'0':n<0.001||n>=10000?n.toExponential(1):Number(n.toPrecision(small?2:3)).toString()
+  const nt=small?3:6
+  const ticks=Array.from({length:nt+1},(_,i)=>log?low*Math.pow(high/low,i/nt):high*i/nt)
+  const axes=[
+    ['Throughput · '+unit,21,142,[['Received','blue',r=>r.x.received_bps/div]]],
+    ['Latency · ms',169,260,[['P95','orange',r=>r.t.loaded.p95_ms],['Jitter','teal',r=>r.t.loaded.jitter_ms]]],
+    [tcp?'Loss / retry · %':'Loss · %',287,378,[['Probes','red',r=>r.t.loaded.loss_percent],[tcp?'TCP retry':'UDP data','blue',r=>tcp?r.x.retransmit_percent:r.x.loss_percent]]],
+    ['CPU · %',405,496,local?[['Combined','blue',r=>r.t.client_cpu_pct]]:[['Client','blue',r=>r.t.client_cpu_pct],['Server','teal',r=>r.t.server_cpu_pct]]]
+  ]
+  for(const [k,[heading,titleY,bottom,series]] of axes.entries()){
+    const top=titleY+17, ht=bottom-top
+    const values=series.flatMap(s=>rows.map(s[2]))
+    const extent=Math.max(k===0?high/div:k===2?0.01:0.001,...values)
+    const magnitude=10**Math.floor(Math.log10(extent))
+    const max=Math.ceil(5*extent/magnitude)*magnitude/5
+    const Y=v=>bottom-v/max*ht
+    label(0,titleY,heading,'measure')
+    let offset=W-4
+    for(const [name,key,read] of [...series].reverse()){
+      const value=read({t:trials[index],x:trials[index][dir]})
+      const text=name+(small?'':(' '+(value<0?'—':num(value,3))))
+      const lab=label(offset,titleY,text,'value','end')
+      lab.style.fill=colour(key)
+      offset-=lab.getComputedTextLength()+15
+    }
+    for(const value of [0,max/2,max]){
+      const y=Y(value)
+      line(left,y,right,y,'grid')
+      label(left-6,y+4,tick(value),'','end')
+    }
+    for(const v of ticks)line(X(v),top,X(v),bottom,'grid')
+    if(k===0){
+      const ideal=log?Array.from({length:70},(_,i)=>low*Math.pow(high/low,i/69)):[0,high]
+      mark('polyline',{points:ideal.map(v=>X(v)+','+Y(v/div)).join(' '),fill:'none',class:'guide'})
+    }
+    line(chosen,top,chosen,bottom,'cursor')
+    for(const [j,[name,key,read]] of series.entries()){
+      const coords=rows.filter(r=>read(r)>=0).map(r=>({x:X(r.x.offered_bps),y:Y(read(r)),r}))
+      // Only join search points. Confirmations and fallback trials are independent observations.
+      const path=coords.filter(p=>p.r.t.stage==='Search').map(p=>p.x+','+p.y).join(' ')
+      if(path)mark('polyline',{points:path,fill:'none',stroke:colour(key),'stroke-width':1.8,'stroke-dasharray':j?'5 3':'none'})
+      for(const {x,y,r} of coords){
+        points.push({x,y,i:r.i})
+        const selected=index===r.i
+        mark('circle',{cx:x,cy:y,r:selected?5:3.4,fill:r.x.passed?colour(key):colour('panel'),stroke:colour(key),'stroke-width':selected?2.5:1.6})
+        if(selected)mark('circle',{cx:x,cy:y,r:8,fill:'none',stroke:colour('ink'),'stroke-width':1.2})
+      }
+    }
+  }
+  ticks.forEach((v,i)=>label(X(v),516,tick(v/div),'',i===nt?'end':i===0?'start':'middle'))
+  label((left+right)/2,540,'Offered rate · '+unit+(log?' · log scale':''),'measure','middle')
+}
+function inspect(e){
+  const rect=svg.getBoundingClientRect()
+  let best=Infinity, current=index
+  for(const point of points){
+    const dist=(point.x-e.clientX+rect.left)**2+(point.y-e.clientY+rect.top)**2
+    if(dist<best){best=dist;current=point.i}
+  }
+  if(index!==current)choose(current)
+}
+svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')inspect(e)})
+svg.addEventListener('click',inspect)
+el('trial').onchange=e=>choose(Number(e.target.value))
+el('prev').onclick=()=>choose(index-1)
+el('next').onclick=()=>choose(index+1)
+el('log').onchange=draw
+for(const k of ['upload','download'])el(k).onclick=()=>setDirection(k)
+setDirection(dir)
+new ResizeObserver(draw).observe(svg)
+</script>
+</body>
+</html>

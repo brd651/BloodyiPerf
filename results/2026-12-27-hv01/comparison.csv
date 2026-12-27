@@ -1,0 +1,787 @@
+suite,workload,case,wsl2_trials,hv01_trials,metric,wsl2,hv01,hv01_minus_wsl2,change_pct
+standard,duplex4,Duplex 4,6,5,received_gbps,253.89009624,326.38235942,72.49226318,28.55261558
+standard,duplex4,Duplex 4,6,5,cpu_cores,11.72246877,13.79069735,2.06822858,17.643285
+standard,duplex4,Duplex 4,6,5,rss_mib,8.01757812,7.98046875,-0.03710938,-0.46285018
+standard,duplex4,Duplex 4,6,5,gbps_per_core,21.8075377,23.96496537,2.15742767,9.89303653
+standard,duplex4,Duplex 4,6,5,tcp_retransmits,31.0,24.0,-7.0,-22.58064516
+standard,duplex4,Duplex 4,6,5,tcp_retx_per_tib,213.01968048,130.70126691,-82.31841357,-38.64357198
+standard,duplex4,Duplex 4,6,5,tcp_retransmitted_bytes,63488.0,24576.0,-38912.0,-61.29032258
+standard,duplex4,Duplex 4,6,5,dsack_dups,31.0,23.0,-8.0,-25.80645161
+standard,duplex4,Duplex 4,6,5,out_of_order,31.5,2022.0,1990.5,6319.04761905
+standard,duplex4,Duplex 4,6,5,sample_count,30.0,30.0,0.0,0.0
+standard,duplex4,Duplex 4,6,5,window_s,4.60008,4.599995,-8.5e-05,-0.00184779
+standard,duplex4,Duplex 4,6,5,lo_drops,0.0,0.0,0.0,
+standard,duplex4,Duplex 4,6,5,nic_rx_mbps,0.534677,0.0,-0.534677,-100.0
+standard,duplex4,Duplex 4,6,5,nic_tx_mbps,0.1617,0.0,-0.1617,-100.0
+standard,duplex4,Duplex 4,6,5,nic_drops,0.0,0.0,0.0,
+standard,duplex4,Duplex 4,6,5,disk_read_mib_s,0.0356645,0.0,-0.0356645,-100.0
+standard,duplex4,Duplex 4,6,5,disk_write_mib_s,0.544743,0.004247,-0.540496,-99.2203663
+standard,duplex4,Duplex 4,6,5,disk_busy_pct,0.3043305,0.0,-0.3043305,-100.0
+standard,duplex4,Duplex 4,6,5,process_write_mib_s,0.0,0.0,0.0,
+standard,duplex4,Duplex 4,6,5,guest_cpu_pct,51.935643,57.910448,5.974805,11.50424767
+standard,duplex4,Duplex 4,6,5,min_available_mib,9216.6640625,10868.257813,1651.5937505,17.91964793
+standard,duplex4,Duplex 4,6,5,steal_pct,0.0,0.03615656,0.03615656,
+standard,duplex4,Duplex 4,6,5,min_gbps,246.88352242,321.98213398,75.09861156,30.41864067
+standard,duplex4,Duplex 4,6,5,max_gbps,264.21304722,346.88705312,82.6740059,31.29065986
+standard,duplex4,Duplex 4,6,5,min_retries,0.0,16.0,16.0,
+standard,duplex4,Duplex 4,6,5,max_retries,93.0,81.0,-12.0,-12.90322581
+standard,duplex8,Duplex 8,6,5,received_gbps,410.83202832,449.99498667,39.16295835,9.53259621
+standard,duplex8,Duplex 8,6,5,cpu_cores,20.07876268,21.33609572,1.25733304,6.26200461
+standard,duplex8,Duplex 8,6,5,rss_mib,9.41992188,9.421875,0.00195312,0.02073398
+standard,duplex8,Duplex 8,6,5,gbps_per_core,20.39751886,21.09078402,0.69326516,3.398772
+standard,duplex8,Duplex 8,6,5,tcp_retransmits,32.0,10.0,-22.0,-68.75
+standard,duplex8,Duplex 8,6,5,tcp_retx_per_tib,136.47332157,38.10874121,-98.36458036,-72.07605064
+standard,duplex8,Duplex 8,6,5,tcp_retransmitted_bytes,65536.0,10240.0,-55296.0,-84.375
+standard,duplex8,Duplex 8,6,5,dsack_dups,31.5,7.0,-24.5,-77.77777778
+standard,duplex8,Duplex 8,6,5,out_of_order,93.0,549.0,456.0,490.32258065
+standard,duplex8,Duplex 8,6,5,sample_count,30.0,30.0,0.0,0.0
+standard,duplex8,Duplex 8,6,5,window_s,4.6000165,4.599717,-0.0002995,-0.00651085
+standard,duplex8,Duplex 8,6,5,lo_drops,0.0,0.0,0.0,
+standard,duplex8,Duplex 8,6,5,nic_rx_mbps,0.5545725,0.0,-0.5545725,-100.0
+standard,duplex8,Duplex 8,6,5,nic_tx_mbps,0.1510305,0.0,-0.1510305,-100.0
+standard,duplex8,Duplex 8,6,5,nic_drops,0.0,0.0,0.0,
+standard,duplex8,Duplex 8,6,5,disk_read_mib_s,0.000849,0.0,-0.000849,-100.0
+standard,duplex8,Duplex 8,6,5,disk_write_mib_s,1.5625095,0.005945,-1.5565645,-99.61952231
+standard,duplex8,Duplex 8,6,5,disk_busy_pct,0.3043465,0.0,-0.3043465,-100.0
+standard,duplex8,Duplex 8,6,5,process_write_mib_s,0.0,0.0,0.0,
+standard,duplex8,Duplex 8,6,5,guest_cpu_pct,85.1628805,89.224953,4.0620725,4.7697688
+standard,duplex8,Duplex 8,6,5,min_available_mib,9233.480469,10869.335938,1635.855469,17.71656392
+standard,duplex8,Duplex 8,6,5,steal_pct,0.0,0.12568453,0.12568453,
+standard,duplex8,Duplex 8,6,5,min_gbps,330.38232471,436.7449704,106.36264569,32.19380631
+standard,duplex8,Duplex 8,6,5,max_gbps,424.62774091,461.47516005,36.84741914,8.6775817
+standard,duplex8,Duplex 8,6,5,min_retries,4.0,5.0,1.0,25.0
+standard,duplex8,Duplex 8,6,5,max_retries,446.0,37.0,-409.0,-91.70403587
+standard,duplex16,Duplex 16,6,5,received_gbps,429.99812672,498.73831731,68.74019059,15.98616048
+standard,duplex16,Duplex 16,6,5,cpu_cores,23.69199146,23.99208578,0.30009432,1.2666488
+standard,duplex16,Duplex 16,6,5,rss_mib,12.30859375,12.3046875,-0.00390625,-0.03173596
+standard,duplex16,Duplex 16,6,5,gbps_per_core,18.16819095,20.78491329,2.61672234,14.40276771
+standard,duplex16,Duplex 16,6,5,tcp_retransmits,43.0,65.0,22.0,51.1627907
+standard,duplex16,Duplex 16,6,5,tcp_retx_per_tib,177.12926865,233.9792818,56.85001315,32.09521136
+standard,duplex16,Duplex 16,6,5,tcp_retransmitted_bytes,88064.0,133120.0,45056.0,51.1627907
+standard,duplex16,Duplex 16,6,5,dsack_dups,43.0,65.0,22.0,51.1627907
+standard,duplex16,Duplex 16,6,5,out_of_order,0.0,0.0,0.0,
+standard,duplex16,Duplex 16,6,5,sample_count,30.0,30.0,0.0,0.0
+standard,duplex16,Duplex 16,6,5,window_s,4.6000155,4.599877,-0.0001385,-0.00301086
+standard,duplex16,Duplex 16,6,5,lo_drops,0.0,0.0,0.0,
+standard,duplex16,Duplex 16,6,5,nic_rx_mbps,0.258745,0.0,-0.258745,-100.0
+standard,duplex16,Duplex 16,6,5,nic_tx_mbps,0.09313,0.0,-0.09313,-100.0
+standard,duplex16,Duplex 16,6,5,nic_drops,0.0,0.0,0.0,
+standard,duplex16,Duplex 16,6,5,disk_read_mib_s,0.000425,0.0,-0.000425,-100.0
+standard,duplex16,Duplex 16,6,5,disk_write_mib_s,0.4256045,0.012736,-0.4128685,-97.00755044
+standard,duplex16,Duplex 16,6,5,disk_busy_pct,0.3043565,0.021742,-0.2826145,-92.85640359
+standard,duplex16,Duplex 16,6,5,process_write_mib_s,0.0,0.0,0.0,
+standard,duplex16,Duplex 16,6,5,guest_cpu_pct,99.8800595,100.0,0.1199405,0.12008453
+standard,duplex16,Duplex 16,6,5,min_available_mib,9167.7734375,10872.460938,1704.6875005,18.59434586
+standard,duplex16,Duplex 16,6,5,steal_pct,0.0,0.01811922,0.01811922,
+standard,duplex16,Duplex 16,6,5,min_gbps,381.87093613,484.63958552,102.76864939,26.91188034
+standard,duplex16,Duplex 16,6,5,max_gbps,461.93479699,510.5090459,48.57424891,10.51539075
+standard,duplex16,Duplex 16,6,5,min_retries,14.0,27.0,13.0,92.85714286
+standard,duplex16,Duplex 16,6,5,max_retries,137.0,170.0,33.0,24.08759124
+extended,duplex32,Duplex 32,6,5,received_gbps,435.00895333,488.64868224,53.63972891,12.33071837
+extended,duplex32,Duplex 32,6,5,cpu_cores,23.72913159,23.99258201,0.26345042,1.11024046
+extended,duplex32,Duplex 32,6,5,rss_mib,18.06835938,18.0546875,-0.01367188,-0.0756675
+extended,duplex32,Duplex 32,6,5,gbps_per_core,18.46969748,20.37195397,1.90225649,10.29933756
+extended,duplex32,Duplex 32,6,5,tcp_retransmits,356.5,39.0,-317.5,-89.06030856
+extended,duplex32,Duplex 32,6,5,tcp_retx_per_tib,1431.81702928,139.39364456,-1292.42338472,-90.26456302
+extended,duplex32,Duplex 32,6,5,tcp_retransmitted_bytes,730112.0,79872.0,-650240.0,-89.06030856
+extended,duplex32,Duplex 32,6,5,dsack_dups,356.5,39.0,-317.5,-89.06030856
+extended,duplex32,Duplex 32,6,5,out_of_order,0.0,0.0,0.0,
+extended,duplex32,Duplex 32,6,5,sample_count,30.0,30.0,0.0,0.0
+extended,duplex32,Duplex 32,6,5,window_s,4.599664,4.599701,3.7e-05,0.00080441
+extended,duplex32,Duplex 32,6,5,lo_drops,0.0,0.0,0.0,
+extended,duplex32,Duplex 32,6,5,nic_rx_mbps,0.158174,0.0,-0.158174,-100.0
+extended,duplex32,Duplex 32,6,5,nic_tx_mbps,0.1023365,0.0,-0.1023365,-100.0
+extended,duplex32,Duplex 32,6,5,nic_drops,0.0,0.0,0.0,
+extended,duplex32,Duplex 32,6,5,disk_read_mib_s,0.0,0.0,0.0,
+extended,duplex32,Duplex 32,6,5,disk_write_mib_s,0.2356645,0.014437,-0.2212275,-93.87391822
+extended,duplex32,Duplex 32,6,5,disk_busy_pct,0.1739255,0.0,-0.1739255,-100.0
+extended,duplex32,Duplex 32,6,5,process_write_mib_s,0.0,0.0,0.0,
+extended,duplex32,Duplex 32,6,5,guest_cpu_pct,99.900059,100.0,0.099941,0.10004098
+extended,duplex32,Duplex 32,6,5,min_available_mib,9224.0898435,10864.671875,1640.5820315,17.78584185
+extended,duplex32,Duplex 32,6,5,steal_pct,0.0,0.02717637,0.02717637,
+extended,duplex32,Duplex 32,6,5,min_gbps,398.90349761,475.84992367,76.94642606,19.28948393
+extended,duplex32,Duplex 32,6,5,max_gbps,456.75858309,519.42982913,62.67124604,13.72086883
+extended,duplex32,Duplex 32,6,5,min_retries,217.0,34.0,-183.0,-84.33179724
+extended,duplex32,Duplex 32,6,5,max_retries,474.0,45.0,-429.0,-90.50632911
+extended,duplex64,Duplex 64,6,5,received_gbps,447.25929523,491.86172242,44.60242719,9.97238686
+extended,duplex64,Duplex 64,6,5,cpu_cores,23.68455349,23.98893763,0.30438413,1.28515885
+extended,duplex64,Duplex 64,6,5,rss_mib,18.23242188,18.203125,-0.02929688,-0.16068559
+extended,duplex64,Duplex 64,6,5,gbps_per_core,18.81520944,20.516928,1.70171856,9.04437745
+extended,duplex64,Duplex 64,6,5,tcp_retransmits,608.5,355.0,-253.5,-41.65981923
+extended,duplex64,Duplex 64,6,5,tcp_retx_per_tib,2426.28873113,1301.71846642,-1124.57026471,-46.34939982
+extended,duplex64,Duplex 64,6,5,tcp_retransmitted_bytes,1246208.0,727040.0,-519168.0,-41.65981923
+extended,duplex64,Duplex 64,6,5,dsack_dups,608.5,355.0,-253.5,-41.65981923
+extended,duplex64,Duplex 64,6,5,out_of_order,0.0,0.0,0.0,
+extended,duplex64,Duplex 64,6,5,sample_count,30.0,30.0,0.0,0.0
+extended,duplex64,Duplex 64,6,5,window_s,4.5999745,4.600037,6.25e-05,0.0013587
+extended,duplex64,Duplex 64,6,5,lo_drops,0.0,0.0,0.0,
+extended,duplex64,Duplex 64,6,5,nic_rx_mbps,0.154921,0.0,-0.154921,-100.0
+extended,duplex64,Duplex 64,6,5,nic_tx_mbps,0.124228,0.0,-0.124228,-100.0
+extended,duplex64,Duplex 64,6,5,nic_drops,0.0,0.0,0.0,
+extended,duplex64,Duplex 64,6,5,disk_read_mib_s,0.0,0.0,0.0,
+extended,duplex64,Duplex 64,6,5,disk_write_mib_s,0.17407,0.004246,-0.169824,-97.56075142
+extended,duplex64,Duplex 64,6,5,disk_busy_pct,0.1304355,0.021739,-0.1086965,-83.333525
+extended,duplex64,Duplex 64,6,5,process_write_mib_s,0.0,0.0,0.0,
+extended,duplex64,Duplex 64,6,5,guest_cpu_pct,99.8723475,100.0,0.1276525,0.12781566
+extended,duplex64,Duplex 64,6,5,min_available_mib,9245.28125,10854.417969,1609.136719,17.40495152
+extended,duplex64,Duplex 64,6,5,steal_pct,0.0,0.0181143,0.0181143,
+extended,duplex64,Duplex 64,6,5,min_gbps,401.69034933,468.73063705,67.04028772,16.68954403
+extended,duplex64,Duplex 64,6,5,max_gbps,470.17570552,500.97040409,30.79469857,6.54961501
+extended,duplex64,Duplex 64,6,5,min_retries,326.0,288.0,-38.0,-11.65644172
+extended,duplex64,Duplex 64,6,5,max_retries,1141.0,419.0,-722.0,-63.27782647
+extended,duplex128,Duplex 128,6,5,received_gbps,442.07818471,510.6430452,68.56486049,15.50966839
+extended,duplex128,Duplex 128,6,5,cpu_cores,23.6515742,23.98766286,0.33608866,1.42099911
+extended,duplex128,Duplex 128,6,5,rss_mib,18.484375,18.48046875,-0.00390625,-0.02113271
+extended,duplex128,Duplex 128,6,5,gbps_per_core,18.78780866,21.28804534,2.50023668,13.30776103
+extended,duplex128,Duplex 128,6,5,tcp_retransmits,1660.0,4617.0,2957.0,178.13253012
+extended,duplex128,Duplex 128,6,5,tcp_retx_per_tib,6531.89837977,15784.67034332,9252.77196355,141.65517321
+extended,duplex128,Duplex 128,6,5,tcp_retransmitted_bytes,3399680.0,9455616.0,6055936.0,178.13253012
+extended,duplex128,Duplex 128,6,5,dsack_dups,1660.0,4612.0,2952.0,177.8313253
+extended,duplex128,Duplex 128,6,5,out_of_order,0.0,0.0,0.0,
+extended,duplex128,Duplex 128,6,5,sample_count,30.0,30.0,0.0,0.0
+extended,duplex128,Duplex 128,6,5,window_s,4.599995,4.599805,-0.00019,-0.00413044
+extended,duplex128,Duplex 128,6,5,lo_drops,0.0,0.0,0.0,
+extended,duplex128,Duplex 128,6,5,nic_rx_mbps,0.1673335,0.0,-0.1673335,-100.0
+extended,duplex128,Duplex 128,6,5,nic_tx_mbps,0.106936,0.0,-0.106936,-100.0
+extended,duplex128,Duplex 128,6,5,nic_drops,0.0,0.0,0.0,
+extended,duplex128,Duplex 128,6,5,disk_read_mib_s,0.038215,0.0,-0.038215,-100.0
+extended,duplex128,Duplex 128,6,5,disk_write_mib_s,0.511208,0.039913,-0.471295,-92.19241483
+extended,duplex128,Duplex 128,6,5,disk_busy_pct,0.304343,0.021741,-0.282602,-92.85641529
+extended,duplex128,Duplex 128,6,5,process_write_mib_s,0.0,0.0,0.0,
+extended,duplex128,Duplex 128,6,5,guest_cpu_pct,99.872808,100.0,0.127192,0.12735398
+extended,duplex128,Duplex 128,6,5,min_available_mib,9266.5878905,10861.25,1594.6621095,17.20873021
+extended,duplex128,Duplex 128,6,5,steal_pct,0.0,0.01811594,0.01811594,
+extended,duplex128,Duplex 128,6,5,min_gbps,379.16645329,460.30838484,81.14193155,21.4000819
+extended,duplex128,Duplex 128,6,5,max_gbps,463.45960788,525.06021318,61.6006053,13.29147228
+extended,duplex128,Duplex 128,6,5,min_retries,1001.0,4332.0,3331.0,332.76723277
+extended,duplex128,Duplex 128,6,5,max_retries,2764.0,5829.0,3065.0,110.89001447
+wide,tcp256,Duplex 256,6,5,received_gbps,407.44214454,451.72940881,44.28726427,10.86958354
+wide,tcp256,Duplex 256,6,5,cpu_cores,21.5915419,22.01261652,0.42107462,1.95018316
+wide,tcp256,Duplex 256,6,5,rss_mib,10.3046875,10.27734375,-0.02734375,-0.26535254
+wide,tcp256,Duplex 256,6,5,gbps_per_core,18.87018105,20.52015276,1.6499717,8.74380431
+wide,tcp256,Duplex 256,6,5,socket_peak_sum_mib,70.74023438,75.9296875,5.18945312,7.33592866
+wide,tcp256,Duplex 256,6,5,tcp_retransmits,518.5,253.0,-265.5,-51.20540019
+wide,tcp256,Duplex 256,6,5,tcp_retx_per_tib,2248.30976293,966.97038699,-1281.33937594,-56.99122946
+wide,tcp256,Duplex 256,6,5,tcp_retransmitted_bytes,1061888.0,518144.0,-543744.0,-51.20540019
+wide,tcp256,Duplex 256,6,5,dsack_dups,518.5,0.0,-518.5,-100.0
+wide,tcp256,Duplex 256,6,5,out_of_order,0.0,0.0,0.0,
+wide,tcp256,Duplex 256,6,5,sample_count,30.0,30.0,0.0,0.0
+wide,tcp256,Duplex 256,6,5,window_s,4.60006,4.600267,0.000207,0.00449994
+wide,tcp256,Duplex 256,6,5,lo_drops,0.0,0.0,0.0,
+wide,tcp256,Duplex 256,6,5,nic_rx_mbps,0.1719785,0.0,-0.1719785,-100.0
+wide,tcp256,Duplex 256,6,5,nic_tx_mbps,0.091853,0.0,-0.091853,-100.0
+wide,tcp256,Duplex 256,6,5,nic_drops,0.0,0.0,0.0,
+wide,tcp256,Duplex 256,6,5,disk_read_mib_s,0.000849,0.0,-0.000849,-100.0
+wide,tcp256,Duplex 256,6,5,disk_write_mib_s,0.288719,0.006793,-0.281926,-97.64719329
+wide,tcp256,Duplex 256,6,5,disk_busy_pct,0.1739185,0.0,-0.1739185,-100.0
+wide,tcp256,Duplex 256,6,5,process_write_mib_s,0.0,0.0,0.0,
+wide,tcp256,Duplex 256,6,5,guest_cpu_pct,92.506636,91.775362,-0.731274,-0.79050977
+wide,tcp256,Duplex 256,6,5,min_available_mib,9241.498047,10850.605469,1609.107422,17.41175959
+wide,tcp256,Duplex 256,6,5,steal_pct,0.0,0.01811594,0.01811594,
+wide,tcp256,Duplex 256,6,5,min_gbps,371.40303879,432.97691957,61.57388078,16.57872294
+wide,tcp256,Duplex 256,6,5,max_gbps,434.88487566,476.19346675,41.30859109,9.49874171
+wide,tcp256,Duplex 256,6,5,min_retries,50.0,224.0,174.0,348.0
+wide,tcp256,Duplex 256,6,5,max_retries,942.0,260.0,-682.0,-72.39915074
+wide,tcp512,Duplex 512,6,5,received_gbps,371.93537828,395.5993793,23.66400102,6.36239584
+wide,tcp512,Duplex 512,6,5,cpu_cores,21.85223818,22.02159435,0.16935617,0.77500606
+wide,tcp512,Duplex 512,6,5,rss_mib,10.54882812,10.53125,-0.01757812,-0.16663581
+wide,tcp512,Duplex 512,6,5,gbps_per_core,17.11456142,17.97943153,0.86487011,5.05341673
+wide,tcp512,Duplex 512,6,5,socket_peak_sum_mib,127.15429688,140.3359375,13.18164062,10.36664977
+wide,tcp512,Duplex 512,6,5,tcp_retransmits,449.5,528.0,78.5,17.46384872
+wide,tcp512,Duplex 512,6,5,tcp_retx_per_tib,2114.19746746,2371.61166231,257.41419485,12.17550389
+wide,tcp512,Duplex 512,6,5,tcp_retransmitted_bytes,920576.0,1081344.0,160768.0,17.46384872
+wide,tcp512,Duplex 512,6,5,dsack_dups,420.0,16.0,-404.0,-96.19047619
+wide,tcp512,Duplex 512,6,5,out_of_order,0.0,0.0,0.0,
+wide,tcp512,Duplex 512,6,5,sample_count,30.0,30.0,0.0,0.0
+wide,tcp512,Duplex 512,6,5,window_s,4.600096,4.599527,-0.000569,-0.01236931
+wide,tcp512,Duplex 512,6,5,lo_drops,0.0,0.0,0.0,
+wide,tcp512,Duplex 512,6,5,nic_rx_mbps,0.341906,0.0,-0.341906,-100.0
+wide,tcp512,Duplex 512,6,5,nic_tx_mbps,0.0990115,0.0,-0.0990115,-100.0
+wide,tcp512,Duplex 512,6,5,nic_drops,0.0,0.0,0.0,
+wide,tcp512,Duplex 512,6,5,disk_read_mib_s,0.0135865,0.0,-0.0135865,-100.0
+wide,tcp512,Duplex 512,6,5,disk_write_mib_s,0.2279845,0.006794,-0.2211905,-97.01997285
+wide,tcp512,Duplex 512,6,5,disk_busy_pct,0.260859,0.0,-0.260859,-100.0
+wide,tcp512,Duplex 512,6,5,process_write_mib_s,0.0,0.0,0.0,
+wide,tcp512,Duplex 512,6,5,guest_cpu_pct,91.923785,91.827489,-0.096296,-0.10475635
+wide,tcp512,Duplex 512,6,5,min_available_mib,9280.900391,10853.679688,1572.779297,16.94640855
+wide,tcp512,Duplex 512,6,5,steal_pct,0.0,0.0271813,0.0271813,
+wide,tcp512,Duplex 512,6,5,min_gbps,341.5657323,371.9581777,30.3924454,8.89797849
+wide,tcp512,Duplex 512,6,5,max_gbps,399.53426321,422.40953873,22.87527552,5.7254853
+wide,tcp512,Duplex 512,6,5,min_retries,204.0,512.0,308.0,150.98039216
+wide,tcp512,Duplex 512,6,5,max_retries,1073.0,630.0,-443.0,-41.2861137
+wide,tcp1024,Duplex 1024,6,5,received_gbps,371.95945511,409.6027375,37.64328239,10.12026496
+wide,tcp1024,Duplex 1024,6,5,cpu_cores,21.93700579,22.04243577,0.10542999,0.48060335
+wide,tcp1024,Duplex 1024,6,5,rss_mib,11.56054688,11.55859375,-0.00195312,-0.01689475
+wide,tcp1024,Duplex 1024,6,5,gbps_per_core,16.96508828,18.58010055,1.61501227,9.51962196
+wide,tcp1024,Duplex 1024,6,5,socket_peak_sum_mib,250.3515625,270.7265625,20.375,8.13855516
+wide,tcp1024,Duplex 1024,6,5,tcp_retransmits,969.0,1497.0,528.0,54.48916409
+wide,tcp1024,Duplex 1024,6,5,tcp_retx_per_tib,4557.9864352,6289.29998597,1731.31355077,37.98417515
+wide,tcp1024,Duplex 1024,6,5,tcp_retransmitted_bytes,1984512.0,3065856.0,1081344.0,54.48916409
+wide,tcp1024,Duplex 1024,6,5,dsack_dups,416.0,512.0,96.0,23.07692308
+wide,tcp1024,Duplex 1024,6,5,out_of_order,0.0,0.0,0.0,
+wide,tcp1024,Duplex 1024,6,5,sample_count,31.0,31.0,0.0,0.0
+wide,tcp1024,Duplex 1024,6,5,window_s,4.7997535,4.79962,-0.0001335,-0.00278139
+wide,tcp1024,Duplex 1024,6,5,lo_drops,0.0,0.0,0.0,
+wide,tcp1024,Duplex 1024,6,5,nic_rx_mbps,0.397219,0.0,-0.397219,-100.0
+wide,tcp1024,Duplex 1024,6,5,nic_tx_mbps,0.0902545,0.0,-0.0902545,-100.0
+wide,tcp1024,Duplex 1024,6,5,nic_drops,0.0,0.0,0.0,
+wide,tcp1024,Duplex 1024,6,5,disk_read_mib_s,0.002035,0.0,-0.002035,-100.0
+wide,tcp1024,Duplex 1024,6,5,disk_write_mib_s,0.3149825,0.016277,-0.2987055,-94.83241132
+wide,tcp1024,Duplex 1024,6,5,disk_busy_pct,0.1666755,0.0,-0.1666755,-100.0
+wide,tcp1024,Duplex 1024,6,5,process_write_mib_s,0.0,0.0,0.0,
+wide,tcp1024,Duplex 1024,6,5,guest_cpu_pct,92.078112,91.915596,-0.162516,-0.17649797
+wide,tcp1024,Duplex 1024,6,5,min_available_mib,9255.9414065,10835.375,1579.4335935,17.06399732
+wide,tcp1024,Duplex 1024,6,5,steal_pct,0.0,0.02605071,0.02605071,
+wide,tcp1024,Duplex 1024,6,5,min_gbps,367.78685151,368.4937316,0.70688009,0.1921983
+wide,tcp1024,Duplex 1024,6,5,max_gbps,392.2294009,418.07977664,25.85037574,6.59062673
+wide,tcp1024,Duplex 1024,6,5,min_retries,348.0,1325.0,977.0,280.74712644
+wide,tcp1024,Duplex 1024,6,5,max_retries,1612.0,2142.0,530.0,32.87841191
+standard,tcp1,Forward 1,6,5,received_gbps,41.27308539,58.02846535,16.75537996,40.59638334
+standard,tcp1,Forward 1,6,5,cpu_cores,1.54572946,1.88249251,0.33676306,21.78667515
+standard,tcp1,Forward 1,6,5,rss_mib,6.72265625,6.71875,-0.00390625,-0.05810575
+standard,tcp1,Forward 1,6,5,gbps_per_core,26.64350323,30.82533666,4.18183343,15.69550893
+standard,tcp1,Forward 1,6,5,tcp_retransmits,0.0,2.0,2.0,
+standard,tcp1,Forward 1,6,5,tcp_retx_per_tib,0.0,70.12674205,70.12674205,
+standard,tcp1,Forward 1,6,5,tcp_retransmitted_bytes,0.0,2048.0,2048.0,
+standard,tcp1,Forward 1,6,5,dsack_dups,0.0,2.0,2.0,
+standard,tcp1,Forward 1,6,5,out_of_order,0.0,215.0,215.0,
+standard,tcp1,Forward 1,6,5,sample_count,30.0,30.0,0.0,0.0
+standard,tcp1,Forward 1,6,5,window_s,4.599856,4.600284,0.000428,0.00930464
+standard,tcp1,Forward 1,6,5,lo_drops,0.0,0.0,0.0,
+standard,tcp1,Forward 1,6,5,nic_rx_mbps,0.703675,0.0,-0.703675,-100.0
+standard,tcp1,Forward 1,6,5,nic_tx_mbps,0.159875,0.0,-0.159875,-100.0
+standard,tcp1,Forward 1,6,5,nic_drops,0.0,0.0,0.0,
+standard,tcp1,Forward 1,6,5,disk_read_mib_s,0.021656,0.0,-0.021656,-100.0
+standard,tcp1,Forward 1,6,5,disk_write_mib_s,1.193573,0.003396,-1.190177,-99.71547614
+standard,tcp1,Forward 1,6,5,disk_busy_pct,0.4347935,0.021737,-0.4130565,-95.00061523
+standard,tcp1,Forward 1,6,5,process_write_mib_s,0.0,0.0,0.0,
+standard,tcp1,Forward 1,6,5,guest_cpu_pct,7.773146,7.895214,0.122068,1.5703809
+standard,tcp1,Forward 1,6,5,min_available_mib,9180.355469,10853.210938,1672.855469,18.22212086
+standard,tcp1,Forward 1,6,5,steal_pct,0.0,0.0,0.0,
+standard,tcp1,Forward 1,6,5,min_gbps,39.38461147,50.16062829,10.77601682,27.36098293
+standard,tcp1,Forward 1,6,5,max_gbps,43.18887003,60.29049217,17.10162214,39.59729006
+standard,tcp1,Forward 1,6,5,min_retries,0.0,1.0,1.0,
+standard,tcp1,Forward 1,6,5,max_retries,2.0,92.0,90.0,4500.0
+standard,tcp4,Forward 4,6,5,received_gbps,150.10469114,178.14790816,28.04321702,18.68243877
+standard,tcp4,Forward 4,6,5,cpu_cores,5.92125835,6.91509427,0.99383592,16.78420128
+standard,tcp4,Forward 4,6,5,rss_mib,7.28320312,7.2734375,-0.00976562,-0.1340842
+standard,tcp4,Forward 4,6,5,gbps_per_core,25.43980508,26.0997561,0.65995102,2.59416697
+standard,tcp4,Forward 4,6,5,tcp_retransmits,0.0,98.0,98.0,
+standard,tcp4,Forward 4,6,5,tcp_retx_per_tib,0.0,967.50863539,967.50863539,
+standard,tcp4,Forward 4,6,5,tcp_retransmitted_bytes,0.0,195584.0,195584.0,
+standard,tcp4,Forward 4,6,5,dsack_dups,0.0,67.0,67.0,
+standard,tcp4,Forward 4,6,5,out_of_order,0.0,802.0,802.0,
+standard,tcp4,Forward 4,6,5,sample_count,30.0,30.0,0.0,0.0
+standard,tcp4,Forward 4,6,5,window_s,4.5998385,4.600082,0.0002435,0.00529366
+standard,tcp4,Forward 4,6,5,lo_drops,0.0,0.0,0.0,
+standard,tcp4,Forward 4,6,5,nic_rx_mbps,0.45365,0.0,-0.45365,-100.0
+standard,tcp4,Forward 4,6,5,nic_tx_mbps,0.133298,0.0,-0.133298,-100.0
+standard,tcp4,Forward 4,6,5,nic_drops,0.0,0.0,0.0,
+standard,tcp4,Forward 4,6,5,disk_read_mib_s,0.0016985,0.0,-0.0016985,-100.0
+standard,tcp4,Forward 4,6,5,disk_write_mib_s,0.438651,0.012736,-0.425915,-97.09655284
+standard,tcp4,Forward 4,6,5,disk_busy_pct,0.0869655,0.02174,-0.0652255,-75.00158109
+standard,tcp4,Forward 4,6,5,process_write_mib_s,0.0,0.0,0.0,
+standard,tcp4,Forward 4,6,5,guest_cpu_pct,26.0234345,28.914679,2.8912445,11.11015727
+standard,tcp4,Forward 4,6,5,min_available_mib,9200.7070315,10861.3125,1660.6054685,18.04867238
+standard,tcp4,Forward 4,6,5,steal_pct,0.0,0.00906783,0.00906783,
+standard,tcp4,Forward 4,6,5,min_gbps,135.96105051,156.97375132,21.01270081,15.45494149
+standard,tcp4,Forward 4,6,5,max_gbps,158.07050795,183.76555594,25.69504799,16.25543457
+standard,tcp4,Forward 4,6,5,min_retries,0.0,35.0,35.0,
+standard,tcp4,Forward 4,6,5,max_retries,31.0,106.0,75.0,241.93548387
+standard,tcp8,Forward 8,6,5,received_gbps,257.13647899,305.41250484,48.27602585,18.77447573
+standard,tcp8,Forward 8,6,5,cpu_cores,11.55428631,13.4179472,1.86366089,16.12960633
+standard,tcp8,Forward 8,6,5,rss_mib,8.00585938,7.984375,-0.02148438,-0.26835814
+standard,tcp8,Forward 8,6,5,gbps_per_core,21.96797448,22.85605605,0.88808157,4.04261927
+standard,tcp8,Forward 8,6,5,tcp_retransmits,0.0,26.0,26.0,
+standard,tcp8,Forward 8,6,5,tcp_retx_per_tib,0.0,149.5585944,149.5585944,
+standard,tcp8,Forward 8,6,5,tcp_retransmitted_bytes,0.0,30720.0,30720.0,
+standard,tcp8,Forward 8,6,5,dsack_dups,0.0,22.0,22.0,
+standard,tcp8,Forward 8,6,5,out_of_order,0.0,2054.0,2054.0,
+standard,tcp8,Forward 8,6,5,sample_count,30.0,30.0,0.0,0.0
+standard,tcp8,Forward 8,6,5,window_s,4.600077,4.600152,7.5e-05,0.00163041
+standard,tcp8,Forward 8,6,5,lo_drops,0.0,0.0,0.0,
+standard,tcp8,Forward 8,6,5,nic_rx_mbps,0.449418,0.0,-0.449418,-100.0
+standard,tcp8,Forward 8,6,5,nic_tx_mbps,0.151526,0.0,-0.151526,-100.0
+standard,tcp8,Forward 8,6,5,nic_drops,0.0,0.0,0.0,
+standard,tcp8,Forward 8,6,5,disk_read_mib_s,0.007643,0.0,-0.007643,-100.0
+standard,tcp8,Forward 8,6,5,disk_write_mib_s,0.8886,0.003397,-0.885203,-99.61771326
+standard,tcp8,Forward 8,6,5,disk_busy_pct,0.6522065,0.021741,-0.6304655,-96.66654656
+standard,tcp8,Forward 8,6,5,process_write_mib_s,0.0,0.0,0.0,
+standard,tcp8,Forward 8,6,5,guest_cpu_pct,51.2724005,56.439668,5.1672675,10.07806822
+standard,tcp8,Forward 8,6,5,min_available_mib,9224.7656255,10870.382813,1645.6171875,17.83912193
+standard,tcp8,Forward 8,6,5,steal_pct,0.0,0.02719608,0.02719608,
+standard,tcp8,Forward 8,6,5,min_gbps,243.80185963,294.14491119,50.34305156,20.64916635
+standard,tcp8,Forward 8,6,5,max_gbps,265.09127971,312.53148983,47.44021012,17.89580184
+standard,tcp8,Forward 8,6,5,min_retries,0.0,13.0,13.0,
+standard,tcp8,Forward 8,6,5,max_retries,31.0,83.0,52.0,167.74193548
+standard,tcp16,Forward 16,6,5,received_gbps,389.00594471,400.3443116,11.33836689,2.91470273
+standard,tcp16,Forward 16,6,5,cpu_cores,20.0213427,20.67534542,0.65400272,3.2665278
+standard,tcp16,Forward 16,6,5,rss_mib,9.42773438,9.41015625,-0.01757812,-0.18645121
+standard,tcp16,Forward 16,6,5,gbps_per_core,19.52936089,19.11309158,-0.41626931,-2.13150503
+standard,tcp16,Forward 16,6,5,tcp_retransmits,16.5,3.0,-13.5,-81.81818182
+standard,tcp16,Forward 16,6,5,tcp_retx_per_tib,75.034719,13.06331193,-61.97140708,-82.59031005
+standard,tcp16,Forward 16,6,5,tcp_retransmitted_bytes,33792.0,3072.0,-30720.0,-90.90909091
+standard,tcp16,Forward 16,6,5,dsack_dups,16.5,3.0,-13.5,-81.81818182
+standard,tcp16,Forward 16,6,5,out_of_order,15.5,217.0,201.5,1300.0
+standard,tcp16,Forward 16,6,5,sample_count,30.0,30.0,0.0,0.0
+standard,tcp16,Forward 16,6,5,window_s,4.600453,4.599871,-0.000582,-0.01265093
+standard,tcp16,Forward 16,6,5,lo_drops,0.0,0.0,0.0,
+standard,tcp16,Forward 16,6,5,nic_rx_mbps,0.465894,0.0,-0.465894,-100.0
+standard,tcp16,Forward 16,6,5,nic_tx_mbps,0.128096,0.0,-0.128096,-100.0
+standard,tcp16,Forward 16,6,5,nic_drops,0.0,0.0,0.0,
+standard,tcp16,Forward 16,6,5,disk_read_mib_s,0.0004245,0.0,-0.0004245,-100.0
+standard,tcp16,Forward 16,6,5,disk_write_mib_s,0.6635755,0.007643,-0.6559325,-98.84820944
+standard,tcp16,Forward 16,6,5,disk_busy_pct,0.1304175,0.02174,-0.1086775,-83.33045795
+standard,tcp16,Forward 16,6,5,process_write_mib_s,0.0,0.0,0.0,
+standard,tcp16,Forward 16,6,5,guest_cpu_pct,84.998242,86.516854,1.518612,1.7866393
+standard,tcp16,Forward 16,6,5,min_available_mib,9199.0234375,10874.765625,1675.7421875,18.21652264
+standard,tcp16,Forward 16,6,5,steal_pct,0.0,0.09889418,0.09889418,
+standard,tcp16,Forward 16,6,5,min_gbps,358.79225397,384.93263661,26.14038264,7.2856597
+standard,tcp16,Forward 16,6,5,max_gbps,419.06452271,407.35654552,-11.70797719,-2.7938364
+standard,tcp16,Forward 16,6,5,min_retries,0.0,1.0,1.0,
+standard,tcp16,Forward 16,6,5,max_retries,155.0,8.0,-147.0,-94.83870968
+standard,udp2,UDP 2,3,3,received_gbps,0.19999157,0.1999715,-2.007e-05,-0.01003542
+standard,udp2,UDP 2,3,3,cpu_cores,0.5542629,0.55437578,0.00011288,0.02036579
+standard,udp2,UDP 2,3,3,rss_mib,6.29296875,6.3046875,0.01171875,0.18621974
+standard,udp2,UDP 2,3,3,gbps_per_core,0.36082438,0.36069899,-0.00012539,-0.03475098
+standard,udp2,UDP 2,3,3,udp_lost,4.0,12.0,8.0,200.0
+standard,udp2,UDP 2,3,3,udp_worst_loss_pct,0.00767931,0.02303351,0.0153542,199.94244275
+standard,udp2,UDP 2,3,3,sample_count,30.0,30.0,0.0,0.0
+standard,udp2,UDP 2,3,3,window_s,4.59976,4.599768,8e-06,0.00017392
+standard,udp2,UDP 2,3,3,lo_drops,0.0,0.0,0.0,
+standard,udp2,UDP 2,3,3,nic_rx_mbps,0.358559,0.0,-0.358559,-100.0
+standard,udp2,UDP 2,3,3,nic_tx_mbps,0.115585,0.0,-0.115585,-100.0
+standard,udp2,UDP 2,3,3,nic_drops,0.0,0.0,0.0,
+standard,udp2,UDP 2,3,3,disk_read_mib_s,0.000849,0.0,-0.000849,-100.0
+standard,udp2,UDP 2,3,3,disk_write_mib_s,0.168147,0.002548,-0.165599,-98.48465926
+standard,udp2,UDP 2,3,3,disk_busy_pct,0.086961,0.021738,-0.065223,-75.00258737
+standard,udp2,UDP 2,3,3,process_write_mib_s,0.0,0.0,0.0,
+standard,udp2,UDP 2,3,3,guest_cpu_pct,3.41074,1.962574,-1.448166,-42.45899717
+standard,udp2,UDP 2,3,3,min_available_mib,9173.980469,10876.351563,1702.371094,18.55651535
+standard,udp2,UDP 2,3,3,steal_pct,0.0,0.00912076,0.00912076,
+standard,udp2,UDP 2,3,3,min_gbps,0.19998904,0.19996278,-2.626e-05,-0.01313072
+standard,udp2,UDP 2,3,3,max_gbps,0.19999331,0.19998096,-1.235e-05,-0.00617521
+standard,udp8,UDP 8,3,3,received_gbps,0.20002282,0.19997095,-5.187e-05,-0.02593204
+standard,udp8,UDP 8,3,3,cpu_cores,0.24563792,0.49776004,0.25212212,102.63973901
+standard,udp8,UDP 8,3,3,rss_mib,6.3125,6.31640625,0.00390625,0.06188119
+standard,udp8,UDP 8,3,3,gbps_per_core,0.81429945,0.40171833,-0.41258112,-50.66700217
+standard,udp8,UDP 8,3,3,udp_lost,0.0,16.0,16.0,
+standard,udp8,UDP 8,3,3,udp_worst_loss_pct,0.0,0.03070782,0.03070782,
+standard,udp8,UDP 8,3,3,sample_count,30.0,30.0,0.0,0.0
+standard,udp8,UDP 8,3,3,window_s,4.600267,4.599997,-0.00027,-0.00586922
+standard,udp8,UDP 8,3,3,lo_drops,0.0,0.0,0.0,
+standard,udp8,UDP 8,3,3,nic_rx_mbps,0.807158,0.0,-0.807158,-100.0
+standard,udp8,UDP 8,3,3,nic_tx_mbps,0.237816,0.0,-0.237816,-100.0
+standard,udp8,UDP 8,3,3,nic_drops,0.0,0.0,0.0,
+standard,udp8,UDP 8,3,3,disk_read_mib_s,0.0,0.0,0.0,
+standard,udp8,UDP 8,3,3,disk_write_mib_s,0.622502,0.002548,-0.619954,-99.59068405
+standard,udp8,UDP 8,3,3,disk_busy_pct,0.260828,0.0,-0.260828,-100.0
+standard,udp8,UDP 8,3,3,process_write_mib_s,0.0,0.0,0.0,
+standard,udp8,UDP 8,3,3,guest_cpu_pct,2.264698,1.966318,-0.29838,-13.17526664
+standard,udp8,UDP 8,3,3,min_available_mib,9145.6875,10878.113281,1732.425781,18.94254293
+standard,udp8,UDP 8,3,3,steal_pct,0.0,0.01818678,0.01818678,
+standard,udp8,UDP 8,3,3,min_gbps,0.19998864,0.19995933,-2.931e-05,-0.01465583
+standard,udp8,UDP 8,3,3,max_gbps,0.20002366,0.19997767,-4.599e-05,-0.02299228
+standard,udp16,UDP 16,3,3,received_gbps,0.20007417,0.19997037,-0.0001038,-0.05188076
+standard,udp16,UDP 16,3,3,cpu_cores,0.19778793,0.43037239,0.23258446,117.59284806
+standard,udp16,UDP 16,3,3,rss_mib,6.34765625,6.3515625,0.00390625,0.06153846
+standard,udp16,UDP 16,3,3,gbps_per_core,1.01157935,0.46464497,-0.54693438,-54.06737296
+standard,udp16,UDP 16,3,3,udp_lost,0.0,21.0,21.0,
+standard,udp16,UDP 16,3,3,udp_worst_loss_pct,0.0,0.04029782,0.04029782,
+standard,udp16,UDP 16,3,3,sample_count,30.0,30.0,0.0,0.0
+standard,udp16,UDP 16,3,3,window_s,4.600397,4.600656,0.000259,0.00562995
+standard,udp16,UDP 16,3,3,lo_drops,0.0,0.0,0.0,
+standard,udp16,UDP 16,3,3,nic_rx_mbps,0.357131,0.0,-0.357131,-100.0
+standard,udp16,UDP 16,3,3,nic_tx_mbps,0.251064,0.0,-0.251064,-100.0
+standard,udp16,UDP 16,3,3,nic_drops,0.0,0.0,0.0,
+standard,udp16,UDP 16,3,3,disk_read_mib_s,0.086618,0.0,-0.086618,-100.0
+standard,udp16,UDP 16,3,3,disk_write_mib_s,0.12141,0.007643,-0.113767,-93.70480191
+standard,udp16,UDP 16,3,3,disk_busy_pct,0.695662,0.043472,-0.65219,-93.75098827
+standard,udp16,UDP 16,3,3,process_write_mib_s,0.0,0.0,0.0,
+standard,udp16,UDP 16,3,3,guest_cpu_pct,4.271266,1.671056,-2.60021,-60.87679859
+standard,udp16,UDP 16,3,3,min_available_mib,9116.3125,10878.355469,1762.042969,19.32846169
+standard,udp16,UDP 16,3,3,steal_pct,0.0,0.00908843,0.00908843,
+standard,udp16,UDP 16,3,3,min_gbps,0.20007164,0.19995158,-0.00012006,-0.0600085
+standard,udp16,UDP 16,3,3,max_gbps,0.20007818,0.19997427,-0.00010391,-0.0519347
+extended,udp128,UDP 128,3,3,received_gbps,0.20001623,0.19997069,-4.554e-05,-0.02276815
+extended,udp128,UDP 128,3,3,cpu_cores,0.1891287,0.40659769,0.21746899,114.98465859
+extended,udp128,UDP 128,3,3,rss_mib,6.83984375,6.84765625,0.0078125,0.11422045
+extended,udp128,UDP 128,3,3,gbps_per_core,1.05756353,0.49176925,-0.56579428,-53.49979117
+extended,udp128,UDP 128,3,3,udp_lost,0.0,128.0,128.0,
+extended,udp128,UDP 128,3,3,udp_worst_loss_pct,0.0,0.24509804,0.24509804,
+extended,udp128,UDP 128,3,3,sample_count,30.0,30.0,0.0,0.0
+extended,udp128,UDP 128,3,3,window_s,4.600042,4.599784,-0.000258,-0.00560864
+extended,udp128,UDP 128,3,3,lo_drops,0.0,0.0,0.0,
+extended,udp128,UDP 128,3,3,nic_rx_mbps,0.137293,0.0,-0.137293,-100.0
+extended,udp128,UDP 128,3,3,nic_tx_mbps,0.079097,0.0,-0.079097,-100.0
+extended,udp128,UDP 128,3,3,nic_drops,0.0,0.0,0.0,
+extended,udp128,UDP 128,3,3,disk_read_mib_s,0.030567,0.0,-0.030567,-100.0
+extended,udp128,UDP 128,3,3,disk_write_mib_s,0.11806,0.006795,-0.111265,-94.24445197
+extended,udp128,UDP 128,3,3,disk_busy_pct,0.0,0.04348,0.04348,
+extended,udp128,UDP 128,3,3,process_write_mib_s,0.0,0.0,0.0,
+extended,udp128,UDP 128,3,3,guest_cpu_pct,1.437483,1.805808,0.368325,25.62291171
+extended,udp128,UDP 128,3,3,min_available_mib,9297.667969,10871.433594,1573.765625,16.92645543
+extended,udp128,UDP 128,3,3,steal_pct,0.0,0.0,0.0,
+extended,udp128,UDP 128,3,3,min_gbps,0.20001561,0.19995224,-6.337e-05,-0.03168253
+extended,udp128,UDP 128,3,3,max_gbps,0.20001751,0.20014969,0.00013218,0.06608421
+wide,udp256,UDP 256,3,3,received_gbps,0.20048862,0.20041431,-7.431e-05,-0.03706445
+wide,udp256,UDP 256,3,3,cpu_cores,0.18911074,0.40216844,0.2130577,112.66292967
+wide,udp256,UDP 256,3,3,rss_mib,6.77734375,6.78125,0.00390625,0.05763689
+wide,udp256,UDP 256,3,3,gbps_per_core,1.06016517,0.49833426,-0.56183091,-52.99465837
+wide,udp256,UDP 256,3,3,socket_peak_sum_mib,4.0,4.0,0.0,0.0
+wide,udp256,UDP 256,3,3,udp_lost,0.0,0.0,0.0,
+wide,udp256,UDP 256,3,3,udp_worst_loss_pct,0.0,0.0,0.0,
+wide,udp256,UDP 256,3,3,sample_count,30.0,30.0,0.0,0.0
+wide,udp256,UDP 256,3,3,window_s,4.600214,4.600063,-0.000151,-0.00328246
+wide,udp256,UDP 256,3,3,lo_drops,0.0,0.0,0.0,
+wide,udp256,UDP 256,3,3,nic_rx_mbps,0.500038,0.0,-0.500038,-100.0
+wide,udp256,UDP 256,3,3,nic_tx_mbps,0.093401,0.0,-0.093401,-100.0
+wide,udp256,UDP 256,3,3,nic_drops,0.0,0.0,0.0,
+wide,udp256,UDP 256,3,3,disk_read_mib_s,0.025473,0.0,-0.025473,-100.0
+wide,udp256,UDP 256,3,3,disk_write_mib_s,0.413534,0.005945,-0.407589,-98.56239148
+wide,udp256,UDP 256,3,3,disk_busy_pct,0.08696,0.021739,-0.065221,-75.00114995
+wide,udp256,UDP 256,3,3,process_write_mib_s,0.0,0.0,0.0,
+wide,udp256,UDP 256,3,3,guest_cpu_pct,1.558959,1.80417,0.245211,15.72915003
+wide,udp256,UDP 256,3,3,min_available_mib,9309.226563,10853.792969,1544.566406,16.59178016
+wide,udp256,UDP 256,3,3,steal_pct,0.0,0.0,0.0,
+wide,udp256,UDP 256,3,3,min_gbps,0.20047967,0.20038443,-9.524e-05,-0.04750606
+wide,udp256,UDP 256,3,3,max_gbps,0.20049411,0.2004157,-7.841e-05,-0.03910838
+wide,udp512,UDP 512,3,3,received_gbps,0.20045359,0.20031304,-0.00014055,-0.07011598
+wide,udp512,UDP 512,3,3,cpu_cores,0.19781069,0.40208106,0.20427037,103.26558691
+wide,udp512,UDP 512,3,3,rss_mib,7.2265625,7.234375,0.0078125,0.10810811
+wide,udp512,UDP 512,3,3,gbps_per_core,1.01336079,0.49823149,-0.5151293,-50.83375093
+wide,udp512,UDP 512,3,3,socket_peak_sum_mib,8.0,8.0,0.0,0.0
+wide,udp512,UDP 512,3,3,udp_lost,0.0,0.0,0.0,
+wide,udp512,UDP 512,3,3,udp_worst_loss_pct,0.0,0.0,0.0,
+wide,udp512,UDP 512,3,3,sample_count,30.0,31.0,1.0,3.33333333
+wide,udp512,UDP 512,3,3,window_s,4.59973,4.799368,0.199638,4.34021127
+wide,udp512,UDP 512,3,3,lo_drops,0.0,0.0,0.0,
+wide,udp512,UDP 512,3,3,nic_rx_mbps,0.543126,0.0,-0.543126,-100.0
+wide,udp512,UDP 512,3,3,nic_tx_mbps,0.093479,0.0,-0.093479,-100.0
+wide,udp512,UDP 512,3,3,nic_drops,0.0,0.0,0.0,
+wide,udp512,UDP 512,3,3,disk_read_mib_s,0.0,0.0,0.0,
+wide,udp512,UDP 512,3,3,disk_write_mib_s,0.418675,0.011395,-0.40728,-97.2783185
+wide,udp512,UDP 512,3,3,disk_busy_pct,0.0,0.021739,0.021739,
+wide,udp512,UDP 512,3,3,process_write_mib_s,0.0,0.0,0.0,
+wide,udp512,UDP 512,3,3,guest_cpu_pct,1.113727,1.711406,0.597679,53.66476704
+wide,udp512,UDP 512,3,3,min_available_mib,9301.097656,10848.296875,1547.199219,16.6345874
+wide,udp512,UDP 512,3,3,steal_pct,0.0,0.0,0.0,
+wide,udp512,UDP 512,3,3,min_gbps,0.20044823,0.20026813,-0.0001801,-0.08984864
+wide,udp512,UDP 512,3,3,max_gbps,0.20045475,0.20032944,-0.00012531,-0.06251286
+wide,udp1024,UDP 1024,3,3,received_gbps,0.20040969,0.20006214,-0.00034755,-0.17341976
+wide,udp1024,UDP 1024,3,3,cpu_cores,0.19399962,0.33402318,0.14002356,72.17723416
+wide,udp1024,UDP 1024,3,3,rss_mib,8.1484375,8.16015625,0.01171875,0.14381592
+wide,udp1024,UDP 1024,3,3,gbps_per_core,1.03301535,0.59900999,-0.43400536,-42.01344733
+wide,udp1024,UDP 1024,3,3,socket_peak_sum_mib,16.0,16.0,0.0,0.0
+wide,udp1024,UDP 1024,3,3,udp_lost,0.0,1024.0,1024.0,
+wide,udp1024,UDP 1024,3,3,udp_worst_loss_pct,0.0,1.92307692,1.92307692,
+wide,udp1024,UDP 1024,3,3,sample_count,32.0,32.0,0.0,0.0
+wide,udp1024,UDP 1024,3,3,window_s,5.00001,4.999951,-5.9e-05,-0.00118
+wide,udp1024,UDP 1024,3,3,lo_drops,0.0,0.0,0.0,
+wide,udp1024,UDP 1024,3,3,nic_rx_mbps,0.843181,0.0,-0.843181,-100.0
+wide,udp1024,UDP 1024,3,3,nic_tx_mbps,0.098969,0.0,-0.098969,-100.0
+wide,udp1024,UDP 1024,3,3,nic_drops,0.0,0.0,0.0,
+wide,udp1024,UDP 1024,3,3,disk_read_mib_s,0.012498,0.0,-0.012498,-100.0
+wide,udp1024,UDP 1024,3,3,disk_write_mib_s,0.427343,0.009375,-0.417968,-97.80621187
+wide,udp1024,UDP 1024,3,3,disk_busy_pct,0.07999,0.02,-0.05999,-74.99687461
+wide,udp1024,UDP 1024,3,3,process_write_mib_s,0.0,0.0,0.0,
+wide,udp1024,UDP 1024,3,3,guest_cpu_pct,1.806527,1.40939,-0.397137,-21.98345223
+wide,udp1024,UDP 1024,3,3,min_available_mib,9276.289063,10821.945313,1545.65625,16.66244162
+wide,udp1024,UDP 1024,3,3,steal_pct,0.0,0.0,0.0,
+wide,udp1024,UDP 1024,3,3,min_gbps,0.20040459,0.20003933,-0.00036526,-0.18226129
+wide,udp1024,UDP 1024,3,3,max_gbps,0.20040996,0.20008322,-0.00032674,-0.16303581
+extended,paced,Paced,3,3,received_gbps,1.99974133,1.99767614,-0.00206519,-0.10327286
+extended,paced,Paced,3,3,cpu_cores,1.75672652,1.64130669,-0.11541983,-6.57016495
+extended,paced,Paced,3,3,rss_mib,6.296875,6.3046875,0.0078125,0.12406948
+extended,paced,Paced,3,3,gbps_per_core,1.13325676,1.21614157,0.08288481,7.31385975
+extended,paced,Paced,3,3,udp_lost,43.0,1319.0,1276.0,2967.44186047
+extended,paced,Paced,3,3,udp_worst_loss_pct,0.0082557,0.25322871,0.24497301,2967.31967005
+extended,paced,Paced,3,3,sample_count,30.0,30.0,0.0,0.0
+extended,paced,Paced,3,3,window_s,4.600365,4.599993,-0.000372,-0.00808631
+extended,paced,Paced,3,3,lo_drops,0.0,0.0,0.0,
+extended,paced,Paced,3,3,nic_rx_mbps,0.13742,0.0,-0.13742,-100.0
+extended,paced,Paced,3,3,nic_tx_mbps,0.103555,0.0,-0.103555,-100.0
+extended,paced,Paced,3,3,nic_drops,0.0,0.0,0.0,
+extended,paced,Paced,3,3,disk_read_mib_s,0.0,0.0,0.0,
+extended,paced,Paced,3,3,disk_write_mib_s,0.017835,0.005095,-0.01274,-71.43257639
+extended,paced,Paced,3,3,disk_busy_pct,0.0,0.021738,0.021738,
+extended,paced,Paced,3,3,process_write_mib_s,0.0,0.0,0.0,
+extended,paced,Paced,3,3,guest_cpu_pct,8.639541,7.895917,-0.743624,-8.60721652
+extended,paced,Paced,3,3,min_available_mib,9322.714844,10870.125,1547.410156,16.59827831
+extended,paced,Paced,3,3,steal_pct,0.0,0.0,0.0,
+extended,paced,Paced,3,3,min_gbps,1.99082221,1.99606131,0.0052391,0.26316263
+extended,paced,Paced,3,3,max_gbps,1.9997716,1.99807039,-0.00170121,-0.08507022
+extended,gsro,GSO + GRO,3,3,received_gbps,1.9998769,1.99967878,-0.00019812,-0.00990661
+extended,gsro,GSO + GRO,3,3,cpu_cores,0.43041601,0.49350991,0.0630939,14.6588181
+extended,gsro,GSO + GRO,3,3,rss_mib,6.41796875,6.42578125,0.0078125,0.12172855
+extended,gsro,GSO + GRO,3,3,gbps_per_core,4.64624171,4.05203453,-0.59420718,-12.78898553
+extended,gsro,GSO + GRO,3,3,udp_lost,52.0,104.0,52.0,100.0
+extended,gsro,GSO + GRO,3,3,udp_worst_loss_pct,0.00998303,0.01996307,0.00998004,99.97004917
+extended,gsro,GSO + GRO,3,3,sample_count,30.0,30.0,0.0,0.0
+extended,gsro,GSO + GRO,3,3,window_s,4.599931,4.599705,-0.000226,-0.00491312
+extended,gsro,GSO + GRO,3,3,lo_drops,0.0,0.0,0.0,
+extended,gsro,GSO + GRO,3,3,nic_rx_mbps,0.168874,0.0,-0.168874,-100.0
+extended,gsro,GSO + GRO,3,3,nic_tx_mbps,0.09241,0.0,-0.09241,-100.0
+extended,gsro,GSO + GRO,3,3,nic_drops,0.0,0.0,0.0,
+extended,gsro,GSO + GRO,3,3,disk_read_mib_s,0.0,0.0,0.0,
+extended,gsro,GSO + GRO,3,3,disk_write_mib_s,1.013942,0.007643,-1.006299,-99.24620935
+extended,gsro,GSO + GRO,3,3,disk_busy_pct,0.347862,0.021741,-0.326121,-93.7501078
+extended,gsro,GSO + GRO,3,3,process_write_mib_s,0.0,0.0,0.0,
+extended,gsro,GSO + GRO,3,3,guest_cpu_pct,0.608688,0.194408,-0.41428,-68.06114134
+extended,gsro,GSO + GRO,3,3,min_available_mib,9291.910156,10869.289063,1577.378907,16.97583038
+extended,gsro,GSO + GRO,3,3,steal_pct,0.0,0.00925754,0.00925754,
+extended,gsro,GSO + GRO,3,3,min_gbps,1.99981681,1.99966859,-0.00014822,-0.00741168
+extended,gsro,GSO + GRO,3,3,max_gbps,1.99987864,1.99971921,-0.00015943,-0.00797198
+extended,sctp2,SCTP,3,3,received_gbps,2.78903586,3.30363047,0.51459461,18.45062724
+extended,sctp2,SCTP,3,3,cpu_cores,0.96098238,0.59794375,-0.36303863,-37.7778654
+extended,sctp2,SCTP,3,3,rss_mib,6.3046875,6.3125,0.0078125,0.12391574
+extended,sctp2,SCTP,3,3,gbps_per_core,2.90227574,5.28989811,2.38762237,82.26724763
+extended,sctp2,SCTP,3,3,sample_count,30.0,30.0,0.0,0.0
+extended,sctp2,SCTP,3,3,window_s,4.599986,4.59963,-0.000356,-0.00773915
+extended,sctp2,SCTP,3,3,lo_drops,0.0,0.0,0.0,
+extended,sctp2,SCTP,3,3,nic_rx_mbps,0.512916,0.0,-0.512916,-100.0
+extended,sctp2,SCTP,3,3,nic_tx_mbps,0.155493,0.0,-0.155493,-100.0
+extended,sctp2,SCTP,3,3,nic_drops,0.0,0.0,0.0,
+extended,sctp2,SCTP,3,3,disk_read_mib_s,0.095109,0.0,-0.095109,-100.0
+extended,sctp2,SCTP,3,3,disk_write_mib_s,0.165592,0.005943,-0.159649,-96.41105851
+extended,sctp2,SCTP,3,3,disk_busy_pct,0.086953,0.021735,-0.065218,-75.00373765
+extended,sctp2,SCTP,3,3,process_write_mib_s,0.0,0.0,0.0,
+extended,sctp2,SCTP,3,3,guest_cpu_pct,6.148576,2.452539,-3.696037,-60.11208124
+extended,sctp2,SCTP,3,3,min_available_mib,9294.320313,10876.023438,1581.703125,17.01795367
+extended,sctp2,SCTP,3,3,steal_pct,0.0,0.00907606,0.00907606,
+extended,sctp2,SCTP,3,3,min_gbps,2.55041801,1.81877088,-0.73164713,-28.68734173
+extended,sctp2,SCTP,3,3,max_gbps,3.80635846,3.8747333,0.06837484,1.79633213
+control,tcp1,Copy Up 1,3,3,received_gbps,33.23453258,25.71138158,-7.523151,-22.63654824
+control,tcp1,Copy Up 1,3,3,cpu_cores,1.40661628,1.58034958,0.1737333,12.35115095
+control,tcp1,Copy Up 1,3,3,rss_mib,6.78125,6.77734375,-0.00390625,-0.05760369
+control,tcp1,Copy Up 1,3,3,gbps_per_core,23.59288262,16.26942667,-7.32345595,-31.04095446
+control,tcp1,Copy Up 1,3,3,tcp_retransmits,0.0,0.0,0.0,
+control,tcp1,Copy Up 1,3,3,tcp_retx_per_tib,0.0,0.0,0.0,
+control,tcp1,Copy Up 1,3,3,tcp_retransmitted_bytes,0.0,0.0,0.0,
+control,tcp1,Copy Up 1,3,3,dsack_dups,0.0,0.0,0.0,
+control,tcp1,Copy Up 1,3,3,out_of_order,4.0,0.0,-4.0,-100.0
+control,tcp1,Copy Up 1,3,3,sample_count,30.0,30.0,0.0,0.0
+control,tcp1,Copy Up 1,3,3,window_s,4.600023,4.600248,0.000225,0.00489128
+control,tcp1,Copy Up 1,3,3,lo_drops,0.0,0.0,0.0,
+control,tcp1,Copy Up 1,3,3,nic_rx_mbps,0.254383,0.0,-0.254383,-100.0
+control,tcp1,Copy Up 1,3,3,nic_tx_mbps,0.088417,0.0,-0.088417,-100.0
+control,tcp1,Copy Up 1,3,3,nic_drops,0.0,0.0,0.0,
+control,tcp1,Copy Up 1,3,3,disk_read_mib_s,0.0,0.0,0.0,
+control,tcp1,Copy Up 1,3,3,disk_write_mib_s,0.057743,0.002547,-0.055196,-95.58907573
+control,tcp1,Copy Up 1,3,3,disk_busy_pct,0.086955,0.021738,-0.065217,-75.00086252
+control,tcp1,Copy Up 1,3,3,process_write_mib_s,0.0,0.0,0.0,
+control,tcp1,Copy Up 1,3,3,guest_cpu_pct,6.845856,6.582531,-0.263325,-3.84648757
+control,tcp1,Copy Up 1,3,3,min_available_mib,9141.199219,10891.167969,1749.96875,19.14375464
+control,tcp1,Copy Up 1,3,3,steal_pct,0.0,0.00907029,0.00907029,
+control,tcp1,Copy Up 1,3,3,min_gbps,32.428342,25.25688205,-7.17145995,-22.11479067
+control,tcp1,Copy Up 1,3,3,max_gbps,34.56907498,26.2636839,-8.30539108,-24.02549413
+control,tcp1,Copy Up 1,3,3,min_retries,0.0,0.0,0.0,
+control,tcp1,Copy Up 1,3,3,max_retries,0.0,0.0,0.0,
+control,tcp4,Copy Up 4,3,3,received_gbps,101.33857813,121.06039836,19.72182023,19.46131532
+control,tcp4,Copy Up 4,3,3,cpu_cores,5.91750799,6.30047647,0.38296848,6.47178645
+control,tcp4,Copy Up 4,3,3,rss_mib,7.328125,7.30859375,-0.01953125,-0.26652452
+control,tcp4,Copy Up 4,3,3,gbps_per_core,16.9934928,19.52057964,2.52708684,14.87090894
+control,tcp4,Copy Up 4,3,3,tcp_retransmits,2.0,0.0,-2.0,-100.0
+control,tcp4,Copy Up 4,3,3,tcp_retx_per_tib,39.69222412,0.0,-39.69222412,-100.0
+control,tcp4,Copy Up 4,3,3,tcp_retransmitted_bytes,318.0,0.0,-318.0,-100.0
+control,tcp4,Copy Up 4,3,3,dsack_dups,2.0,0.0,-2.0,-100.0
+control,tcp4,Copy Up 4,3,3,out_of_order,11.0,2.0,-9.0,-81.81818182
+control,tcp4,Copy Up 4,3,3,sample_count,30.0,30.0,0.0,0.0
+control,tcp4,Copy Up 4,3,3,window_s,4.599909,4.599787,-0.000122,-0.00265223
+control,tcp4,Copy Up 4,3,3,lo_drops,0.0,0.0,0.0,
+control,tcp4,Copy Up 4,3,3,nic_rx_mbps,0.48195,0.0,-0.48195,-100.0
+control,tcp4,Copy Up 4,3,3,nic_tx_mbps,0.132251,0.0,-0.132251,-100.0
+control,tcp4,Copy Up 4,3,3,nic_drops,0.0,0.0,0.0,
+control,tcp4,Copy Up 4,3,3,disk_read_mib_s,0.008492,0.0,-0.008492,-100.0
+control,tcp4,Copy Up 4,3,3,disk_write_mib_s,0.715868,0.002548,-0.71332,-99.64406846
+control,tcp4,Copy Up 4,3,3,disk_busy_pct,0.260875,0.021737,-0.239138,-91.66765692
+control,tcp4,Copy Up 4,3,3,process_write_mib_s,0.0,0.0,0.0,
+control,tcp4,Copy Up 4,3,3,guest_cpu_pct,25.641259,26.245333,0.604074,2.35586716
+control,tcp4,Copy Up 4,3,3,min_available_mib,9166.429688,10888.386719,1721.957031,18.78547144
+control,tcp4,Copy Up 4,3,3,steal_pct,0.0,0.01819836,0.01819836,
+control,tcp4,Copy Up 4,3,3,min_gbps,91.09159136,112.02992358,20.93833222,22.98602089
+control,tcp4,Copy Up 4,3,3,max_gbps,104.42660393,123.50246476,19.07586083,18.26724236
+control,tcp4,Copy Up 4,3,3,min_retries,0.0,0.0,0.0,
+control,tcp4,Copy Up 4,3,3,max_retries,3.0,3.0,0.0,0.0
+control,tcp8,Copy Up 8,3,3,received_gbps,141.50063769,231.40015387,89.89951618,63.53294066
+control,tcp8,Copy Up 8,3,3,cpu_cores,11.74435941,12.49052608,0.74616667,6.35340459
+control,tcp8,Copy Up 8,3,3,rss_mib,8.08984375,8.0390625,-0.05078125,-0.62771608
+control,tcp8,Copy Up 8,3,3,gbps_per_core,12.04839129,18.55853138,6.51014009,54.03327244
+control,tcp8,Copy Up 8,3,3,tcp_retransmits,6.0,0.0,-6.0,-100.0
+control,tcp8,Copy Up 8,3,3,tcp_retx_per_tib,76.32973612,0.0,-76.32973612,-100.0
+control,tcp8,Copy Up 8,3,3,tcp_retransmitted_bytes,262674.0,0.0,-262674.0,-100.0
+control,tcp8,Copy Up 8,3,3,dsack_dups,5.0,0.0,-5.0,-100.0
+control,tcp8,Copy Up 8,3,3,out_of_order,8.0,1.0,-7.0,-87.5
+control,tcp8,Copy Up 8,3,3,sample_count,30.0,30.0,0.0,0.0
+control,tcp8,Copy Up 8,3,3,window_s,4.600204,4.600179,-2.5e-05,-0.00054345
+control,tcp8,Copy Up 8,3,3,lo_drops,0.0,0.0,0.0,
+control,tcp8,Copy Up 8,3,3,nic_rx_mbps,0.475614,0.0,-0.475614,-100.0
+control,tcp8,Copy Up 8,3,3,nic_tx_mbps,0.091891,0.0,-0.091891,-100.0
+control,tcp8,Copy Up 8,3,3,nic_drops,0.0,0.0,0.0,
+control,tcp8,Copy Up 8,3,3,disk_read_mib_s,0.014436,0.0,-0.014436,-100.0
+control,tcp8,Copy Up 8,3,3,disk_write_mib_s,0.579997,0.002547,-0.57745,-99.5608598
+control,tcp8,Copy Up 8,3,3,disk_busy_pct,0.347829,0.021738,-0.326091,-93.75037734
+control,tcp8,Copy Up 8,3,3,process_write_mib_s,0.0,0.0,0.0,
+control,tcp8,Copy Up 8,3,3,guest_cpu_pct,51.865672,52.362637,0.496965,0.95817712
+control,tcp8,Copy Up 8,3,3,min_available_mib,9248.210938,10900.164063,1651.953125,17.86240751
+control,tcp8,Copy Up 8,3,3,steal_pct,0.0,0.04565793,0.04565793,
+control,tcp8,Copy Up 8,3,3,min_gbps,136.47865913,229.38428053,92.9056214,68.07336912
+control,tcp8,Copy Up 8,3,3,max_gbps,156.27172375,233.51120196,77.23947821,49.4263942
+control,tcp8,Copy Up 8,3,3,min_retries,1.0,0.0,-1.0,-100.0
+control,tcp8,Copy Up 8,3,3,max_retries,7.0,1.0,-6.0,-85.71428571
+control,tcp16,Copy Up 16,3,3,received_gbps,265.74414332,346.70023149,80.95608817,30.46392186
+control,tcp16,Copy Up 16,3,3,cpu_cores,19.389554,20.6328147,1.2432607,6.41201288
+control,tcp16,Copy Up 16,3,3,rss_mib,9.4921875,9.46484375,-0.02734375,-0.28806584
+control,tcp16,Copy Up 16,3,3,gbps_per_core,13.84492023,16.7936636,2.94874337,21.29837746
+control,tcp16,Copy Up 16,3,3,tcp_retransmits,15.0,0.0,-15.0,-100.0
+control,tcp16,Copy Up 16,3,3,tcp_retx_per_tib,99.64263381,0.0,-99.64263381,-100.0
+control,tcp16,Copy Up 16,3,3,tcp_retransmitted_bytes,265324.0,0.0,-265324.0,-100.0
+control,tcp16,Copy Up 16,3,3,dsack_dups,15.0,0.0,-15.0,-100.0
+control,tcp16,Copy Up 16,3,3,out_of_order,73.0,0.0,-73.0,-100.0
+control,tcp16,Copy Up 16,3,3,sample_count,30.0,30.0,0.0,0.0
+control,tcp16,Copy Up 16,3,3,window_s,4.5999,4.599727,-0.000173,-0.00376095
+control,tcp16,Copy Up 16,3,3,lo_drops,0.0,0.0,0.0,
+control,tcp16,Copy Up 16,3,3,nic_rx_mbps,0.652141,0.0,-0.652141,-100.0
+control,tcp16,Copy Up 16,3,3,nic_tx_mbps,0.195373,0.0,-0.195373,-100.0
+control,tcp16,Copy Up 16,3,3,nic_drops,0.0,0.0,0.0,
+control,tcp16,Copy Up 16,3,3,disk_read_mib_s,0.00085,0.0,-0.00085,-100.0
+control,tcp16,Copy Up 16,3,3,disk_write_mib_s,0.736906,0.010191,-0.726715,-98.61705564
+control,tcp16,Copy Up 16,3,3,disk_busy_pct,0.348057,0.0,-0.348057,-100.0
+control,tcp16,Copy Up 16,3,3,process_write_mib_s,0.0,0.0,0.0,
+control,tcp16,Copy Up 16,3,3,guest_cpu_pct,83.702231,86.565812,2.863581,3.42115254
+control,tcp16,Copy Up 16,3,3,min_available_mib,9229.148438,10884.65625,1655.507812,17.93781759
+control,tcp16,Copy Up 16,3,3,steal_pct,0.0,0.15376266,0.15376266,
+control,tcp16,Copy Up 16,3,3,min_gbps,248.87107208,343.09846566,94.22739358,37.861931
+control,tcp16,Copy Up 16,3,3,max_gbps,268.44682839,349.45160233,81.00477394,30.17535146
+control,tcp16,Copy Up 16,3,3,min_retries,12.0,0.0,-12.0,-100.0
+control,tcp16,Copy Up 16,3,3,max_retries,24.0,0.0,-24.0,-100.0
+control,duplex4,Copy Both 4,3,3,received_gbps,147.53997659,226.36673164,78.82675505,53.42738753
+control,duplex4,Copy Both 4,3,3,cpu_cores,11.68388712,12.51961613,0.83572901,7.15283365
+control,duplex4,Copy Both 4,3,3,rss_mib,8.19921875,8.1484375,-0.05078125,-0.61934254
+control,duplex4,Copy Both 4,3,3,gbps_per_core,12.62764481,18.03739806,5.40975325,42.84055603
+control,duplex4,Copy Both 4,3,3,tcp_retransmits,2.0,0.0,-2.0,-100.0
+control,duplex4,Copy Both 4,3,3,tcp_retx_per_tib,24.1488075,0.0,-24.1488075,-100.0
+control,duplex4,Copy Both 4,3,3,tcp_retransmitted_bytes,424.0,0.0,-424.0,-100.0
+control,duplex4,Copy Both 4,3,3,dsack_dups,2.0,0.0,-2.0,-100.0
+control,duplex4,Copy Both 4,3,3,out_of_order,16.0,2.0,-14.0,-87.5
+control,duplex4,Copy Both 4,3,3,sample_count,30.0,30.0,0.0,0.0
+control,duplex4,Copy Both 4,3,3,window_s,4.599497,4.600053,0.000556,0.01208828
+control,duplex4,Copy Both 4,3,3,lo_drops,0.0,0.0,0.0,
+control,duplex4,Copy Both 4,3,3,nic_rx_mbps,0.346445,0.0,-0.346445,-100.0
+control,duplex4,Copy Both 4,3,3,nic_tx_mbps,0.104515,0.0,-0.104515,-100.0
+control,duplex4,Copy Both 4,3,3,nic_drops,0.0,0.0,0.0,
+control,duplex4,Copy Both 4,3,3,disk_read_mib_s,0.0,0.0,0.0,
+control,duplex4,Copy Both 4,3,3,disk_write_mib_s,0.603836,0.002548,-0.601288,-99.57803112
+control,duplex4,Copy Both 4,3,3,disk_busy_pct,0.086971,0.0,-0.086971,-100.0
+control,duplex4,Copy Both 4,3,3,process_write_mib_s,0.0,0.0,0.0,
+control,duplex4,Copy Both 4,3,3,guest_cpu_pct,49.823225,52.597995,2.77477,5.56923001
+control,duplex4,Copy Both 4,3,3,min_available_mib,9237.054688,10890.199219,1653.144531,17.89687933
+control,duplex4,Copy Both 4,3,3,steal_pct,0.0,0.02726281,0.02726281,
+control,duplex4,Copy Both 4,3,3,min_gbps,145.06315429,223.99544072,78.93228643,54.41236048
+control,duplex4,Copy Both 4,3,3,max_gbps,160.84783412,229.68610452,68.8382704,42.79713854
+control,duplex4,Copy Both 4,3,3,min_retries,1.0,0.0,-1.0,-100.0
+control,duplex4,Copy Both 4,3,3,max_retries,7.0,0.0,-7.0,-100.0
+control,duplex8,Copy Both 8,3,3,received_gbps,258.72409371,341.02799043,82.30389672,31.81145426
+control,duplex8,Copy Both 8,3,3,cpu_cores,19.52669956,20.61610981,1.08941025,5.57908031
+control,duplex8,Copy Both 8,3,3,rss_mib,9.61328125,9.58984375,-0.0234375,-0.24380333
+control,duplex8,Copy Both 8,3,3,gbps_per_core,13.28010091,16.54182062,3.26171971,24.56095576
+control,duplex8,Copy Both 8,3,3,tcp_retransmits,13.0,1.0,-12.0,-92.30769231
+control,duplex8,Copy Both 8,3,3,tcp_retx_per_tib,87.74633106,5.10187753,-82.64445353,-94.18565145
+control,duplex8,Copy Both 8,3,3,tcp_retransmitted_bytes,197827.0,106.0,-197721.0,-99.94641783
+control,duplex8,Copy Both 8,3,3,dsack_dups,13.0,0.0,-13.0,-100.0
+control,duplex8,Copy Both 8,3,3,out_of_order,45.0,2.0,-43.0,-95.55555556
+control,duplex8,Copy Both 8,3,3,sample_count,30.0,30.0,0.0,0.0
+control,duplex8,Copy Both 8,3,3,window_s,4.599856,4.600403,0.000547,0.01189168
+control,duplex8,Copy Both 8,3,3,lo_drops,0.0,0.0,0.0,
+control,duplex8,Copy Both 8,3,3,nic_rx_mbps,0.351108,0.0,-0.351108,-100.0
+control,duplex8,Copy Both 8,3,3,nic_tx_mbps,0.118649,0.0,-0.118649,-100.0
+control,duplex8,Copy Both 8,3,3,nic_drops,0.0,0.0,0.0,
+control,duplex8,Copy Both 8,3,3,disk_read_mib_s,0.0,0.0,0.0,
+control,duplex8,Copy Both 8,3,3,disk_write_mib_s,0.25395,0.003397,-0.250553,-98.66233511
+control,duplex8,Copy Both 8,3,3,disk_busy_pct,0.347885,0.021735,-0.32615,-93.75224571
+control,duplex8,Copy Both 8,3,3,process_write_mib_s,0.0,0.0,0.0,
+control,duplex8,Copy Both 8,3,3,guest_cpu_pct,84.275987,86.500953,2.224966,2.64009486
+control,duplex8,Copy Both 8,3,3,min_available_mib,9284.613281,10888.84375,1604.230469,17.27837682
+control,duplex8,Copy Both 8,3,3,steal_pct,0.0,0.19051075,0.19051075,
+control,duplex8,Copy Both 8,3,3,min_gbps,253.91429522,333.10592351,79.19162829,31.18832999
+control,duplex8,Copy Both 8,3,3,max_gbps,260.62310308,344.7092877,84.08618462,32.26351909
+control,duplex8,Copy Both 8,3,3,min_retries,12.0,0.0,-12.0,-100.0
+control,duplex8,Copy Both 8,3,3,max_retries,22.0,1.0,-21.0,-95.45454545
+control,duplex16,Copy Both 16,3,3,received_gbps,346.14372095,413.87273229,67.72901134,19.56673117
+control,duplex16,Copy Both 16,3,3,cpu_cores,23.25798167,23.98300941,0.72502774,3.11732871
+control,duplex16,Copy Both 16,3,3,rss_mib,12.5234375,12.5,-0.0234375,-0.1871491
+control,duplex16,Copy Both 16,3,3,gbps_per_core,14.88279275,17.26568856,2.38289581,16.01107971
+control,duplex16,Copy Both 16,3,3,tcp_retransmits,152.0,29.0,-123.0,-80.92105263
+control,duplex16,Copy Both 16,3,3,tcp_retx_per_tib,771.9940843,123.9417688,-648.0523155,-83.94524371
+control,duplex16,Copy Both 16,3,3,tcp_retransmitted_bytes,7338442.0,1703088.0,-5635354.0,-76.7922401
+control,duplex16,Copy Both 16,3,3,dsack_dups,152.0,26.0,-126.0,-82.89473684
+control,duplex16,Copy Both 16,3,3,out_of_order,17.0,0.0,-17.0,-100.0
+control,duplex16,Copy Both 16,3,3,sample_count,30.0,30.0,0.0,0.0
+control,duplex16,Copy Both 16,3,3,window_s,4.600854,4.599441,-0.001413,-0.03071169
+control,duplex16,Copy Both 16,3,3,lo_drops,0.0,0.0,0.0,
+control,duplex16,Copy Both 16,3,3,nic_rx_mbps,0.542113,0.0,-0.542113,-100.0
+control,duplex16,Copy Both 16,3,3,nic_tx_mbps,0.15141,0.0,-0.15141,-100.0
+control,duplex16,Copy Both 16,3,3,nic_drops,0.0,0.0,0.0,
+control,duplex16,Copy Both 16,3,3,disk_read_mib_s,0.0,0.0,0.0,
+control,duplex16,Copy Both 16,3,3,disk_write_mib_s,0.163013,0.004247,-0.158766,-97.39468631
+control,duplex16,Copy Both 16,3,3,disk_busy_pct,0.608506,0.021742,-0.586764,-96.42698675
+control,duplex16,Copy Both 16,3,3,process_write_mib_s,0.0,0.0,0.0,
+control,duplex16,Copy Both 16,3,3,guest_cpu_pct,99.788331,99.981882,0.193551,0.19396156
+control,duplex16,Copy Both 16,3,3,min_available_mib,9256.210938,10884.308594,1628.097656,17.58924539
+control,duplex16,Copy Both 16,3,3,steal_pct,0.0,0.01811594,0.01811594,
+control,duplex16,Copy Both 16,3,3,min_gbps,288.64175255,411.46782881,122.82607626,42.55312171
+control,duplex16,Copy Both 16,3,3,max_gbps,361.24987144,420.52151074,59.2716393,16.40738004
+control,duplex16,Copy Both 16,3,3,min_retries,136.0,25.0,-111.0,-81.61764706
+control,duplex16,Copy Both 16,3,3,max_retries,233.0,66.0,-167.0,-71.67381974
+manual-pool,duplex16,Pool 34,3,3,received_gbps,413.42503918,514.69454268,101.2695035,24.49525159
+manual-pool,duplex16,Pool 34,3,3,cpu_cores,23.14447603,23.98974579,0.84526976,3.65214472
+manual-pool,duplex16,Pool 34,3,3,rss_mib,12.328125,12.3046875,-0.0234375,-0.19011407
+manual-pool,duplex16,Pool 34,3,3,gbps_per_core,17.39289095,21.45477269,4.06188174,23.35368946
+manual-pool,duplex16,Pool 34,3,3,tcp_retransmits,103.0,58.0,-45.0,-43.68932039
+manual-pool,duplex16,Pool 34,3,3,tcp_retx_per_tib,438.22915953,198.24990073,-239.9792588,-54.76113435
+manual-pool,duplex16,Pool 34,3,3,tcp_retransmitted_bytes,210944.0,118784.0,-92160.0,-43.68932039
+manual-pool,duplex16,Pool 34,3,3,dsack_dups,103.0,58.0,-45.0,-43.68932039
+manual-pool,duplex16,Pool 34,3,3,out_of_order,0.0,0.0,0.0,
+manual-pool,duplex16,Pool 34,3,3,sample_count,30.0,30.0,0.0,0.0
+manual-pool,duplex16,Pool 34,3,3,window_s,4.600381,4.599882,-0.000499,-0.01084693
+manual-pool,duplex16,Pool 34,3,3,lo_drops,0.0,0.0,0.0,
+manual-pool,duplex16,Pool 34,3,3,nic_rx_mbps,0.624881,0.0,-0.624881,-100.0
+manual-pool,duplex16,Pool 34,3,3,nic_tx_mbps,0.226623,0.0,-0.226623,-100.0
+manual-pool,duplex16,Pool 34,3,3,nic_drops,0.0,0.0,0.0,
+manual-pool,duplex16,Pool 34,3,3,disk_read_mib_s,0.004244,0.0,-0.004244,-100.0
+manual-pool,duplex16,Pool 34,3,3,disk_write_mib_s,0.406807,0.002548,-0.404259,-99.37365876
+manual-pool,duplex16,Pool 34,3,3,disk_busy_pct,0.174297,0.0,-0.174297,-100.0
+manual-pool,duplex16,Pool 34,3,3,process_write_mib_s,0.0,0.0,0.0,
+manual-pool,duplex16,Pool 34,3,3,guest_cpu_pct,99.890029,99.981884,0.091855,0.09195613
+manual-pool,duplex16,Pool 34,3,3,min_available_mib,9259.054688,10890.539063,1631.484375,17.62042055
+manual-pool,duplex16,Pool 34,3,3,steal_pct,0.0,0.01811266,0.01811266,
+manual-pool,duplex16,Pool 34,3,3,min_gbps,368.50855388,497.31900004,128.81044616,34.95453357
+manual-pool,duplex16,Pool 34,3,3,max_gbps,414.46390929,522.3308354,107.86692611,26.02564993
+manual-pool,duplex16,Pool 34,3,3,min_retries,91.0,58.0,-33.0,-36.26373626
+manual-pool,duplex16,Pool 34,3,3,max_retries,166.0,69.0,-97.0,-58.43373494
+standard,file,File,1,1,received_gbps,0.04003711,0.04003166,-5.45e-06,-0.01361237
+standard,file,File,1,1,cpu_cores,0.01739478,0.03477745,0.01738267,99.93038141
+standard,file,File,1,1,rss_mib,6.30078125,6.30078125,0.0,0.0
+standard,file,File,1,1,gbps_per_core,2.30167343,1.15108108,-1.15059235,-49.98938316
+standard,file,File,1,1,tcp_retransmits,0.0,0.0,0.0,
+standard,file,File,1,1,tcp_retx_per_tib,0.0,0.0,0.0,
+standard,file,File,1,1,tcp_retransmitted_bytes,0.0,0.0,0.0,
+standard,file,File,1,1,dsack_dups,0.0,0.0,0.0,
+standard,file,File,1,1,out_of_order,0.0,0.0,0.0,
+standard,file,File,1,1,sample_count,30.0,30.0,0.0,0.0
+standard,file,File,1,1,window_s,4.599081,4.600683,0.001602,0.03483305
+standard,file,File,1,1,lo_drops,0.0,0.0,0.0,
+standard,file,File,1,1,nic_rx_mbps,0.447096,0.0,-0.447096,-100.0
+standard,file,File,1,1,nic_tx_mbps,0.203369,0.0,-0.203369,-100.0
+standard,file,File,1,1,nic_drops,0.0,0.0,0.0,
+standard,file,File,1,1,disk_read_mib_s,0.0,0.0,0.0,
+standard,file,File,1,1,disk_write_mib_s,4.867651,5.0519,0.184249,3.78517277
+standard,file,File,1,1,disk_busy_pct,0.869739,0.825964,-0.043775,-5.03311913
+standard,file,File,1,1,process_write_mib_s,4.769975,4.768314,-0.001661,-0.03482199
+standard,file,File,1,1,guest_cpu_pct,0.37168,0.163162,-0.208518,-56.10148515
+standard,file,File,1,1,min_available_mib,9042.78125,10879.8125,1837.03125,20.31489206
+standard,file,File,1,1,steal_pct,0.0,0.0,0.0,
+standard,file,File,1,1,min_gbps,0.04003711,0.04003166,-5.45e-06,-0.01361237
+standard,file,File,1,1,max_gbps,0.04003711,0.04003166,-5.45e-06,-0.01361237
+standard,file,File,1,1,min_retries,0.0,0.0,0.0,
+standard,file,File,1,1,max_retries,0.0,0.0,0.0,

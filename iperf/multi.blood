@@ -1,0 +1,215 @@
+namespace bloodyiperf
+
+// One listener serves control and data. Serialize just the registration
+// phase. Another client's 37-byte cookie can arrive between data sockets.
+linear struct WaitingPeer {
+    ctrl: std.os.Fd,
+    cookie: std.bytes.Bytes,
+}
+
+linear struct Admission {
+    auth: Verifier,
+    waiting: Vec<WaitingPeer>,
+    count: u64 = 0,
+    stopping: bool = false,
+}
+
+linear struct ClientJob {
+    ctrl: std.os.Fd,
+    cookie: std.bytes.Bytes,
+    params: Parameters,
+    streams: Vec<std.os.Fd>,
+    number: u64,
+}
+
+priv fn close_waiting(move waiting: Vec<WaitingPeer>) needs { std.sys.Net } {
+    for entry in move waiting {
+        let WaitingPeer { ctrl, .. } = move entry
+        std.sys.Net.close_quiet(move ctrl)
+    }
+}
+
+priv fn close_admission(move gate: std.sync.Mutex<Admission>) needs { std.sys.Net } {
+    let Admission { waiting, .. } = std.sync.Mutex.into_inner(move gate)
+    close_waiting(move waiting)
+}
+
+priv fn accept_data(c: Config, p: Parameters, listener: std.os.Fd, mut incoming: Reader, cookie: std.bytes.Bytes,
+    remote: std.sys.IpAddr, mut waiting: Vec<WaitingPeer>) -> std.os.Fd from {}
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc } fails { std.sys.IoError } {
+    let end = std.sys.Clock.now() + IDLE_NS
+    loop {
+        let fd = if p.sctp { accept_sctp(listener, mut incoming)? }
+            else { accept_stream(listener, mut incoming, end)? }
+        errdefer std.sys.Net.close_quiet(move fd)
+        let token = read_frame(fd, 37)?
+        if std.bytes.eq(cookie, token) && (c.clients == 0 || peer_ip(fd)? == remote) { return fd }
+        if c.clients == 0 { fail std.sys.io(.Invalid, "TCP data stream cookie") }
+        if waiting.len_linear() < c.clients {
+            waiting.push_linear(WaitingPeer { ctrl: move fd, cookie: token })
+        } else {
+            state(fd, ACCESS_DENIED) catch { std.sys.IoError { .. } => { std.sys.Net.close_quiet(move fd); continue } }
+            std.sys.Net.close_quiet(move fd)
+        }
+    }
+}
+
+priv fn admit(c: Config, mut gate: Admission, listener: std.os.Fd, addr: std.sys.SocketAddr, stop: std.os.BorrowedFd) -> ClientJob from {}
+    needs { Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc, std.sys.Stdio, std.sys.Fs }
+    fails { std.sys.IoError } {
+    if gate.stopping || (c.sessions > 0 && gate.count >= c.sessions) { fail std.sys.io(.NotFound, "admissions complete") }
+    let next = if !gate.waiting.is_empty_linear() {
+        gate.waiting.pop_linear() catch { _ => fail std.sys.io(.Invalid, "queued control connection") }
+    } else {
+        let deadline = if c.idle == 0 { 0 } else { std.sys.Clock.now() + c.idle * SECOND }
+        let pending = reader(listener)?
+        defer { let _ = try std.sys.Poll.close(mut pending.poll) }
+        std.sys.Poll.register_fd(mut pending.poll, stop, std.sys.Token { raw: 2 }, std.sys.Interest.of(.Readable))?
+        if !readable(mut pending, deadline)? {
+            gate.stopping = true
+            fail std.sys.io(.NotFound, "admissions complete")
+        }
+        for event in pending.events {
+            if event.token.raw == 2 {
+                gate.stopping = true
+                fail std.sys.io(.NotFound, "admissions complete")
+            }
+        }
+        let fd = accept_stream(listener, mut pending, deadline) catch {
+            e => { gate.stopping = true; fail e }
+        }
+        errdefer std.sys.Net.close_quiet(move fd)
+        let cookie = read_frame(fd, 37)?
+        WaitingPeer { ctrl: move fd, cookie }
+    }
+    let WaitingPeer { ctrl, cookie } = move next
+    errdefer std.sys.Net.close_quiet(move ctrl)
+    let input = reader(ctrl)?
+    defer { let _ = try std.sys.Poll.close(mut input.poll) }
+    if c.send_ms > 0 { option(ctrl, std.os.IPPROTO_TCP, 18, c.send_ms)? }
+    control_keepalive(ctrl, c)?
+    let remote = peer_ip(ctrl)?
+    let p = server_parameters(c, ctrl, mut input, mut gate.auth, addr)?
+    if p.sctp || p.mptcp || p.latency_load || p.echo_count > 0 || p.tiny_udp || p.connect_only ||
+        !p.mesh_to.is_empty() || p.mtu_limit > 0 || p.timeline_ms > 0 {
+        let err = std.sys.io(.Invalid, "concurrent server accepts TCP and UDP throughput sessions")
+        rejection(ctrl, err)
+        fail err
+    }
+    let streams = Vec.new_linear<std.os.Fd>()
+    errdefer close_streams(move streams)
+    server_streams(c, p, ctrl, listener, addr, remote, cookie, mut streams, mut gate.waiting)?
+    gate.count += 1
+    ClientJob { ctrl: move ctrl, cookie, params: p, streams: move streams, number: gate.count }
+}
+
+priv fn client_rows(m: Measurement, id: u64, addr: str, elapsed: u64) -> LabRow {
+    let row = LabRow { group: "Client $id", label: "$id", status: "$addr · ${transport_name(m.start)}" }
+    let rate = 0.0
+    for up in [true, false] {
+        if active_side(m.start, up) {
+            let rx = totals(m, false, up, false)
+            metric(mut row, "${side_label(up)} (Mbit/s)", rx.bits_per_second / 1e6)
+            rate += rx.bits_per_second
+        }
+    }
+    metric(mut row, "Throughput (Mbit/s)", rate / 1e6)
+    metric(mut row, "Data sockets", stream_count(m.start).to_f64())
+    metric(mut row, "Elapsed (s)", elapsed.to_f64()/1e9)
+    row
+}
+
+priv fn execute_session(move job: ClientJob, c: Config, traffic: [std.sync.Atomic<u64>]) -> LabRow
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let ClientJob { ctrl, cookie, params, streams, number } = move job
+    defer std.sys.Net.close_quiet(move ctrl)
+    defer close_streams(move streams)
+    let input = reader(ctrl)?
+    defer { let _ = try std.sys.Poll.close(mut input.poll) }
+    let probes = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move probes)
+    let t = c.clone()
+    t.json = true
+    let start = std.sys.Clock.now()
+    let peer = peer_ip(ctrl)?.text()
+    if c.live { t.interval = SECOND / 4 }
+    let m = finish_session(t, params, ctrl, mut input, cookie, streams.view_linear(), probes.view_linear(), 0, traffic)?
+    client_rows(m, number, peer, std.sys.Clock.now() - start)
+}
+
+priv fn server_slot(c: Config, gate: std.sync.Mutex<Admission>, listener: std.os.Fd, addr: std.sys.SocketAddr, board: std.sync.Mutex<LabReport>, traffic: [std.sync.Atomic<u64>], stop: std.os.BorrowedFd)
+    needs { Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    loop {
+        let job = gate.with { mut g => try admit(c, mut g, listener, addr, stop) }
+        let ready = match move job {
+            .Ok(item) => move item,
+            .Err(err) => {
+                if err.path == "admissions complete" { return }
+                std.sys.Stdio.eprintln("Admission failed · ${err.path}")
+                continue
+            }
+        }
+        let id = ready.number
+        write_cell(traffic[1], 0)
+        write_cell(traffic[2], 0)
+        write_cell(traffic[3], stream_count(ready.params))
+        write_cell(traffic[0], id)
+        let row = execute_session(move ready, c, traffic) catch {
+            err => LabRow { group: "Client $id", label: "$id", status: "Failed · ${err.path}" },
+        }
+        write_cell(traffic[0], 0)
+        board.with { mut report =>
+            if row.metrics.is_empty() { report.passed = false }
+            if report.rows.len() < 10000 { report.rows.push(row.clone()) }
+        }
+        if !c.json { std.sys.Stdio.eprintln("Client $id · ${row.status}") }
+    }
+}
+
+priv fn multi_server(c: Config, auth: Verifier, listener: std.os.Fd, addr: std.sys.SocketAddr)
+    needs { std.sys.Signals, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    if std.tasks.Tasks.width() < c.clients + 1 { fail std.sys.io(.Invalid, "increase BLOOD_THREADS for client slots") }
+    if !c.lab.graph.is_empty() && std.sys.Fs.exists(c.lab.graph)? { fail std.sys.io(.Exists, "choose a new --graph file") }
+    let gate = std.sync.Mutex.new(Admission { auth: auth.clone(), waiting: Vec.new_linear<WaitingPeer>() })
+    defer close_admission(move gate)
+    let stop = std.sys.Signals.open([.Term, .Int])?
+    defer std.sys.Signals.close(move stop)?
+    let signal_fd = match std.sys.Signals.poll_fd(stop) { .Some(raw) => raw, .None => fail std.sys.io(.Invalid, "signal descriptor") }
+
+    let board = std.sync.Mutex.new(LabReport { feature: "Concurrent clients", axis: "Session", target: addr.text(),
+        started: std.time.format_rfc3339(std.sys.Clock.wall()), protocol: "TCP / UDP" })
+    let slots = Vec.zeroed_atomic_u64(c.clients * 4)
+    let done = std.sync.Atomic.new(0u64)
+    let results = std.tasks.for_n_bounded(c.clients + 1, 33) { i =>
+        if i == c.clients { watch_server(c, slots, done) }
+        else {
+            server_slot(c, gate, listener, addr, board, slots[i*4..i*4+4], signal_fd)
+            let _ = done.fetch_add(1, .Release)
+            Vec.new<LabRow>()
+        }
+    }
+    let report = std.sync.Mutex.into_inner(move board)
+    report.rows.sort_by_key { row => std.num.parse_u64(row.label) ?? 0 }
+    if !c.live { for row in mut report.rows { row.group = "Sessions" } }
+    if report.rows.len() == 10000 { report.notes.push("Session history is limited to the first 10000 completions.") }
+    report.notes.push("Up to ${c.clients} simultaneous clients. Each completed session has its own ID. Server CPU and NIC statistics include concurrent traffic.")
+    if c.live {
+        report.feature = "Live server"
+        report.axis = "Elapsed seconds"
+        report.notes.push("Interface and TCP retransmission rates cover the host. Application rates are the latest per-client intervals. Session totals use receiver measurements.")
+        let history = results[c.clients]
+        let final_rows = report.rows.clone()
+        report.rows = history.clone()
+        for row in final_rows {
+            let summary = row.clone()
+            summary.status = "${row.group} · ${row.status}"
+            summary.group = "Completed sessions"
+            report.rows.push(summary)
+        }
+        if history.len() > 29000 { report.notes.push("Live history is limited to 30000 readings. Final session totals are separate.") }
+    }
+    let _ = std.sys.Signals.try_recv(stop)?
+    lab_output(c, [report])?
+}

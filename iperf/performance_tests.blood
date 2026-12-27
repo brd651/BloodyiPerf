@@ -179,6 +179,30 @@ test "worker groups cover every socket exactly once and keep the directions sepa
     }
 }
 
+test "wide loopback services uneven groups in both directions and keeps explicit windows" {
+    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+        let automatic = parse_config(["--local","--max-streams","129","-P","129","--bidir","-t","1","-i","0"])?
+        let manual = parse_config(["--local","--max-streams","129","-P","129","-w","128K","-R","-t","1","-i","0"])?
+        for c in [automatic, manual] {
+            let m = client_session(c,std.sys.SocketAddr.localhost(0))?
+            for side in [m.local,m.peer] {
+                assert side.streams.len() == stream_count(c.params)
+                for s in side.streams { assert s.bytes > 0 }
+                if std.tasks.Tasks.width() < 132 {
+                    assert side.stream_workers == 0
+                } else if std.os.linux() && c.params.auto_window {
+                    let width = wide_width(allowed_cpus())
+                    assert side.stream_workers == (if width == 0 { MAX_WORKERS } else { width })
+                    assert side.send_buffer_request_bytes == 40960 && side.send_chunk_bytes == LOCAL_CHUNK
+                } else {
+                    assert side.stream_workers == MAX_WORKERS
+                    assert side.receive_buffer_request_bytes == 0 && side.send_buffer_request_bytes == 0
+                }
+            }
+        }
+    }
+}
+
 test "uneven duplex groups keep both ends active and report the loopback queue settings" {
     provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
         let c = parse_config(["--local","--bidir","-P","65","-t","1","-i","0"])?
@@ -187,9 +211,9 @@ test "uneven duplex groups keep both ends active and report the loopback queue s
             assert side.streams.len() == 130
             for s in side.streams { assert s.bytes > 0 }
             if std.os.linux() && std.tasks.Tasks.width() >= 132 {
-                assert side.stream_workers == 64 && side.send_buffer_request_bytes == 524288
-                assert side.receive_lowat_bytes == 262144 && side.receive_buffer_request_bytes == 3145728
-                assert side.notsent_lowat_bytes == 32768 && side.send_chunk_bytes == LOCAL_CHUNK
+                assert side.stream_workers == 64 && side.send_buffer_request_bytes == 131072
+                assert side.receive_lowat_bytes == 1048576 && side.receive_buffer_request_bytes == 3145728
+                assert side.notsent_lowat_bytes == 4096 && side.send_chunk_bytes == LOCAL_CHUNK
             } else {
                 assert side.send_buffer_request_bytes == 0 && side.receive_buffer_request_bytes == 0
             }

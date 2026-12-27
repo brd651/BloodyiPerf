@@ -1,0 +1,107 @@
+namespace bloodyiperf
+
+@derive(Copy)
+priv struct ConnectBin {
+    opened: u64 = 0, failed: u64 = 0, refused: u64 = 0, elapsed: u64 = 0, accepted: u64 = 0,
+    incomplete: u64 = 0,
+}
+
+priv fn accept_trials(listener: std.os.Fd, start: u64, seconds: u64) -> Vec<ConnectBin>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let input = reader(listener)?
+    defer std.sys.Poll.close(mut input.poll)?
+    let bins = Vec.filled<ConnectBin>(seconds, ConnectBin {})
+    let end = start + seconds * SECOND
+    loop {
+        let fd = accept_stream(listener, mut input, end) catch {
+            std.sys.IoError { kind: .TimedOut, .. } => break,
+            err => fail err,
+        }
+        let i = std.num.min(seconds - 1, (std.sys.Clock.now() - start) / SECOND)
+        bins[i].accepted += 1
+        std.sys.Net.close_quiet(move fd)
+    }
+    bins
+}
+
+priv fn cps_worker(c: Config, addr: std.sys.SocketAddr, start: u64) -> Vec<ConnectBin>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Dns, std.os.Libc, SocketFlags }
+    fails { std.sys.IoError } {
+    let config = c.clone()
+    let observer = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move observer)
+    let bins = Vec.filled<ConnectBin>(c.params.time, ConnectBin {})
+    let end = start + c.params.time * SECOND
+    loop {
+        let before = std.sys.Clock.now()
+        if before >= end { break }
+        config.connect_ms = std.num.min(c.connect_ms, (end - before + 999999) / 1000000)
+        let result = tcp_probe(config, addr, 0, observer.view_linear())?
+        let now = std.sys.Clock.now()
+        let i = std.num.min(c.params.time - 1, (now - start) / SECOND)
+        // The deadline can cut the final connect short. Account for it
+        // separately from timeouts that occurred during the test.
+        if now > end { bins[i].incomplete += 1; break }
+        if result.reached {
+            bins[i].opened += 1
+            bins[i].elapsed += result.ns
+        } else {
+            bins[i].failed += 1
+            if result.status == "Refused" { bins[i].refused += 1 }
+            std.sys.Clock.sleep(std.time.nanos(1000000))
+        }
+    }
+    bins
+}
+
+priv fn cps_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Dns, std.os.Libc, SocketFlags, std.tasks.Tasks }
+    fails { std.sys.IoError } {
+    let sockets = Vec.new_linear<std.os.Fd>()
+    defer close_streams(move sockets)
+    let count = c.params.parallel + (if c.local_run { 1u64 } else { 0u64 })
+    if std.tasks.Tasks.width() < count { fail std.sys.io(.Invalid, "increase BLOOD_THREADS for concurrent TCP connects") }
+    let dest = addr
+    if c.local_run {
+        sockets.push_linear(std.sys.Net.listen(addr, std.sys.ListenOptions { backlog: 1024 })?)
+        dest = addr.with_port(std.sys.Net.local_port(sockets.view_linear()[0])?)
+    }
+    let start = std.sys.Clock.now()
+    let results = std.tasks.for_n_bounded(count, 65) { i =>
+        if i == c.params.parallel { try accept_trials(sockets.view_linear()[0], start, c.params.time) }
+        else { try cps_worker(c, dest, start) }
+    }
+    report.axis = "Second"
+    report.notes.push("Successful TCP opens across ${c.params.parallel} workers. No application handshake. The local port pool and TIME_WAIT can limit this rate.")
+    let bins = Vec.filled<ConnectBin>(c.params.time, ConnectBin {})
+    for result in results {
+        match result {
+            .Err(err) => fail err.clone(),
+            .Ok(data) => {
+                for i in 0..bins.len() {
+                    bins[i].opened += data[i].opened
+                    bins[i].failed += data[i].failed
+                    bins[i].refused += data[i].refused
+                    bins[i].elapsed += data[i].elapsed
+                    bins[i].accepted += data[i].accepted
+                    bins[i].incomplete += data[i].incomplete
+                }
+            }
+        }
+    }
+    let total = 0u64
+    for i in 0..bins.len() {
+        let bin = bins[i]
+        let row = LabRow { group: "TCP", label: "${i+1}" }
+        metric(mut row, "Connections/s", bin.opened.to_f64())
+        metric(mut row, "Failures", bin.failed.to_f64())
+        metric(mut row, "Incomplete at cutoff", bin.incomplete.to_f64())
+        metric(mut row, "Refused", bin.refused.to_f64())
+        if bin.opened > 0 { metric(mut row, "Mean connect (ms)", ns_ms(bin.elapsed) / bin.opened.to_f64()) }
+        if c.local_run { metric(mut row, "Accepted/s", bin.accepted.to_f64()) }
+        total += bin.opened
+        report.rows.push(row)
+    }
+    report.passed = total > 0
+    report.notes.push("$total successful connections, ${fixed(total.to_f64()/c.params.time.to_f64())} connections/s.")
+}

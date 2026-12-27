@@ -1,0 +1,43 @@
+7.0.0-14-generic
+12e52316aa754441cc6bb7e5b5a5fd1001628a31cf0bb1dcdefe5128bf260b7f  /bin/bloodyiperf
+1
+BloodyiPerf 2.0.0
+MPTCP  1 stream(s) per direction
+Client -> server
+  [1] 65486848 bytes  520.081 Mbit/s received
+  [SUM] 523.737 Mbit/s sent  520.081 Mbit/s received  0 retransmits
+Server -> client
+  [1] 99991352 bytes  799.690 Mbit/s received
+  [SUM] 801.394 Mbit/s sent  799.690 Mbit/s received  0 retransmits
+CPU combined 192.153%
+local_status=0
+Listening on 127.0.0.1:5201 for iperf3 clients
+MPTCP  1 stream(s) per direction
+Client -> server
+  [1] 1261568 bytes  10.063 Mbit/s received
+  [SUM] 10.080 Mbit/s sent  10.063 Mbit/s received  0 retransmits
+Server -> client
+  [1] 1261568 bytes  10.080 Mbit/s received
+  [SUM] 10.063 Mbit/s sent  10.080 Mbit/s received  0 retransmits
+CPU local 3.519%  peer 4.084%
+MPTCP  1 stream(s) per direction
+Client -> server
+  [1] 1261568 bytes  10.063 Mbit/s received
+  [SUM] 10.080 Mbit/s sent  10.063 Mbit/s received  0 retransmits
+Server -> client
+  [1] 1261568 bytes  10.080 Mbit/s received
+  [SUM] 10.063 Mbit/s sent  10.080 Mbit/s received  0 retransmits
+CPU local 4.084%  peer 3.519%
+client_status=0
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 1261568 bytes  10.057 Mbit/s received
+  [SUM] 10.078 Mbit/s sent  10.057 Mbit/s received  0 retransmits
+CPU local 2.829%  peer 1.724%
+TCP  1 stream(s) per direction
+Client -> server
+  [1] 1261568 bytes  10.057 Mbit/s received
+  [SUM] 10.078 Mbit/s sent  10.057 Mbit/s received  0 retransmits
+CPU local 1.724%  peer 2.829%
+tcp_status=0
+listener_status=0

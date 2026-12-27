@@ -1,9 +1,9 @@
 namespace bloodyiperf
 
-priv const PRODUCT_VERSION: str = "BloodyiPerf 1.10.0"
+priv const PRODUCT_VERSION: str = "BloodyiPerf 2.0.2"
 
 priv const HELP: str = """
-BloodyiPerf measures UDP packet loss and UDP or TCP payload throughput.
+BloodyiPerf measures network throughput, path latency and delivery.
 
 iperf3-compatible mode (TCP by default)
   bloodyiperf -s [-1] [-B IP] [-p PORT]
@@ -47,7 +47,11 @@ iperf3-compatible mode (TCP by default)
   -A, --affinity N[,M] Pin local data tasks to CPU N, remote tasks to CPU M
   --fq-rate RATE      Linux socket pacing in bits/s
   --pacing-timer US   Round paced send deadlines up to this interval in us
-  -P, --parallel N    1 to 128 streams per direction
+  -P, --parallel N    1 to 128 streams per direction by default
+  --max-streams N     Explicit cap per direction (1..1024), set on both peers
+  --clients N         Concurrent TCP/UDP throughput server, 1..32 client slots
+  --sessions N        Stop after N admitted sessions (1..10000)
+  --live              Show live server, NIC and TCP rates on stderr
   --bidir, -R, --reverse  Bidirectional or reverse-only traffic
                       Bulk TCP sizes the task pool automatically.
                       Set BLOOD_THREADS to override the runtime width.
@@ -71,7 +75,22 @@ iperf3-compatible mode (TCP by default)
   --capacity-rtt N    Maximum P95 RTT increase in milliseconds (10)
   --capacity-jitter N Maximum probe jitter in milliseconds (5)
   --capacity-graph HTML  New offline interactive report, enables discovery
+External diagnostics for one authorized endpoint (no peer installation)
+  --external TARGET     TCP open to host[:port], [IPv6]:port or HTTP(S) URL
+  --ping tcp|icmp       Repeat TCP connect or ICMP echo measurements
+  --traceroute tcp|icmp Show each responding hop, including missed replies
+  --mtr tcp|icmp        Repeated path measurements with per-hop history
+  --max-hops N          Stop after 1..64 hops (default 30)
+  --rounds N            Number of rounds, 0 for continuous MTR until Ctrl+C
+  --gap-ms N            Minimum interval between rounds (default 1000)
+  --warmup-count N      Exclude initial endpoint or ping attempts
+  --cps                 Timed TCP opens/s (--external or --local, -P 1..64)
+
 BloodyiPerf diagnostics (use a persistent BloodyiPerf server or --local)
+  --tcp-latency         Established TCP echo, -l bytes, -t deadline in seconds
+  --iterations N        Exchanges per TCP latency batch, use --rounds for batches
+  --udp-pps             One-byte UDP rate, -b in bits/s (default 80K)
+  --scale-streams LIST  Sweep 1..1024 TCP or UDP streams per direction
   --discover-mtu        Find the largest delivered unfragmented IP packet
   --mtu-max BYTES       Set search ceiling, 64..65535 (default 65535)
   --packet-sizes LIST   Sweep IP sizes, e.g. 64,512,1400,1500,9000

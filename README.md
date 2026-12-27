@@ -7,6 +7,17 @@ It supports parallel streams, simultaneous traffic in both directions and offlin
 [Install](INSTALL.md) · [Quick start](#quick-start) · [Tester manual](man/bloodyiperf.1) ·
 [Monitor manual](man/bloodyiperf-monitor.1)
 
+**In 2.0.2**, large Linux loopback TCP tests share workers across both directions and size the team from the available CPUs. The [TCP repeat view](results/2026-12-27-tcp-efficiency/dashboard/tcp-repeat.html) shows the spread between two sets of measurements.
+
+**In 2.0.0**, measure a single external service, run TCP and ICMP ping,
+traceroute and continuous MTR, time established TCP exchanges, and measure
+connection and one-byte UDP packet rates. A foreground server can accept
+concurrent clients and show live interface statistics. Larger BloodyiPerf
+tests support 1,024 streams per direction by explicit request.
+
+[Open the 2.0.2 dashboard](results/2026-12-27-tcp-efficiency/dashboard.html) ·
+[Run the ten new diagnostics](V2.md) · [Benchmark results](results/2026-12-27-tcp-efficiency/REPORT.md)
+
 **In 1.10.0**, TCP byte and block tests finish with `-i 0` in both
 client/server pairings. Ordinary `-J` reports use the iperf3 schema.
 Use `--json-extended` for the additional BloodyiPerf measurements.
@@ -19,78 +30,70 @@ covers both client and server roles against iperf3 3.22.2.
 **In 1.8.0**, [CLI and JSON compatibility](#cli-and-json-compatibility-in-180)
 adds compact flags, per-socket interval measurements, structured server
 reports and SCTP multihoming. The [offline import example](results/2026-12-26-compatibility/dashboard.html)
-opens BloodyiPerf and saved iperf3 JSON in the same dashboard. The
-performance comparisons below use the recorded 1.7.1 runs.
+opens BloodyiPerf and saved iperf3 JSON in the same dashboard.
 
-## TCP at 32, 64 and 128 streams
+## BloodyiPerf 2.0.2 vs iperf3 3.22.2
 
-With 64 and 128 streams each way, **BloodyiPerf 1.7.1** reduced median
-TCP retransmissions by **94.4% and 95.2%**. Combined receiver throughput
-rose **3.2% and 4.5%**. The [worker study](results/2026-12-25-grouped-tcp/dashboard/study.html)
-shows the effects of separating senders from receivers and, above 64
-streams each way, limiting queued data on Linux loopback.
+The main suite measured **390.67 Gbit/s at 8 streams each way** on
+IPv4 loopback. At 16 each way, BloodyiPerf reached **415.53 Gbit/s**,
+down from 508.66 in 2.0.1. The saved iperf3 median was 169.84 Gbit/s.
 
-![Median TCP throughput and retransmissions at 32, 64 and 128 streams per direction](results/2026-12-25-grouped-tcp/scaling.svg)
+![TCP throughput on IPv4 loopback for BloodyiPerf 2.0.2 and two archived comparisons](results/2026-12-27-tcp-efficiency/throughput.svg)
 
-| Duplex streams each way | 1.7.0 Gbit/s | 1.7.1 Gbit/s | Rate change | 1.7.0 retransmits | 1.7.1 retransmits | Count change |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 32 | 498.82 | 508.55 | +2.0% | 155 | 29 | -81.3% |
-| 64 | 493.66 | 509.52 | +3.2% | 5,297 | 299 | -94.4% |
-| 128 | 482.51 | 504.33 | +4.5% | 14,016 | 676 | -95.2% |
-
-The [interactive comparison](results/2026-12-25-grouped-tcp/dashboard/scaling.html)
-includes all nine 1.7.1 trials and the saved 1.7.0 measurements.
-Both builds used the same WSL2 guest at different times. At 64 and 128
-streams each way, combined peak RSS fell about 34% and combined CPU
-rose by less than half a core. These loopback results use three
-five-second trials per workload after one second of warm-up.
-
-## BloodyiPerf 1.7.1 vs iperf3 3.22.2
-
-With **16 TCP streams each way**, BloodyiPerf 1.7.1 delivered a median
-**475.13 Gbit/s** combined on IPv4 loopback. The saved medians were
-457.62 Gbit/s for 1.7.0 and 169.84 Gbit/s for iperf3.
-
-![Median receiver throughput on WSL2 loopback through 16 streams per direction. The table below gives the medians.](results/2026-12-25-grouped-tcp/throughput.svg)
-
-Each rate is the median of three five-second trials after one second of
-warm-up. Duplex sums both receiver rates within a trial. The columns for
-CPU and peak RSS combine both processes. RSS excludes kernel socket memory.
-
-| TCP streams per direction | 1.7.1 Gbit/s | 1.7.0 Gbit/s | iperf3 Gbit/s | 1.7.1 cores | iperf3 cores | 1.7.1 MiB | iperf3 MiB |
+| TCP streams per direction | 2.0.2 Gbit/s | 2.0.1 Gbit/s | iperf3 Gbit/s | 2.0.2 cores | iperf3 cores | 2.0.2 MiB | iperf3 MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Forward 1 | 43.62 | 44.38 | 30.21 | 1.49 | 1.59 | 4.37 | 5.58 |
-| Forward 4 | 158.72 | 154.08 | 86.10 | 6.14 | 6.30 | 4.93 | 6.40 |
-| Forward 8 | 261.30 | 244.04 | 117.09 | 11.82 | 12.28 | 5.66 | 7.41 |
-| Forward 16 | 374.46 | 357.79 | 210.63 | 20.11 | 16.27 | 7.08 | 9.68 |
-| Duplex 4 | 266.76 | 250.17 | 127.99 | 11.95 | 12.42 | 5.66 | 7.52 |
-| Duplex 8 | 392.57 | 368.64 | 225.25 | 20.14 | 16.25 | 7.06 | 9.66 |
-| Duplex 16 | 475.13 | 457.62 | 169.84 | 23.89 | 19.81 | 9.92 | 14.00 |
+| Forward 1 | 39.77 | 42.37 | 30.21 | 1.55 | 1.59 | 6.73 | 5.58 |
+| Forward 4 | 148.81 | 154.60 | 86.10 | 5.93 | 6.30 | 7.29 | 6.40 |
+| Forward 8 | 252.26 | 241.38 | 117.09 | 11.72 | 12.28 | 8.03 | 7.41 |
+| Forward 16 | 383.17 | 415.73 | 210.63 | 20.07 | 16.27 | 9.43 | 9.68 |
+| Duplex 4 | 253.16 | 252.73 | 127.99 | 11.75 | 12.42 | 8.02 | 7.52 |
+| Duplex 8 | 390.67 | 364.95 | 225.25 | 20.04 | 16.25 | 9.41 | 9.66 |
+| Duplex 16 | 415.53 | 508.66 | 169.84 | 23.65 | 19.81 | 12.31 | 14.00 |
 
-**Only BloodyiPerf 1.7.1 ran for this update.** The
-[1.7.0 tests](results/2026-12-25-performance/REPORT.md) and
-[iperf3 reference](results/2026-12-25-iperf3-comparison/REPORT.md) ran at
-different times in the same WSL2 guest. Host load varied, particularly
-during the 8- and 16-stream iperf3 tests. These results measure the
-local network stack. Physical link performance can differ.
+These are medians of three five-second trials after one warm-up second.
+Duplex adds both receiver rates. CPU and peak resident memory (MiB)
+include both processes. Kernel queues and anonymous payload files are
+separate from RSS.
 
-BloodyiPerf used `sendfile` and [loopback tuning](#bulk-tcp-and-pacing).
-The suite includes `--copy-tx` controls with ordinary sends, as used by
-iperf3. Across 12 default TCP trials at 8 and 16 streams, 1.7.1 recorded
-19 retransmissions, 1.7.0 recorded 50 and iperf3 recorded 1,150.
-Transfer volumes differed.
+Only BloodyiPerf 2.0.2 ran again. The [iperf3 trials](results/2026-12-25-iperf3-comparison/trials.csv)
+and [2.0.1 results](results/2026-12-26-tcp-tuning/REPORT.md) came from
+the same WSL2 guest at different times. Host load varied, particularly
+during the 8- and 16-stream iperf3 tests. These results describe the
+local TCP stack. Throughput over a physical link can differ.
+
+## TCP scaling through 1,024 streams
+
+![Duplex TCP throughput, CPU, retransmissions and sampled socket memory at 4–1,024 streams](results/2026-12-27-tcp-efficiency/tuning.svg)
+
+The [TCP repeat comparison](results/2026-12-27-tcp-efficiency/dashboard/tcp-repeat.html)
+includes a second set of three trials on the same binaries. The chart
+above compares all six 2.0.2 runs per case with the three archived
+2.0.1 runs. The [full report](results/2026-12-27-tcp-efficiency/REPORT.md)
+includes the measurements from each set separately.
+
+Across the six runs, **256–1,024 streams used 8.2–9.6% fewer cores**
+with 2.0–9.7% higher duplex rates and 92.1–95.4% fewer retransmissions.
+Duplex rose 0.5% at four streams and 12.6% at eight. **At 16–128
+streams, rates fell 9.4–15.5%.** Retransmissions rose at 16, 32 and
+64 streams and fell 34.2% at 128.
 
 ## Benchmarks and diagnostics
 
-Open the [1.7.1 offline dashboard](results/2026-12-25-grouped-tcp/dashboard/dashboard.html)
-or [read the report](results/2026-12-25-grouped-tcp/REPORT.md).
-The dashboard combines the [worker study](results/2026-12-25-grouped-tcp/dashboard/study.html),
-[TCP scaling](results/2026-12-25-grouped-tcp/dashboard/scaling.html),
-a [TCP comparison](results/2026-12-25-grouped-tcp/dashboard/comparison.html),
-the [55-session resource suite](results/2026-12-25-grouped-tcp/dashboard/benchmarks.html),
-[performance options](results/2026-12-25-grouped-tcp/dashboard/options.html),
+The [HV01 and WSL2 comparison](results/2026-12-27-hv01/comparison.html)
+uses identical 2.0.2 binaries and 24 logical CPUs per guest. Duplex TCP
+throughput was 6.4–28.6% higher on HV01. Both guests used nearly all 24
+CPUs at 16–128 streams. The [report](results/2026-12-27-hv01/REPORT.md)
+covers 120 completed VM trials and 133 archived WSL2 trials. The processors
+and kernels differed, so the comparison cannot isolate WSL2's effect.
+
+Download the [combined dashboard](results/2026-12-27-tcp-efficiency/dashboard.html)
+and open it locally. It includes the [performance comparisons](results/2026-12-27-tcp-efficiency/performance.html),
+[2.0 diagnostics](results/2026-12-27-tcp-efficiency/dashboard/v2/dashboard.html),
 [ten tuning and validation tests](TUNING.md) and
-[eleven network diagnostics](DIAGNOSTICS.md). Download the HTML and open it locally.
+[eleven network diagnostics](DIAGNOSTICS.md). The
+[original 2.0 feature checks](results/2026-12-26-v2/REPORT.md)
+and [1.7.1 dashboard](results/2026-12-25-grouped-tcp/dashboard/dashboard.html)
+remain available.
 
 [Automatic capacity discovery](#capacity-discovery) also has an offline
 interactive report. Each trial uses
@@ -103,7 +106,7 @@ TCP diagnostics, task pool tests and saved iperf3 measurements.
 
 ## Install
 
-From an extracted 1.10.0 package, run `./install.sh --user`. From this
+From an extracted 2.0.2 package, run `./install.sh --user`. From this
 source tree, run `make install PREFIX="$HOME/.local"` with the
 [build tools](#build-and-test) installed. Then try the installed commands.
 
@@ -115,7 +118,7 @@ man 1 bloodyiperf
 man 1 bloodyiperf-monitor
 ```
 
-Use `bloodyiperf-1.10.0` and `bloodyiperf-monitor-1.10.0` to select this
+Use `bloodyiperf-2.0.2` and `bloodyiperf-monitor-2.0.2` to select this
 release explicitly. Run `./uninstall.sh --user` from the archive or this
 source tree to remove it. The [installation guide](INSTALL.md) covers
 checksums, system-wide installs, custom prefixes, upgrades and removal.
@@ -144,7 +147,8 @@ separate processes or machines, use `-s` and `-c`.
 
 ## Network diagnostics
 
-Use a persistent BloodyiPerf 1.10.0 server for remote diagnostics. Give each
+Use [external mode](V2.md) for an authorized host or service without a tester
+on the other end. Use a persistent BloodyiPerf 2.0.2 server for peer diagnostics. Give each
 `--graph` a new filename. The HTML file contains the data and runs offline.
 
 ```sh
@@ -192,7 +196,7 @@ client. TCP is the default in this mode.
 | Area | Supported options and behavior |
 | --- | --- |
 | Endpoints | `-s`, `-1`, `-c HOST`, `-p PORT`, `-B ADDRESS`, `--bind-dev NAME`, `--cport PORT` (increments per data socket), `-4`, `-6` |
-| Direction | Forward by default, `-R` reverse or `--bidir` simultaneous. `-P 1..128` data sockets per direction |
+| Direction | Forward by default, `-R` reverse or `--bidir` simultaneous. `-P 1..128` data sockets per direction by default. See [scaling beyond 128](V2.md#9-stream-scaling) |
 | Latency under load | `--latency-load` for timed tests between BloodyiPerf 0.8.0+ peers. `--latency-graph PATH` also creates a standalone SVG |
 | Capacity | `--discover-capacity` searches for a confirmed rate. `--capacity-graph PATH` also writes an interactive HTML report |
 | End condition | Exactly one of `-t` seconds (default 10, 0 runs until stopped, maximum 86400), `-n` bytes or `-k` blocks. `-O 0..600` adds excluded warm-up seconds |
@@ -555,7 +559,7 @@ latency tests still use their existing defaults.
 
 Use BloodyiPerf 0.8.0 or newer on both endpoints. Start a normal
 server and request the extra measurements on the client. Allow TCP
-and UDP on the same server port, including for TCP load. The server
+and UDP on the same server port, including for TCP load. The default server
 accepts one test at a time.
 
 ```sh
@@ -635,7 +639,7 @@ Timed TCP tests with no `-b` limit and no `-F` use up to 64 workers per
 endpoint when the pool has enough slots. On Linux these receivers normally request
 a wake-up after four blocks, capped at 512 KiB, unless `-w` or `--fq-rate`
 is set. Each read still takes at most `-l` bytes. Workers retry after a
-2 ms poll timeout so smaller transfers continue to make progress. Batching
+2 ms poll timeout on the general path so small transfers keep moving. Batching
 reduces wake-ups and can increase socket queue memory and delivery latency.
 
 For at least two streams per direction and blocks of 32 KiB or more, workers
@@ -650,33 +654,36 @@ On Linux loopback, bulk TCP workers tune the queues for synthetic
 blocks of at least 128 KiB divisible by 2 KiB. The client requests a 2 KiB
 effective MSS, accounting for TCP timestamps. Each endpoint verifies the
 peer address and negotiated MSS on every stream before applying the limits.
-Receive batching counts all data sockets on the endpoint. An eight-stream
-duplex test has 16 data sockets. A sixteen-stream duplex test has 32.
-The following requests are per data socket, in KiB.
+These per-socket requests are in KiB. For example, 16 streams each way
+use 32 data sockets on each endpoint.
 
-| Data sockets | Receive wake-up | Receive buffer request |
-| --- | ---: | ---: |
-| 1–16 | 768 | 2,048 |
-| 17–128 | 512 | 3,072 |
-| 130–256 (duplex) | 256 | 3,072 |
+| Streams per direction | Receive wake-up | Receive buffer | Send buffer | `TCP_NOTSENT_LOWAT` |
+| --- | ---: | ---: | ---: | ---: |
+| 1–3 | 768 | 2,048 | 1,024 | 32 |
+| 4–8, or 9–16 one direction | 2,048 | 4,096 | 1,024 | 16 |
+| 17–128, one direction | 512 | 3,072 | 1,024 | 32 |
+| 9–64, duplex | 1,024 | 4,096 | 192 | 4 |
+| 65–128, duplex | 1,024 | 3,072 | 128 | 4 |
+| 129–256 | 32 | 112 | 40 | 4 |
+| 257–1,024 | 32 | 96 | 40 | 4 |
 
-| Streams per direction | Send buffer request | `TCP_NOTSENT_LOWAT` |
-| --- | ---: | ---: |
-| 4–7 | 768 | 16 |
-| 65–128 (duplex) | 512 | 32 |
-| All others | 1,024 | 32 |
+At 4–8 streams, a reader can process more data per wake-up. As more
+sockets share each worker, smaller send buffers limit how much data
+can accumulate while a reader is busy elsewhere. Above 128 streams
+the automatic path checks every socket on each pass without waiting
+for a poll event. Linux adjusts buffer limits. An explicit `-w`, including
+`-w 128K`, overrides the automatic policy. Controlled buffer sweeps
+also disable tuning.
 
-Batching reduces how often waiting readers wake. With more than 16 sockets,
-the lower threshold wakes readers earlier and the larger receive limit
-leaves more room for data while they wait to run. This can use more kernel
-memory and add delivery latency. Linux can adjust buffer limits. The settings
-apply only to the test sockets. The controlled buffer sweep disables them.
-
-This mode uses `sendfile` even for one stream. It repeats the synthetic block
-twice in one anonymous file per sending process so a 124 KiB send can wrap
-across the block boundary. Offsets advance by actual bytes sent, including
-short writes. The mirrored block adds 128 KiB per sending process at the
-default block size, outside the socket queues. During these native Linux
+This mode uses `sendfile` even for one stream. Sends are up to 124 KiB
+through 256 streams and 112 KiB above that. A send can wrap across the
+block boundary. Offsets advance by actual bytes sent, including short
+writes. Through three streams the file holds two copies of the
+synthetic block. At higher counts, workers use separate starting regions
+in the same file to reduce contention. The repeated data is capped at
+2 MiB plus one block for wraparound per sending process. With 128 KiB
+blocks, 16 streams use 2.125 MiB and 512 use 1.125 MiB. This memory sits
+outside the kernel socket queues. During these native Linux
 sends, a scoped guard ignores `SIGPIPE` across the sending workers, avoiding
 signal mask changes on each call. The guard restores the process signal
 disposition when the last group exits. A peer disconnect still returns an
@@ -702,25 +709,33 @@ File transfers, paced tests, byte or block targets, UDP and smaller pools
 use a nonblocking event loop. Paced senders wake on their scheduled deadlines
 and register for socket write readiness only when a send would block.
 
-### Scaling up to 128 streams
+### Scaling up to 1,024 streams
 
 `-P` counts streams per direction. With `--bidir`, 8 means 16 data sockets
 and 16 means 32. From 0.5.0, BloodyiPerf sizes the Linux task pool
 automatically for timed, unpaced, synthetic TCP tests in iperf3-compatible
 mode. The client keeps the default width when it is sufficient. Each endpoint
-uses one worker per socket through 64 sockets and two coordination slots.
-Above 64 sockets, the same workers serve up to four sockets each in round-robin
-order. A `--local` test shares a pool between both endpoints and needs twice
-as many slots.
+reserves up to 64 data slots plus two for coordination. A `--local` test
+shares a pool between both endpoints and needs twice as many slots.
 
-From 1.7.1 each duplex worker handles just one direction. At 64 streams
-each way, each worker serves two senders or two receivers. At 128 it
-serves four. A writable socket can no longer keep a receive worker
-running before its batch is ready. On eligible loopback sessions with
-more than two sockets per worker, a lower receive threshold wakes readers
-earlier and a smaller send buffer limits queued data. The
-[controlled trials](results/2026-12-25-grouped-tcp/REPORT.md#what-caused-the-increase)
-show why the buffer changes start above 64 streams each way.
+The general path assigns each duplex worker a single direction. At 64
+streams each way, a worker serves two senders or two receivers in turn.
+At 128 it serves four. See the [earlier controlled trials](results/2026-12-25-grouped-tcp/REPORT.md#what-caused-the-increase).
+
+Above 128 streams per direction, eligible Linux loopback runs use the
+process's allowed CPU set to size the active team. Each endpoint starts
+with half the logical CPUs rounded down and leaves one logical CPU
+for coordination when possible. The result is limited
+to 1–64 workers. A single-CPU pin uses one worker. If the CPU mask
+is unavailable the general path remains in use.
+
+On a 24-CPU guest this gives eleven data workers per endpoint. Worker 0
+visits streams 0, 11, 22 and so on. In duplex it tries one send and one
+receive at each index, then advances even if a socket was busy. Reads
+use the same size limit as sends, including at a receive-only endpoint. Only
+a full pass without progress triggers a 20 µs sleep. The JSON field
+`stream_workers` shows the active count. The table gives the pool
+capacity required before checking the connected sockets.
 
 | TCP mode | Data sockets | Minimum slots per endpoint | Minimum slots for `--local` |
 | --- | ---: | ---: | ---: |
@@ -731,6 +746,7 @@ show why the buffer changes start above 64 streams each way.
 | 32 each way | 64 | 66 | 132 |
 | 64 each way | 128 | 66 | 132 |
 | 128 each way | 256 | 66 | 132 |
+| 1,024 each way | 2,048 | 66 | 132 |
 
 For two local terminals, start the server first.
 
@@ -809,7 +825,7 @@ JSON and process exit checks against a live upstream peer.
   Server summaries retain measured peer totals, even when upstream
   would show a zero placeholder. A rejected test has a single final
   `error` field. The deprecated pacing warning goes to stderr in JSON mode.
-- The server handles one session at a time. A duration cap rejects
+- The default server handles one session at a time. [Concurrent servers](V2.md#8-concurrent-clients) accept independent TCP and UDP throughput sessions. A duration cap rejects
   count-only and continuous runs. The bitrate cap requires an explicit rate, checks the requested sum
   and charges each data operation against one aggregate budget, including
   warm-up and the final partial interval. Refill includes 5% tolerance.
@@ -862,11 +878,13 @@ sh bench/run-diagnostics.sh results/repeat-dashboard results/repeat-streams \
 ```
 
 The diagnostic script reads the measured data with `./bench/monitor --report`
-and runs all 21 diagnostics on loopback, including a controlled pause of
+and runs the original 21 diagnostics on loopback, including a controlled pause of
 its own failover receiver. The optional final paths supply saved results
 for the TCP comparison. The [comparison tool](bench/compare.blood) reads
 those files offline. Omit the archive paths to skip version comparisons.
-Open `results/repeat-dashboard/dashboard.html`. Use a new directory for
+Open `results/repeat-dashboard/dashboard.html`. To add the ten 2.0 features,
+[combine the individual reports](results/2026-12-26-v2/REPORT.md#rebuild-the-dashboard-offline).
+Use a new directory for
 each suite. The [optional 21-session suite](bench/run-extended.sh) adds
 `extended/` to the standard suite and requires Linux SCTP and UDP offload.
 The dashboard uses `./bench/monitor --options-report` to check the
@@ -1048,7 +1066,9 @@ make test-install
 
 The live target uses `IPERF3`, a project-local
 `.tools/iperf3-openssl/iperf3` if present, or `iperf3` on PATH. The tests
-require Linux loopback and access to `/proc/net/tcp`.
+require Linux IPv4 and IPv6 loopback, access to `/proc/net/tcp`, ICMP
+ping sockets and enough file descriptors for 4,096 local data sockets
+plus control and polling descriptors. Check `ulimit -n` first.
 
 `make release` writes versioned executables, an installation archive and
 SHA-256 checksums to `dist/`. `make test-install` builds a release and checks

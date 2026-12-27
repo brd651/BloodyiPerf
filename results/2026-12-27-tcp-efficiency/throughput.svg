@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 682" width="1140" height="682" role="img" aria-labelledby="t d">
+<title id="t">TCP throughput on IPv4 loopback</title><desc id="d">Median received Gbit/s for BloodyiPerf 2.0.2, BloodyiPerf 2.0.1, iperf3 3.22.2. Forward × 1 39.77, 42.37, 30.21. Forward × 4 148.81, 154.60, 86.10. Forward × 8 252.26, 241.38, 117.09. Forward × 16 383.17, 415.73, 210.63. Duplex × 4 253.16, 252.73, 127.99. Duplex × 8 390.67, 364.95, 225.25. Duplex × 16 415.53, 508.66, 169.84.</desc>
+<rect x="1" y="1" width="1138" height="680" fill="#FFFFFF" stroke="#D8E3EB" rx="18"/>
+<g font-family="DejaVu Sans,Arial,sans-serif" font-variant-numeric="tabular-nums">
+<text x="32" y="46" font-size="28" fill="#10283F" text-anchor="start" font-weight="700">TCP throughput on IPv4 loopback</text>
+<text x="32" y="76" font-size="17" fill="#445E74" text-anchor="start" font-weight="400">Median received Gbit/s   ·   Three 5-second trials   ·   24 logical CPUs</text>
+<text x="1106" y="45" font-size="15" fill="#00796F" text-anchor="end" font-weight="700">BLOODYIPERF   /   2.0.2</text>
+<rect x="32" y="103" width="15.00" height="15" rx="3" fill="#00796F"/>
+<text x="56" y="117" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">BloodyiPerf 2.0.2</text>
+<rect x="354" y="103" width="15.00" height="15" rx="3" fill="#4364B0"/>
+<text x="378" y="117" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">BloodyiPerf 2.0.1  (archived)</text>
+<rect x="737" y="103" width="15.00" height="15" rx="3" fill="#A65319"/>
+<text x="761" y="117" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">iperf3 3.22.2  (archived)</text>
+<path d="M32 136L1108 136" stroke="#D8E3EB"/>
+<text x="32" y="162" font-size="15" fill="#445E74" text-anchor="start" font-weight="600">Streams each way</text>
+<path d="M212.0 176L212.0 609" stroke="#D8E3EB"/>
+<text x="212.0" y="162" font-size="14" fill="#445E74" text-anchor="middle" font-weight="400">0</text>
+<path d="M316.0 176L316.0 609" stroke="#D8E3EB"/>
+<text x="316.0" y="162" font-size="14" fill="#445E74" text-anchor="middle" font-weight="400">100</text>
+<path d="M420.0 176L420.0 609" stroke="#D8E3EB"/>
+<text x="420.0" y="162" font-size="14" fill="#445E74" text-anchor="middle" font-weight="400">200</text>
+<path d="M524.0 176L524.0 609" stroke="#D8E3EB"/>
+<text x="524.0" y="162" font-size="14" fill="#445E74" text-anchor="middle" font-weight="400">300</text>
+<path d="M628.0 176L628.0 609" stroke="#D8E3EB"/>
+<text x="628.0" y="162" font-size="14" fill="#445E74" text-anchor="middle" font-weight="400">400</text>
+<path d="M732.0 176L732.0 609" stroke="#D8E3EB"/>
+<text x="732.0" y="162" font-size="14" fill="#445E74" text-anchor="middle" font-weight="400">500</text>
+<text x="871" y="162" font-size="16" fill="#00796F" text-anchor="end" font-weight="700">2.0.2</text>
+<text x="985" y="162" font-size="16" fill="#4364B0" text-anchor="end" font-weight="700">2.0.1</text>
+<text x="1096" y="162" font-size="16" fill="#A65319" text-anchor="end" font-weight="700">iperf3</text>
+<text x="32" y="208" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">Forward × 1</text>
+<rect x="212" y="183" width="41.36" height="10" rx="3" fill="#00796F"/>
+<text x="871" y="208" font-size="17" fill="#00796F" text-anchor="end" font-weight="700">39.77</text>
+<rect x="212" y="197" width="44.06" height="10" rx="3" fill="#4364B0"/>
+<text x="985" y="208" font-size="17" fill="#4364B0" text-anchor="end" font-weight="500">42.37</text>
+<rect x="212" y="211" width="31.42" height="10" rx="3" fill="#A65319"/>
+<text x="1096" y="208" font-size="17" fill="#A65319" text-anchor="end" font-weight="500">30.21</text>
+<text x="32" y="270" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">Forward × 4</text>
+<rect x="212" y="245" width="154.76" height="10" rx="3" fill="#00796F"/>
+<text x="871" y="270" font-size="17" fill="#00796F" text-anchor="end" font-weight="700">148.81</text>
+<rect x="212" y="259" width="160.78" height="10" rx="3" fill="#4364B0"/>
+<text x="985" y="270" font-size="17" fill="#4364B0" text-anchor="end" font-weight="500">154.60</text>
+<rect x="212" y="273" width="89.54" height="10" rx="3" fill="#A65319"/>
+<text x="1096" y="270" font-size="17" fill="#A65319" text-anchor="end" font-weight="500">86.10</text>
+<text x="32" y="332" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">Forward × 8</text>
+<rect x="212" y="307" width="262.35" height="10" rx="3" fill="#00796F"/>
+<text x="871" y="332" font-size="17" fill="#00796F" text-anchor="end" font-weight="700">252.26</text>
+<rect x="212" y="321" width="251.03" height="10" rx="3" fill="#4364B0"/>
+<text x="985" y="332" font-size="17" fill="#4364B0" text-anchor="end" font-weight="500">241.38</text>
+<rect x="212" y="335" width="121.77" height="10" rx="3" fill="#A65319"/>
+<text x="1096" y="332" font-size="17" fill="#A65319" text-anchor="end" font-weight="500">117.09</text>
+<text x="32" y="394" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">Forward × 16</text>
+<rect x="212" y="369" width="398.50" height="10" rx="3" fill="#00796F"/>
+<text x="871" y="394" font-size="17" fill="#00796F" text-anchor="end" font-weight="700">383.17</text>
+<rect x="212" y="383" width="432.36" height="10" rx="3" fill="#4364B0"/>
+<text x="985" y="394" font-size="17" fill="#4364B0" text-anchor="end" font-weight="500">415.73</text>
+<rect x="212" y="397" width="219.06" height="10" rx="3" fill="#A65319"/>
+<text x="1096" y="394" font-size="17" fill="#A65319" text-anchor="end" font-weight="500">210.63</text>
+<path d="M32 419L1108 419" stroke="#D8E3EB"/>
+<text x="32" y="456" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">Duplex × 4</text>
+<rect x="212" y="431" width="263.28" height="10" rx="3" fill="#00796F"/>
+<text x="871" y="456" font-size="17" fill="#00796F" text-anchor="end" font-weight="700">253.16</text>
+<rect x="212" y="445" width="262.84" height="10" rx="3" fill="#4364B0"/>
+<text x="985" y="456" font-size="17" fill="#4364B0" text-anchor="end" font-weight="500">252.73</text>
+<rect x="212" y="459" width="133.11" height="10" rx="3" fill="#A65319"/>
+<text x="1096" y="456" font-size="17" fill="#A65319" text-anchor="end" font-weight="500">127.99</text>
+<text x="32" y="518" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">Duplex × 8</text>
+<rect x="212" y="493" width="406.30" height="10" rx="3" fill="#00796F"/>
+<text x="871" y="518" font-size="17" fill="#00796F" text-anchor="end" font-weight="700">390.67</text>
+<rect x="212" y="507" width="379.55" height="10" rx="3" fill="#4364B0"/>
+<text x="985" y="518" font-size="17" fill="#4364B0" text-anchor="end" font-weight="500">364.95</text>
+<rect x="212" y="521" width="234.26" height="10" rx="3" fill="#A65319"/>
+<text x="1096" y="518" font-size="17" fill="#A65319" text-anchor="end" font-weight="500">225.25</text>
+<text x="32" y="580" font-size="17" fill="#10283F" text-anchor="start" font-weight="600">Duplex × 16</text>
+<rect x="212" y="555" width="432.15" height="10" rx="3" fill="#00796F"/>
+<text x="871" y="580" font-size="17" fill="#00796F" text-anchor="end" font-weight="700">415.53</text>
+<rect x="212" y="569" width="529.01" height="10" rx="3" fill="#4364B0"/>
+<text x="985" y="580" font-size="17" fill="#4364B0" text-anchor="end" font-weight="500">508.66</text>
+<rect x="212" y="583" width="176.63" height="10" rx="3" fill="#A65319"/>
+<text x="1096" y="580" font-size="17" fill="#A65319" text-anchor="end" font-weight="500">169.84</text>
+<path d="M32 612L1108 612" stroke="#D8E3EB"/>
+<text x="32" y="640" font-size="16" fill="#445E74" text-anchor="start" font-weight="400">Duplex sums both directions within each trial. One warm-up second is excluded.</text>
+<text x="32" y="664" font-size="16" fill="#445E74" text-anchor="start" font-weight="400">Runs used the same WSL2 guest at different times. Host load varied.</text>
+</g></svg>

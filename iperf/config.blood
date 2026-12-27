@@ -1,6 +1,8 @@
 namespace bloodyiperf
 
 priv const MAX_PARALLEL: u64 = 128
+priv const MAX_WIDE: u64 = 1024
+priv const WIDE_WINDOW: u64 = 128 * 1024
 
 // JSON names here are part of the iperf3 control protocol.
 @derive(std.Json)
@@ -23,6 +25,8 @@ priv struct Parameters {
     bidirectional: bool = false,
     latency_load: bool = false,
     monitor_sockets: bool = false,
+    // Distinguish the wide TCP safety default from an explicit -w 128K.
+    auto_window: bool = false,
     controlled_buffers: bool = false,
     timeline_ms: u64 = 0,
     live_tcp: bool = false,
@@ -34,6 +38,9 @@ priv struct Parameters {
     classes: Vec<u64> = [],
     one_way: bool = false,
     connect_only: bool = false,
+    tiny_udp: bool = false,
+    echo_count: u64 = 0,
+    echo_batches: u64 = 0,
     mesh_to: str = "",
     time: u64 = 10,
     omit: u64 = 0,
@@ -74,12 +81,18 @@ priv fn valid_parameters(p: Parameters) -> bool {
         (p.mptcp && !p.tcp) || p.server_affinity < -1 || p.server_affinity >= 1024 ||
         p.pacing_timer > 2147483647 || p.flowlabel > 0xfffff || p.nstreams > 65535 ||
         (p.nstreams > 0 && !p.sctp) || !valid_offload(p) { return false }
+    if p.tiny_udp && (!p.udp || p.len != 1 || p.parallel != 1 || p.time == 0 || p.time > 300 ||
+        p.reverse || p.bidirectional || p.omit != 0 || p.latency_load || p.mtu_limit > 0 || p.gso > 0 ||
+        p.burst != 0 || p.connect_only || !p.mesh_to.is_empty() || p.sequence || p.drain_udp || p.reverse_bandwidth > 0) { return false }
+    if !valid_echo(p) { return false }
     if p.sctp && (p.zerocopy != 0 || p.copy_tx || p.skip_rx_copy != 0 ||
         !p.congestion.is_empty() || p.dont_fragment != 0 || p.monitor_sockets) { return false }
     if !p.classes.is_empty() {
         if p.classes.len() != p.parallel || !p.udp { return false }
         for tos in p.classes { if tos > 252 || tos % 4 != 0 { return false } }
     }
+    if p.auto_window && (!p.tcp || p.parallel <= MAX_PARALLEL || !p.monitor_sockets ||
+        p.window != WIDE_WINDOW || p.controlled_buffers) { return false }
     if p.controlled_buffers && (!p.tcp || !p.monitor_sockets) { return false }
     if p.udp_count_end && (!p.udp || p.time > 0 || (p.num == 0 && p.blockcount == 0) ||
         !(p.reverse || p.bidirectional)) { return false }
@@ -96,8 +109,8 @@ priv fn valid_parameters(p: Parameters) -> bool {
     let minimum: u64 = if p.udp_counters_64bit == 1 { 16 } else { 12 }
     (!p.one_way || p.latency_load) && (p.mtu_limit == 0 || (p.mtu_limit >= 64 && p.mtu_limit <= 65535 && p.udp)) &&
         limits && (!p.latency_load || p.time > 0) && !(p.reverse && p.bidirectional) &&
-        p.time <= 86400 && p.omit <= 600 && p.parallel >= 1 && p.parallel <= MAX_PARALLEL &&
-        p.len > 0 && p.len <= 1048576 && (!p.udp || (p.len >= minimum && p.len <= MAX_SIZE)) &&
+        p.time <= 86400 && p.omit <= 600 && p.parallel >= 1 && p.parallel <= MAX_WIDE &&
+        p.len > 0 && p.len <= 1048576 && (!p.udp || p.tiny_udp || (p.len >= minimum && p.len <= MAX_SIZE)) &&
         p.window <= 536870912 && p.MSS <= 65535 && p.TOS <= 255 && p.udp_counters_64bit <= 1 &&
         p.bandwidth <= 10000000000000 && p.burst <= 1000 && p.fqrate <= 17179869176 &&
         (p.reverse_bandwidth == 0 || (p.reverse_bandwidth <= 10000000000000 &&
@@ -120,7 +133,12 @@ priv struct CapacityOptions {
 }
 
 priv struct Config {
+    path: PathOptions = PathOptions {},
     server: bool = false,
+    max_streams: u64 = MAX_PARALLEL,
+    live: bool = false,
+    clients: u64 = 0,
+    sessions: u64 = 0,
     auth: AuthOptions = AuthOptions {},
     daemon: bool = false,
     daemon_child: bool = false,
@@ -243,6 +261,7 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
     let client_flag = false
     let server_flag = false
     let receive_timeout = false
+    let stream_limit_set = false
     let sized = false
     let rated = false
     let tuning = false
@@ -292,6 +311,10 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
                 "-R" | "--reverse" => { p.reverse = true; continue }
                 "--bidir" => { p.bidirectional = true; continue }
                 "--latency-load" => { p.latency_load = true; continue }
+                "--udp-pps" => { select_lab(mut lab, "UDP PPS")?; continue }
+                "--live" => { c.live = true; continue }
+                "--cps" => { select_lab(mut lab, "Connection rate")?; continue }
+                "--tcp-latency" => { select_lab(mut lab, "TCP latency")?; continue }
                 "--one-way" => { select_lab(mut lab, "One-way delay")?; continue }
                 "--failover" => { select_lab(mut lab, "Failover")?; continue }
                 "--fairness" => { select_lab(mut lab, "Fairness")?; continue }
@@ -337,7 +360,32 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
         if flag.starts_with("--capacity-") { tuning = true }
         match flag {
             "-c" | "--client" => { c.host = endpoint_name(mut c, value)?; roles += 1 }
-            "-p" | "--port" => c.port = std.num.parse_u64(value) ?? 0,
+            "--max-streams" => {
+                stream_limit_set = true
+                c.max_streams = quantity(value, 1)?
+                if c.max_streams < 1 || c.max_streams > MAX_WIDE { fail Usage { message: "use --max-streams 1..1024" } }
+            }
+            "--scale-streams" => { select_lab(mut lab, "Stream scaling")?; lab.values = lab_numbers(value, 1, MAX_WIDE)? }
+            "--clients" => {
+                c.clients = quantity(value, 1)?
+                if c.clients == 0 || c.clients > 32 { fail Usage { message: "use --clients 1..32" } }
+            }
+            "--sessions" => {
+                c.sessions = quantity(value, 1)?
+                if c.sessions == 0 || c.sessions > 10000 { fail Usage { message: "use --sessions 1..10000" } }
+            }
+            "--external" => { c.path.target = value.clone(); roles += 1; c.path.external = true }
+            "--ping" | "--traceroute" | "--mtr" => {
+                if value != "icmp" && value != "tcp" { fail Usage { message: "choose tcp or icmp" } }
+                c.path.icmp = value == "icmp"
+                select_lab(mut lab, if flag == "--ping" { "Ping" } else if flag == "--mtr" { "MTR" } else { "Traceroute" })?
+            }
+            "--iterations" => { select_lab(mut lab, "TCP latency")?; p.echo_count = quantity(value, 1)?; if p.echo_count == 0 { fail Usage { message: "use positive --iterations" } } }
+            "--rounds" => { c.path.rounds = quantity(value, 1)?; c.path.continuous = c.path.rounds == 0 }
+            "--gap-ms" => c.path.gap = quantity(value, 1)?,
+            "--max-hops" => c.path.hops = quantity(value, 1)?,
+            "--warmup-count" => c.path.warm = quantity(value, 1)?,
+            "-p" | "--port" => { c.port = std.num.parse_u64(value) ?? 0; c.path.port_set = true }
             "-B" | "--bind" => c.bind_ip = endpoint_name(mut c, value)?,
             "--bind-dev" => select_device(mut c, value)?,
             "--username" | "--rsa-public-key-path" | "--rsa-private-key-path" | "--authorized-users-path" => {
@@ -381,7 +429,7 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
             "--cport" => c.cport = quantity(value, 1)?,
             "-P" | "--parallel" => {
                 p.parallel = std.num.parse_u64(value) ?? 0
-                if p.parallel == 0 || p.parallel > MAX_PARALLEL {
+                if p.parallel == 0 || p.parallel > MAX_WIDE {
                     fail Usage { message: "invalid number of parallel streams (min = 1, max = $MAX_PARALLEL)" }
                 }
                 lab.parallel_set = true
@@ -523,6 +571,10 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
             _ => fail Usage { message: unknown_option(flag) }
         }
     }
+    if c.path.external {
+        external_target(mut c)?
+        if lab.mode.is_empty() { lab.mode = "Endpoint" }
+    }
     if roles == 0 { fail Usage { message: "must either be a client (-c) or server (-s)" } }
     if c.server && !c.host.is_empty() { fail Usage { message: "cannot be both server and client" } }
     if c.server && (client_flag || p.server_affinity >= 0) {
@@ -553,8 +605,38 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
     if c.scale.len() != 1 || !"kmgtKMGT".contains(c.scale) {
         fail Usage { message: "bad format specifier (valid formats are in the set [kmgtKMGT])" }
     }
+    if c.clients > 0 || c.sessions > 0 || c.live {
+        if !c.server || c.daemon || !c.file.is_empty() || c.lines || !lab.mode.is_empty() || !lab.controller.is_empty() ||
+            (c.once && c.sessions > 1) || (!lab.graph.is_empty() && c.logfile == lab.graph) {
+            fail Usage { message: "use --clients with a foreground throughput server, separate graph and log paths and no transfer file" }
+        }
+        c.clients = std.num.max(1, c.clients)
+        if c.once { c.sessions = 1 }
+        if c.max_rate > 0 {
+            if c.max_rate < c.clients { fail Usage { message: "server rate must cover all client slots" } }
+            c.max_rate = c.max_rate / c.clients
+        }
+    }
     c.lab = lab
+    path_defaults(mut c, mut p, sized, rated, limits)?
     lab_defaults(mut c, mut p, sized, rated, limits)?
+    if c.lab.mode == "Stream scaling" && !stream_limit_set {
+        c.max_streams = std.num.max(c.max_streams, p.parallel)
+    }
+    if p.parallel > c.max_streams {
+        fail Usage { message: "invalid number of parallel streams (min = 1, max = ${c.max_streams})" }
+    }
+    if p.parallel > MAX_PARALLEL {
+        if (!c.lab.mode.is_empty() && c.lab.mode != "Stream scaling") || c.discover ||
+            p.latency_load || p.sctp || p.mptcp || p.gso > 0 {
+            fail Usage { message: "large stream counts require TCP or UDP throughput or --scale-streams" }
+        }
+        if p.window == 0 {
+            p.window = WIDE_WINDOW
+            p.auto_window = p.tcp
+        }
+        p.monitor_sockets = true
+    }
     if p.flowlabel > 0 {
         if c.family == 4 || c.lab.mode == "Dual stack" { fail Usage { message: "--flowlabel requires IPv6" } }
         c.family = 6

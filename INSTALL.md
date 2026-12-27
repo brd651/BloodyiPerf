@@ -1,4 +1,4 @@
-# Installing BloodyiPerf 1.10.0
+# Installing BloodyiPerf 2.0.2
 
 The Linux package includes the tester, the resource sampler and both
 section 1 man pages. The static Linux x86-64 tester includes OpenSSL
@@ -13,9 +13,9 @@ uses the Linux x86-64 build. Put the archive and its `.sha256` file in
 the same directory. Run these commands there.
 
 ```sh
-sha256sum -c bloodyiperf-1.10.0-linux-x86_64.tar.gz.sha256
-tar -xzf bloodyiperf-1.10.0-linux-x86_64.tar.gz
-cd bloodyiperf-1.10.0
+sha256sum -c bloodyiperf-2.0.2-linux-x86_64.tar.gz.sha256
+tar -xzf bloodyiperf-2.0.2-linux-x86_64.tar.gz
+cd bloodyiperf-2.0.2
 ./install.sh --user
 export PATH="$HOME/.local/bin:$PATH"
 bloodyiperf --version
@@ -38,10 +38,10 @@ The two standalone downloads share one checksum file. Place all three
 in a directory and verify them before setting execute permissions.
 
 ```sh
-sha256sum -c bloodyiperf-1.10.0-linux-x86_64.sha256
-chmod +x bloodyiperf-1.10.0-linux-x86_64 bloodyiperf-monitor-1.10.0-linux-x86_64
-./bloodyiperf-1.10.0-linux-x86_64 --version
-./bloodyiperf-monitor-1.10.0-linux-x86_64 --help
+sha256sum -c bloodyiperf-2.0.2-linux-x86_64.sha256
+chmod +x bloodyiperf-2.0.2-linux-x86_64 bloodyiperf-monitor-2.0.2-linux-x86_64
+./bloodyiperf-2.0.2-linux-x86_64 --version
+./bloodyiperf-monitor-2.0.2-linux-x86_64 --help
 ```
 
 Use the archive for installer scripts and manuals.
@@ -51,7 +51,7 @@ Use the archive for installer scripts and manuals.
 ```sh
 man 1 bloodyiperf
 man 1 bloodyiperf-monitor
-man 1 bloodyiperf-1.10.0
+man 1 bloodyiperf-2.0.2
 ```
 
 If your manual viewer skips the user prefix, run
@@ -79,7 +79,7 @@ existing benchmark scripts. The installed sampler is `bloodyiperf-monitor`.
 
 ### Static Linux build
 
-The 1.10.0 x86-64 build uses musl and OpenSSL 3.5.10. Use a verified
+The 2.0.2 x86-64 build uses musl and OpenSSL 3.5.10. Use a verified
 [OpenSSL source archive](https://openssl-library.org/source/) and a
 fresh extraction. This example assumes the tarball is in the project
 root on Ubuntu with GCC, Perl, Make, Linux headers and the Blood tools.
@@ -133,28 +133,28 @@ Within the prefix, the installer expects real directories for `bin`,
 
 Installing a version makes it active for both commands and their manuals.
 The active commands are `bloodyiperf` and `bloodyiperf-monitor`.
-Use `bloodyiperf-1.10.0` and `bloodyiperf-monitor-1.10.0` to pin a release.
+Use `bloodyiperf-2.0.2` and `bloodyiperf-monitor-2.0.2` to pin a release.
 Reinstalling an identical release selects it again. To replace a different
 build with the same version number, remove the installed build first.
 
-The files live in `PREFIX/lib/bloodyiperf/1.10.0/`.
+The files live in `PREFIX/lib/bloodyiperf/2.0.2/`.
 Links in `PREFIX/bin` and `PREFIX/share/man/man1` select the active
 release via `PREFIX/lib/bloodyiperf/current` or point to a specific
 version. Installation stops if a public name belongs to something else.
 
 ```sh
 ./uninstall.sh --user --dry-run
-./uninstall.sh --user --version 1.10.0
+./uninstall.sh --user --version 2.0.2
 ```
 
 Without `--version`, the uninstaller removes the version it shipped with.
 If the original archive is gone, the installed copy knows its own prefix.
 
 ```sh
-"$HOME/.local/lib/bloodyiperf/1.10.0/uninstall.sh"
+"$HOME/.local/lib/bloodyiperf/2.0.2/uninstall.sh"
 ```
 
-For a system install use `sudo /usr/local/lib/bloodyiperf/1.10.0/uninstall.sh`.
+For a system install use `sudo /usr/local/lib/bloodyiperf/2.0.2/uninstall.sh`.
 From source, `make uninstall PREFIX="$HOME/.local"` removes this release
 without rebuilding. Removing the active version selects the highest
 remaining installed version. The last uninstall removes the managed links.

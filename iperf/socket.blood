@@ -172,7 +172,7 @@ priv fn is_loopback(ip: std.sys.IpAddr) -> bool {
 priv fn local_bulk(p: Parameters) -> bool {
     std.os.linux() && p.tcp && !p.mptcp && !p.controlled_buffers && p.time > 0 && p.bandwidth == 0 &&
         p.len >= 131072 && p.len % LOCAL_SEGMENT == 0 && !p.copy_tx &&
-        p.window == 0 && p.MSS == 0 && p.fqrate == 0 && !p.nodelay && p.congestion.is_empty()
+        (p.window == 0 || p.auto_window) && p.MSS == 0 && p.fqrate == 0 && !p.nodelay && p.congestion.is_empty()
 }
 
 // TCP_MAXSEG is negotiated at connect time. Allow for the padded TCP

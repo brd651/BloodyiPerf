@@ -157,24 +157,62 @@ test "aligned TCP is confined to loopback with default socket settings" {
     assert !local_bulk(Parameters { len: 131073 })
 }
 
-test "loopback receive batching counts both directions and preserves sender limits" {
-    for n in [1u64, 3u64, 4u64, 7u64, 8u64, 9u64, 16u64, 17u64, 32u64, 33u64, 64u64, 65u64, MAX_PARALLEL] {
+test "loopback batches below saturation and trims the duplex sender backlog" {
+    for n in [1u64, 3u64, 4u64, 7u64, 8u64, 9u64, 15u64, 16u64, 17u64, 32u64, 33u64, 64u64, 65u64, MAX_PARALLEL] {
         let q = loopback_queues(Parameters { parallel: n })
         let duplex = loopback_queues(Parameters { parallel: n, bidirectional: true })
         let reverse = loopback_queues(Parameters { parallel: n, reverse: true })
         assert reverse.wake == q.wake && reverse.receive == q.receive
-        assert q.wake == (if n > 16 { 524288u64 } else { 786432u64 })
-        assert q.receive == (if n > 16 { 3145728u64 } else { 2097152u64 })
-        assert duplex.wake == (if n > 64 { 262144u64 } else if n > 8 { 524288u64 } else { 786432u64 })
-        assert duplex.receive == (if n > 8 { 3145728u64 } else { 2097152u64 })
-        assert duplex.send == (if n > 64 { 524288u64 } else { q.send })
-        assert duplex.unsent == q.unsent && reverse.send == q.send
-        assert q.receive >= 2 * q.wake && q.unsent < LOCAL_CHUNK
-        if n >= 4 && n < 8 {
-            assert q.unsent == 16384 && q.send == 786432
-        } else {
-            assert q.unsent == 32768 && q.send == 1048576
+        assert reverse.send == q.send && reverse.unsent == q.unsent
+        for limits in [q, duplex] {
+            assert limits.receive >= 2 * limits.wake && limits.unsent < LOCAL_CHUNK && limits.unsent < limits.send
         }
+        if n < 4 {
+            assert q.wake == 786432 && q.receive == 2097152 && q.unsent == 32768
+        } else if n <= 16 {
+            assert q.wake == 2097152 && q.receive == 4194304 && q.unsent == 16384
+        } else {
+            assert q.wake == 524288 && q.receive == 3145728 && q.unsent == 32768
+        }
+        assert q.send == 1048576
+        if n <= 8 {
+            assert q.wake == duplex.wake && q.receive == duplex.receive
+            assert q.unsent == duplex.unsent && q.send == duplex.send
+        } else {
+            assert duplex.wake == 1048576
+            assert duplex.receive == (if n <= 64 { 4194304u64 } else { 3145728u64 })
+            assert duplex.unsent == 4096
+            assert duplex.send == (if n <= 64 { 196608u64 } else { 131072u64 })
+        }
+    }
+}
+
+test "wide worker budget accounts for both endpoints and tolerates small CPU masks" {
+    assert wide_width(0) == 0 && wide_width(1) == 1 && wide_width(2) == 1
+    assert wide_width(8) == 3 && wide_width(24) == 11 && wide_width(1024) == MAX_WORKERS
+    for cpus in 2..1025 {
+        let width = wide_width(cpus)
+        assert width > 0 && width <= MAX_WORKERS && width * 2 <= cpus
+    }
+    let p = Parameters { parallel: 129, bidirectional: true }
+    assert active_workers(p, Workers {}) == MAX_WORKERS
+    assert active_workers(p, Workers { wide_width: 10 }) == 10
+}
+
+test "automatic wide queues stay bounded with active counters in every group" {
+    for n in [129u64, 256u64, 257u64, 512u64, MAX_WIDE] {
+        let p = Parameters { parallel: n, bidirectional: true, monitor_sockets: true, auto_window: true, window: WIDE_WINDOW }
+        let q = loopback_queues(p)
+        assert q.wake == 32768 && q.send == 40960
+        assert q.receive == (if n <= 256 { 114688u64 } else { 98304u64 })
+        assert loopback_chunk(p) == (if n <= 256 { LOCAL_CHUNK } else { WIDE_CHUNK })
+        assert loopback_chunk(p) <= p.len && loopback_chunk(p) % LOCAL_SEGMENT == 0
+        assert q.unsent == 4096 && q.receive >= 2 * q.wake && q.send < WIDE_WINDOW
+        assert q.unsent < q.send
+        let w = Workers {}
+        init_worker_counters(mut w, stream_count(p))
+        for i in 0..stream_count(p) { write_bytes(w, i, 123 + i) }
+        for i in 0..stream_count(p) { assert worker_bytes(w, i) == 123 + i }
     }
 }
 
@@ -212,6 +250,30 @@ test "aligned single-stream sends preserve payload across a partial write" {
         assert files.len_linear() == 1
         assert LOCAL_CHUNK <= p.len && LOCAL_CHUNK % LOCAL_SEGMENT == 0
         let offset = p.len - 117
+        let check = std.bytes.Bytes.new()
+        let _ = std.sys.Fs.read_at(files.view_linear()[0], offset, LOCAL_CHUNK, mut check)?
+        assert check.len() == LOCAL_CHUNK
+        for i in 0..check.len() {
+            assert check.view_of()[i] == tx.view_of()[(offset + i) % p.len]
+        }
+    }
+}
+
+test "loopback sendfile regions bound memory and wrap at the last worker" {
+    provide { std.sys.Host, SocketFlags } {
+        let p = Parameters { parallel: 16, bidirectional: true }
+        assert payload_regions(p) == 16
+        assert payload_regions(Parameters { parallel: MAX_WIDE }) == 8
+        assert payload_regions(Parameters { parallel: 16, len: 1048576 }) == 2
+        assert payload_regions(Parameters { parallel: 3 }) == 1
+        assert payload_regions(Parameters { parallel: 4 }) == 4
+        assert payload_regions(Parameters { parallel: 8 }) == 8
+        let tx = payload(p, true)
+        let files = Vec.new_linear<std.os.Fd>()
+        defer close_files(move files)
+        share_payload(p, tx, true, mut files)?
+        assert files.len_linear() == 1
+        let offset = payload_regions(p) * p.len - 117
         let check = std.bytes.Bytes.new()
         let _ = std.sys.Fs.read_at(files.view_linear()[0], offset, LOCAL_CHUNK, mut check)?
         assert check.len() == LOCAL_CHUNK

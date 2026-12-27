@@ -1,0 +1,13 @@
+TCP  4 streams per direction  65536 bytes/block
+Client -> server
+  [1] 1478819840 bytes in 3.000119 s  3943.36 Mbit/s
+  [2] 1478754304 bytes in 3.000112 s  3943.20 Mbit/s
+  [3] 1478754304 bytes in 3.000121 s  3943.19 Mbit/s
+  [4] 1478754304 bytes in 3.000123 s  3943.18 Mbit/s
+  [SUM] 5915082752 bytes in 3.000123 s  15772.90 Mbit/s
+Server -> client
+  [1] 1462304768 bytes in 3.001345 s  3897.73 Mbit/s
+  [2] 1345650688 bytes in 3.001347 s  3586.79 Mbit/s
+  [3] 1274806272 bytes in 3.001330 s  3397.98 Mbit/s
+  [4] 1268711424 bytes in 3.001342 s  3381.72 Mbit/s
+  [SUM] 5351473152 bytes in 3.001347 s  14264.19 Mbit/s

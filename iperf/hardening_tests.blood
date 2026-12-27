@@ -133,7 +133,7 @@ priv fn read_final(w: Workers) -> u64 needs { std.sys.Clock } {
 test "a final successful send is visible after worker stop" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let w = Workers {}
-        w.bytes.push(std.sync.Atomic.new(0))
+        init_worker_counters(mut w, 1)
         let (_, n) = all { delayed_count(w), read_final(w) }
         assert n == LOCAL_CHUNK
     }

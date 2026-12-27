@@ -1,0 +1,4 @@
+UDP payload  1200 bytes/packet
+TX   50000 packets in 0.163252 s  306274 pkt/s  2940.23 Mbit/s
+RX   50000 packets in 0.163252 s  306274 pkt/s  2940.23 Mbit/s
+Lost 0 (0.000%)  Duplicates 0

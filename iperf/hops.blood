@@ -1,0 +1,79 @@
+namespace bloodyiperf
+
+priv fn path_ip(b: [u8], offset: u64, v6: bool) -> std.sys.IpAddr {
+    if !v6 { return .V4(std.sys.Ipv4Addr { addr: std.bytes.load_u32_be(b, offset) }) }
+    .V6(std.sys.Ipv6Addr { hi: std.bytes.load_u64_be(b, offset), lo: std.bytes.load_u64_be(b, offset + 8) })
+}
+
+// Linux MSG_ERRQUEUE on a dedicated ping socket. Validate the ancillary
+// header and sock_extended_err before decoding SO_EE_OFFENDER.
+priv fn hop_ancillary(b: [u8], v6: bool) -> Option<std.sys.IpAddr> {
+    let need: u64 = if v6 { 60 } else { 48 }
+    if b.len() < need || std.bytes.load_u64_le(b,0) < need || std.bytes.load_u64_le(b,0) > b.len() { return .None }
+    let level = std.bytes.load_u32_le(b,8)
+    let kind = std.bytes.load_u32_le(b,12)
+    let family = std.bytes.load_u16_le(b,32)
+    if b[22] != 0 { return .None }
+    if v6 {
+        if level != 41 || kind != 25 || family != 10 || b[20] != 3 || b[21] != 3 { return .None }
+    } else if level != 0 || kind != 11 || family != 2 || b[20] != 2 || b[21] != 11 { return .None }
+    .Some(path_ip(b, if v6 { 40 } else { 36 }, v6))
+}
+
+priv fn hop_error(fd: std.os.Fd, v6: bool) -> Option<std.sys.IpAddr> needs { SocketFlags } {
+    let control = [0u8; 128]
+    let ptr = SocketFlags.clear_control(mut control, 0, 128)
+    let msg = MarkMessage { name: 0, name_len: 0, iov: 0, iov_len: 0, control: ptr, capacity: 128, flags: 0 }
+    let n = SocketFlags.peek_mark(fd.borrow().raw_fd(), mut msg, 8224) ?? -1
+    if n < 0 || msg.capacity > 128 || (msg.flags & 8) != 0 { return .None }
+    hop_ancillary(control[0..msg.capacity], v6)
+}
+
+// TCP has no Linux error queue for intermediate router addresses. This
+// receive-only socket observes time-exceeded replies for our own connection.
+priv fn observe_hops(addr: std.sys.SocketAddr) -> std.os.Fd from {}
+    needs { std.os.Libc, std.sys.Net } fails { std.sys.IoError } {
+    let raw = std.os.Libc.socket(if addr.is_v6() { 10 } else { 2 }, 3 | std.os.SOCK_CLOEXEC,
+        if addr.is_v6() { 58 } else { 1 }) catch {
+        e => fail std.sys.io_of(e.code, "TCP path measurements require CAP_NET_RAW for ICMP replies, or use ICMP mode")
+    }
+    let fd = std.os.from_raw(raw)
+    errdefer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.set_nonblocking(fd, true)?
+    fd
+}
+
+priv fn ip_header(b: [u8], offset: u64, v6: bool, proto: u8) -> u64 {
+    if v6 {
+        if b.len() < offset + 40 || b[offset] >> 4 != 6 || b[offset+6] != proto { return 0 }
+        return 40
+    }
+    if b.len() < offset + 20 || b[offset] >> 4 != 4 || b[offset+9] != proto { return 0 }
+    let size = (b[offset] & 15).to_u64() * 4
+    if size < 20 || b.len() < offset + size { return 0 }
+    size
+}
+
+priv fn quoted_tcp(b: [u8], local: std.sys.SocketAddr, dest: std.sys.SocketAddr) -> bool {
+    let v6 = dest.is_v6()
+    let outer = if v6 { 0u64 } else { ip_header(b, 0, false, 1) }
+    if (!v6 && outer == 0) || b.len() < outer + 8 || b[outer] != (if v6 { 3u8 } else { 11u8 }) || b[outer+1] != 0 { return false }
+    let quoted = outer + 8
+    let size = ip_header(b, quoted, v6, 6)
+    let tcp = quoted + size
+    if size == 0 || b.len() < tcp + 8 { return false }
+    path_ip(b, quoted + (if v6 { 8 } else { 12 }), v6) == local.ip() &&
+        path_ip(b, quoted + (if v6 { 24 } else { 16 }), v6) == dest.ip() &&
+        std.bytes.load_u16_be(b,tcp) == local.port() && std.bytes.load_u16_be(b,tcp+2) == dest.port()
+}
+
+priv fn tcp_hop(observer: std.os.Fd, fd: std.os.Fd, dest: std.sys.SocketAddr) -> Option<str>
+    needs { std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
+    let buf = std.bytes.Bytes.new()
+    let info = std.sys.Net.recv_from(observer, mut buf, 512) catch {
+        std.sys.IoError { kind: .WouldBlock, .. } => return .None,
+        err => fail err,
+    }
+    if quoted_tcp(buf, socket_address(fd,false)?, dest) { return .Some(info.addr.ip().text()) }
+    .None
+}

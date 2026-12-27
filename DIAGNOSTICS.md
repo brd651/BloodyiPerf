@@ -1,6 +1,7 @@
 # BloodyiPerf network diagnostics
 
-[Open the combined dashboard](results/2026-12-25-grouped-tcp/dashboard/dashboard.html)
+[Open the combined dashboard](results/2026-12-27-tcp-efficiency/dashboard.html),
+[try the ten features in 2.0](V2.md)
 or see the [ten tuning and validation tests](TUNING.md).
 This guide covers the first eleven diagnostics and their
 [original 1.0.0 examples](results/2026-12-24-diagnostics/REPORT.md)
@@ -23,7 +24,7 @@ for exact rows. Long tables show 200 rows around the current page. The chart
 places categories and samples in order at equal spacing. Missing readings
 are marked with a dash or cross and excluded from the mean. Save JSON
 downloads the selected report. Use `-J > run.json` for the same report from
-the command line. The graph path must be new. Diagnostic modes use one final
+the command line. The graph path must be new. The [live server](V2.md#10-live-server-dashboard) displays on stderr while collecting a report. Diagnostic modes use one final
 JSON document and do not accept `--json-stream`, byte limits or file transfers.
 
 Throughput measures payload. Rates supplied with `-b` are per stream per

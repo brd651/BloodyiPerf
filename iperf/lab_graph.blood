@@ -38,6 +38,10 @@ h2{font-size:16px}small,dt,.muted,.axis{color:var(--dim);font-size:12px}
 .badge{color:var(--accent);background:var(--soft);border-radius:30px;padding:6px 12px;font-weight:650}
 .bad{background:#ffebe5;color:var(--warn)}
 #jump{display:none}
+#edition{display:flex;align-items:center;gap:12px;margin-top:18px;font-weight:650;color:var(--dim)}
+#edition[hidden]{display:none}
+#edition select{max-width:75%;color:var(--ink)}
+#edition:not([hidden])+nav{margin-top:12px}
 #focus{border:1px solid #b5dcd4;background:var(--soft);color:var(--accent);border-radius:9px;margin:0 0 14px;padding:10px 14px;overflow-wrap:anywhere}
 #focus button{color:var(--accent);border-color:#a5d5cd;padding:5px 10px;margin-right:12px}
 #focus[hidden],#jump[hidden]{display:none}
@@ -82,6 +86,7 @@ footer{margin:19px 0 36px;font-size:12px;color:var(--dim)}
 <b>BloodyiPerf</b><span>Network diagnostics</span><button id="save">Save JSON ↓</button>
 </div></header>
 <main>
+<label id="edition" hidden>Reports<select id="versions" aria-label="Report version"></select></label>
 <nav id="nav" aria-label="Reports"></nav>
 <select id="jump" aria-label="Choose report" hidden></select>
 <div class="flex heading"><div><h1 id="title"></h1><p id="meta"></p></div><span class="badge" id="badge"></span></div>
@@ -125,7 +130,7 @@ const make=(tag,parent,text,cls)=>{
  return n
 }
 const raw=JSON.parse(el('data').textContent), reports=Array.isArray(raw)?raw:[raw]
-const titles=new Map(Object.entries({MTU:'Path MTU & packet size',Soak:'Long-duration stability',History:'Regression history',Microburst:'Microburst response',Fairness:'Stream fairness',QoS:'DSCP class comparison',Profiles:'Traffic profiles','One-way delay':'One-way delay',Failover:'Failover & recovery',Connections:'TCP connection setup',Mesh:'Endpoint matrix','Stream optimizer':'Automatic stream optimization','TCP timeline':'Live TCP diagnostics','Buffer optimizer':'TCP socket buffer optimization','UDP sequence':'UDP packet delivery','Congestion control':'Congestion control comparison','Packet rate':'Sustainable packet rate','Duplex penalty':'Duplex throughput penalty','Dual stack':'IPv4 vs IPv6','RTT deadlines':'Latency deadlines',SLA:'Service-level checks'}))
+const titles=new Map(Object.entries({MTU:'Path MTU & packet size',Soak:'Long-duration stability',History:'Regression history',Microburst:'Microburst response',Fairness:'Stream fairness',QoS:'DSCP class comparison',Profiles:'Traffic profiles','One-way delay':'One-way delay',Failover:'Failover & recovery',Connections:'TCP connection setup',Mesh:'Endpoint matrix','Stream optimizer':'Automatic stream optimization','TCP timeline':'Live TCP diagnostics','Buffer optimizer':'TCP socket buffer optimization','UDP sequence':'UDP packet delivery','Congestion control':'Congestion control comparison','Packet rate':'Sustainable packet rate','Duplex penalty':'Duplex throughput penalty','Dual stack':'IPv4 vs IPv6','RTT deadlines':'Latency deadlines',SLA:'Service-level checks',Endpoint:'External service availability',Ping:'Ping latency and replies',Traceroute:'Route by hop',MTR:'Continuous route history','TCP latency':'Established TCP latency','Connection rate':'Parallel TCP connections','UDP PPS':'One-byte UDP packet rate','Concurrent clients':'Concurrent client results','Stream scaling':'Stream scaling','Live server':'Server and interface timeline'}))
 const fmt=v=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:Math.abs(v)<1?5:3}):'—'
 const colors=['#087f73','#3165d0','#d1771c','#8a4fba','#b23857']
 const unique=a=>Array.from(new Set(a))
@@ -135,6 +140,13 @@ const value=row=>row.metrics.find(m=>m.name===metric)?.value
 function openReport(i){
  r=reports[i];mesh=r.feature==='Mesh'
  el('jump').value=String(i)
+ if(!el('edition').hidden){
+  el('versions').value=r.version
+  reports.forEach((run,j)=>{
+   el('nav').children[j].hidden=run.version!==r.version
+   el('jump').options[j].hidden=run.version!==r.version
+  })
+ }
  el('focus').hidden=!r.recommendation
  el('focus').replaceChildren()
  if(r.recommendation){
@@ -145,7 +157,7 @@ function openReport(i){
  document.title='BloodyiPerf · '+r.feature
  for(const [j,n] of Array.from(el('nav').children).entries())n.setAttribute('aria-pressed',i===j)
  el('title').textContent=titles.get(r.feature)||r.feature
- el('meta').textContent=[r.target,r.protocol,...(r.load_seconds?[r.feature==='Stream optimizer'?'Variable streams':r.streams+' stream'+(r.streams===1?'':'s'),r.load_seconds+' s per trial']:[]),r.started.endsWith('Z')?r.started.replace('T',' ').split('.')[0].replace('Z','')+' UTC':r.started].join('   ·   ')
+ el('meta').textContent=[r.target,r.protocol,...(r.load_seconds?[['Stream optimizer','Stream scaling'].includes(r.feature)?'Variable streams':r.streams+' stream'+(r.streams===1?'':'s'),r.load_seconds+' s per trial']:[]),r.started.endsWith('Z')?r.started.replace('T',' ').split('.')[0].replace('Z','')+' UTC':r.started].join('   ·   ')
  el('badge').textContent=r.feature==='SLA'?(r.passed?'Pass':'Fail'):r.passed?'Completed':'Review required'
  el('badge').className=r.passed?'badge':'badge bad'
  el('notes').replaceChildren();make('h2',el('notes'),'Findings')
@@ -154,7 +166,7 @@ function openReport(i){
  const groupNames=unique(r.rows.map(x=>x.group))
  el('log').checked=r.feature==='Profiles'
  el('metric').replaceChildren(...keys.map(k=>new Option(k,k)))
- const defaultMetric=new Map([['Failover','RTT (ms)'],['Packet rate','Packets/s'],['TCP timeline','Congestion window (KiB)'],['Duplex penalty','Retained (%)'],['TCP scaling','Retransmits']]).get(r.feature)
+ const defaultMetric=new Map([['Failover','RTT (ms)'],['Packet rate','Packets/s'],['TCP timeline','Congestion window (KiB)'],['Duplex penalty','Retained (%)'],['TCP scaling','Retransmits'],['Concurrent clients','Throughput (Mbit/s)'],['Live server','RX (Mbit/s)'],['TCP latency','P99.99 (ms)'],['MTR','Latest (ms)'],['Ping','Latest (ms)'],['Traceroute','Latest (ms)']]).get(r.feature)
  if(keys.includes(defaultMetric))el('metric').value=defaultMetric
  el('group').replaceChildren(new Option('All',''),...groupNames.map(k=>new Option(k,k)))
  el('filter').style.display=mesh||groupNames.length<2?'none':'flex'
@@ -162,9 +174,20 @@ function openReport(i){
  el('footer').textContent=r.version+'   ·   Offline report   ·   '+(mesh?'Select a directed pair to inspect its measurements.':'Move across the plot, or use the slider to inspect individual samples. Missing readings appear as —.')
  update()
 }
+function axisName(){
+ return r.feature==='Live server'&&groups.length===1&&groups[0]==='Completed sessions'?'Session':r.axis
+}
 function update(){
  metric=el('metric').value
- rows=r.rows.filter(x=>!el('group').value||x.group===el('group').value)
+ const live=r.feature==='Live server'
+ const available=new Set(r.rows.filter(x=>Number.isFinite(value(x))).map(x=>x.group))
+ if(live){
+  for(const option of el('group').options)option.disabled=!!option.value&&!available.has(option.value)
+  if(el('group').selectedOptions[0]?.disabled)el('group').value=''
+ }
+ const group=el('group').value
+ const summaries=live&&!group&&available.has('Completed sessions')&&available.size>1
+ rows=r.rows.filter(x=>(!group||x.group===group)&&(!live||Number.isFinite(value(x)))&&(!summaries||x.group!=='Completed sessions'))
  groups=unique(rows.map(x=>x.group))
  slider.max=Math.max(0,rows.length-1)
  el('legend').replaceChildren()
@@ -211,12 +234,12 @@ function mark(name,attrs,text){
 function draw(){
  if(mesh||!r)return
  chart.replaceChildren();points=[]
- chart.setAttribute('aria-label',metric+' by '+r.axis)
+ chart.setAttribute('aria-label',metric+' by '+axisName())
  const w=chart.clientWidth,h=chart.clientHeight,L=w<420?54:78,R=w-15,B=h-32,T=15
  // A tab or viewport transition can briefly collapse the SVG. ResizeObserver redraws it.
  if(R<=L||B<=T)return
  const cats=unique(rows.map(x=>x.label)),indexes=new Map(cats.map((v,i)=>[v,i]))
- const line=['History','One-way delay','Connections','Failover','Soak','Stream optimizer','TCP timeline','UDP sequence','Packet rate','RTT deadlines'].includes(r.feature)||cats.length>35
+ const line=['History','One-way delay','Connections','Failover','Soak','Stream optimizer','TCP timeline','UDP sequence','Packet rate','RTT deadlines','Ping','MTR','Live server','UDP PPS','TCP latency','Stream scaling','Connection rate'].includes(r.feature)||cats.length>35
  const data=rows.map(value).filter(Number.isFinite)
  const targets=new Map()
  if(metric==='Packets/s'&&r.feature==='Packet rate')for(const row of rows){
@@ -225,7 +248,7 @@ function draw(){
  }
  if(metric==='Peak throughput (%)')data.push(95)
  const low=data.reduce((a,b)=>Math.min(a,b),Infinity),high=data.reduce((a,b)=>Math.max(a,b),-Infinity)
- el('axis').textContent=r.axis
+ el('axis').textContent=axisName()
  if(!data.length){mark('text',{x:w/2,y:h/2,'text-anchor':'middle'},'No readings for this selection');return}
  const log=el('log').checked&&low>0&&high>low
  const scale=v=>log?Math.log10(v):v
@@ -254,15 +277,17 @@ function draw(){
  if(metric==='Peak throughput (%)')mark('line',{x1:L,y1:Y(95),x2:R,y2:Y(95),stroke:'#925019','stroke-dasharray':'5 4','stroke-width':1.8})
  const recommended=rows.find(x=>x.status==='Recommended')
  if(recommended)mark('line',{x1:X(recommended.label),x2:X(recommended.label),y1:T,y2:B,stroke:'#1ea78b','stroke-width':Math.max(6,step*.85),opacity:0.12})
+ const byGroup=new Map(groups.map(g=>[g,[]]))
+ rows.forEach((row,i)=>byGroup.get(row.group).push(i))
  const bw=Math.min(70,step*.75/groups.length)
  for(const [g,group] of groups.entries()){
    const color=colors[g%colors.length],series=[]
-   rows.forEach((row,i)=>{
-    if(row.group!==group)return
+   for(const i of byGroup.get(group)){
+    const row=rows[i]
     let v=value(row),x=X(row.label)+(line?0:(g-(groups.length-1)/2)*bw)
     let pt={i,x,y:Number.isFinite(v)?Y(v):B,v}
     series.push(pt);points.push(pt)
-   })
+   }
    if(line){
     let d='',move=true
     for(const p of series){
@@ -276,7 +301,7 @@ function draw(){
       if(series.length<1000)mark('text',{x,y:B-5,'text-anchor':'middle'},'×')
       continue
     }
-    if(['Fail','Unavailable','Excess loss','Sender shortfall'].includes(rows[i].status))mark('circle',{cx:x,cy:y,r:6,fill:'#b43a26'})
+    if(['Fail','Unavailable','Excess loss','Sender shortfall','Idle streams'].includes(rows[i].status))mark('circle',{cx:x,cy:y,r:6,fill:'#b43a26'})
     if(!line)mark('rect',{x:x-bw*.44,y:Math.min(y,zero)-1,width:bw*.88,height:Math.max(2,Math.abs(y-zero)),rx:3,fill:color})
     else if(series.length<250)mark('circle',{cx:x,cy:y,r:3,fill:color,stroke:'white'})
    }
@@ -296,14 +321,20 @@ function highlight(){
  el('cursor').setAttribute('cx',pt.x);el('cursor').setAttribute('cy',pt.y)
 }
 function pick(i){
- if(!rows.length)return
+ if(!rows.length){
+  el('prev').disabled=el('next').disabled=true
+  el('chosen').textContent='No samples'
+  el('value').textContent='—'
+  for(const id of ['unit','status','inspect'])el(id).replaceChildren()
+  return
+ }
  picked=Math.max(0,Math.min(rows.length-1,i));slider.value=picked
  el('prev').disabled=picked===0;el('next').disabled=picked===rows.length-1
  const x=rows[picked]
- el('chosen').textContent=x.group+(mesh?' → ':'  ·  '+r.axis+'  ')+x.label
+ el('chosen').textContent=x.group+(mesh?' → ':'  ·  '+axisName()+'  ')+x.label
  el('unit').textContent=metric;el('value').textContent=fmt(value(x))
  el('status').textContent=x.status
- el('status').dataset.alert=String(/Fail|Unavailable|Excess|shortfall/.test(x.status))
+ el('status').dataset.alert=String(/Fail|Unavailable|Excess|shortfall|Refused|Timeout|Idle streams/.test(x.status))
  el('inspect').replaceChildren()
  x.metrics.forEach(m=>{if(m.name!==metric){make('dt',el('inspect'),m.name);make('dd',el('inspect'),fmt(m.value))}})
  highlight()
@@ -317,7 +348,7 @@ function table(){
  el('table').replaceChildren()
  if(!el('details').open)return
  const tbl=make('table',el('table')),head=make('tr',tbl)
- for(const k of ['Series',r.axis,'Status',...keys])make('th',head,k)
+ for(const k of ['Series',axisName(),'Status',...keys])make('th',head,k)
  const start=Math.floor(picked/200)*200
  rows.slice(start,start+200).forEach((x,j)=>{
   const i=j+start,tr=make('tr',tbl);tr.id='row'+i;if(i===picked)tr.className='picked'
@@ -351,12 +382,21 @@ el('save').onclick=()=>{
 }
 if(reports.length>1)reports.forEach((run,i)=>{
  el('jump').hidden=false
- const name=run.feature==='Throughput'?run.version+' · '+run.protocol+' × '+run.streams:run.feature
+ const name=run.feature==='Throughput'?run.version+' · '+run.protocol+' × '+run.streams:['Ping','MTR','Traceroute'].includes(run.feature)?run.protocol+' '+run.feature:run.feature
  el('jump').append(new Option(name,String(i)))
  const button=make('button',el('nav'),name)
  button.onclick=()=>openReport(i);button.title=run.started+' · '+run.target
 })
 else el('nav').style.display='none'
+const versions=unique(reports.map(run=>run.version))
+if(reports.length>15&&versions.length>1){
+ el('edition').hidden=false
+ for(const version of versions){
+  const count=reports.filter(run=>run.version===version).length
+  el('versions').append(new Option(version+' · '+count+' reports',version))
+ }
+ el('versions').onchange=()=>openReport(reports.findIndex(run=>run.version===el('versions').value))
+}
 el('jump').onchange=()=>openReport(Number(el('jump').value))
 openReport(0)
 new ResizeObserver(draw).observe(chart)

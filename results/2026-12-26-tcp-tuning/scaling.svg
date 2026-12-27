@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 652" width="1140" height="652" role="img" aria-labelledby="t d">
+<title id="t">Duplex TCP from 4 to 1,024 streams per direction</title><desc id="d">4 streams each way, 252.73 Gbit/s, 3 retransmits. 8 streams each way, 364.95 Gbit/s, 1 retransmits. 16 streams each way, 508.66 Gbit/s, 33 retransmits. 32 streams each way, 494.26 Gbit/s, 295 retransmits. 64 streams each way, 498.60 Gbit/s, 553 retransmits. 128 streams each way, 488.06 Gbit/s, 2521 retransmits. 256 streams each way, 371.47 Gbit/s, 6547 retransmits. 512 streams each way, 364.82 Gbit/s, 9686 retransmits. 1024 streams each way, 364.72 Gbit/s, 14997 retransmits.</desc>
+<rect x="1" y="1" width="1138" height="650" fill="#FFFFFF" stroke="#D8E3EB" rx="18"/>
+<g font-family="DejaVu Sans,Arial,sans-serif" font-variant-numeric="tabular-nums">
+<text x="32" y="46" font-size="28" fill="#10283F" text-anchor="start" font-weight="700">Duplex TCP from 4 to 1,024 streams per direction</text>
+<text x="32" y="77" font-size="17" fill="#445E74" text-anchor="start" font-weight="400">BloodyiPerf 2.0.1   ·   IPv4 loopback   ·   Medians of three trials   ·   Five measured seconds each</text>
+<text x="32" y="122" font-size="16" fill="#10283F" text-anchor="start" font-weight="700">Streams</text>
+<text x="158" y="122" font-size="17" fill="#00796F" text-anchor="start" font-weight="700">Combined receiver rate (Gbit/s)</text>
+<text x="665" y="122" font-size="17" fill="#A65319" text-anchor="start" font-weight="700">Retransmissions across both senders</text>
+<path d="M32 139L1108 139" stroke="#D8E3EB"/>
+<text x="95" y="170" font-size="18" fill="#10283F" text-anchor="end" font-weight="600">4</text>
+<rect x="158" y="153" width="147.43" height="20" rx="3" fill="#00796F"/>
+<text x="594" y="169" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">252.73</text>
+<rect x="665" y="153" width="0.07" height="20" rx="3" fill="#A65319"/>
+<text x="1095" y="169" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">3</text>
+<text x="95" y="216" font-size="18" fill="#10283F" text-anchor="end" font-weight="600">8</text>
+<rect x="158" y="199" width="212.89" height="20" rx="3" fill="#00796F"/>
+<text x="594" y="215" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">364.95</text>
+<rect x="665" y="199" width="0.02" height="20" rx="3" fill="#A65319"/>
+<text x="1095" y="215" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">1</text>
+<text x="95" y="262" font-size="18" fill="#10283F" text-anchor="end" font-weight="600">16</text>
+<rect x="158" y="245" width="296.72" height="20" rx="3" fill="#00796F"/>
+<text x="594" y="261" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">508.66</text>
+<rect x="665" y="245" width="0.75" height="20" rx="3" fill="#A65319"/>
+<text x="1095" y="261" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">33</text>
+<text x="95" y="308" font-size="18" fill="#10283F" text-anchor="end" font-weight="600">32</text>
+<rect x="158" y="291" width="288.32" height="20" rx="3" fill="#00796F"/>
+<text x="594" y="307" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">494.26</text>
+<rect x="665" y="291" width="6.67" height="20" rx="3" fill="#A65319"/>
+<text x="1095" y="307" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">295</text>
+<text x="95" y="354" font-size="18" fill="#10283F" text-anchor="end" font-weight="600">64</text>
+<rect x="158" y="337" width="290.85" height="20" rx="3" fill="#00796F"/>
+<text x="594" y="353" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">498.60</text>
+<rect x="665" y="337" width="12.50" height="20" rx="3" fill="#A65319"/>
+<text x="1095" y="353" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">553</text>
+<text x="95" y="400" font-size="18" fill="#10283F" text-anchor="end" font-weight="600">128</text>
+<rect x="158" y="383" width="284.70" height="20" rx="3" fill="#00796F"/>
+<text x="594" y="399" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">488.06</text>
+<rect x="665" y="383" width="56.99" height="20" rx="3" fill="#A65319"/>
+<text x="1095" y="399" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">2,521</text>
+<path d="M32 426L1108 426" stroke="#D8E3EB"/>
+<text x="95" y="462" font-size="18" fill="#10283F" text-anchor="end" font-weight="600">256</text>
+<rect x="158" y="445" width="216.69" height="20" rx="3" fill="#00796F"/>
+<text x="594" y="461" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">371.47</text>
+<rect x="665" y="445" width="147.99" height="20" rx="3" fill="#A65319"/>
+<text x="1095" y="461" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">6,547</text>
+<text x="95" y="508" font-size="18" fill="#10283F" text-anchor="end" font-weight="600">512</text>
+<rect x="158" y="491" width="212.81" height="20" rx="3" fill="#00796F"/>
+<text x="594" y="507" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">364.82</text>
+<rect x="665" y="491" width="218.95" height="20" rx="3" fill="#A65319"/>
+<text x="1095" y="507" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">9,686</text>
+<text x="95" y="554" font-size="18" fill="#10283F" text-anchor="end" font-weight="600">1,024</text>
+<rect x="158" y="537" width="212.76" height="20" rx="3" fill="#00796F"/>
+<text x="594" y="553" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">364.72</text>
+<rect x="665" y="537" width="339.00" height="20" rx="3" fill="#A65319"/>
+<text x="1095" y="553" font-size="17" fill="#10283F" text-anchor="end" font-weight="600">14,997</text>
+<path d="M32 576L1108 576" stroke="#D8E3EB"/>
+<text x="32" y="606" font-size="16" fill="#445E74" text-anchor="start" font-weight="400">Above 128 streams the endpoints track kernel memory and request smaller send buffers on loopback.</text>
+<text x="32" y="632" font-size="16" fill="#445E74" text-anchor="start" font-weight="400">One second of warm-up is excluded. Counts are per trial. Traffic stays inside the WSL2 guest.</text>
+</g></svg>

@@ -2,14 +2,24 @@ namespace bloodyiperf
 
 // One writer per counter. The coordinator reads counters without putting a
 // mutex on the hot path. Each reader owns its receive buffer. Writers
-// share one immutable block for the whole test.
+// share one immutable payload file for the whole test.
 priv struct Workers {
     cpu: i64 = -1,
     send_chunk: u64 = 0,
+    recv_chunk: u64 = 0,
+    wide_width: u64 = 0,
     started: std.sync.Atomic<bool> = std.sync.Atomic.new(false),
     stop: std.sync.Atomic<bool> = std.sync.Atomic.new(false),
     joined: std.sync.Atomic<bool> = std.sync.Atomic.new(false),
     bytes: Vec<std.sync.Atomic<u64>> = [],
+}
+
+// Keep adjacent writers' hot byte counters a cache line apart on x86-64.
+// Space for these counters stays bounded even at MAX_WIDE full duplex.
+priv const COUNTER_STRIDE: u64 = 8
+
+priv fn init_worker_counters(mut w: Workers, n: u64) {
+    for _ in 0..(n * COUNTER_STRIDE) { w.bytes.push(std.sync.Atomic.new(0)) }
 }
 
 priv fn stop_workers(w: Workers) {
@@ -38,18 +48,81 @@ priv fn send_loopback(fd: std.os.Fd, file: std.os.Fd, offset: u64, size: u64) ->
     n.to_u64()
 }
 
-priv fn worker_io(fd: std.os.Fd, writer: bool, count: u64, p: Parameters, w: Workers,
+// Spread concurrent sendfile references over separate runs of pages in
+// the same memfd. Bound the repeated data to 2 MiB plus one wrap block.
+// Very wide groups make enough progress with half as many regions.
+priv fn payload_regions(p: Parameters) -> u64 {
+    if p.parallel < 4 || p.len < 131072 { return 1 }
+    let limit = if p.parallel > 256 { 8u64 } else { 16u64 }
+    std.num.max(1u64, std.num.min(std.num.min(p.parallel, limit), 2097152 / p.len))
+}
+
+priv fn worker_io(fd: std.os.Fd, writer: bool, count: u64, base: u64, p: Parameters, w: Workers,
     tx: std.bytes.Bytes, mut rx: std.bytes.Bytes, files: [std.os.Fd]) -> u64
     needs { SocketFlags, std.sys.Net, std.sys.Fs } fails { std.sys.IoError } {
     if writer && files.len() > 0 {
         let offset = count % p.len
-        if w.send_chunk > 0 { return send_loopback(fd, files[0], offset, w.send_chunk)? }
+        if w.send_chunk > 0 { return send_loopback(fd, files[0], base + offset, w.send_chunk)? }
         return std.sys.Net.sendfile(fd, files[0], offset, p.len - offset)?
     }
     if writer { return std.sys.Net.send_from(fd, tx, 0)? }
     if p.skip_rx_copy == 1 { return discard_tcp(fd, tx)? }
     rx.clear()
-    std.sys.Net.recv_upto(fd, mut rx, p.len)?
+    std.sys.Net.recv_upto(fd, mut rx, w.recv_chunk)?
+}
+
+priv fn active_workers(p: Parameters, w: Workers) -> u64 {
+    if w.wide_width > 0 { w.wide_width } else { worker_count(p) }
+}
+
+priv fn worker_ready(w: Workers) -> bool needs { std.sys.Clock } {
+    while !w.started.load(.Acquire) {
+        if w.stop.load(.Acquire) { return false }
+        std.sys.Clock.sleep(std.time.millis(1))
+    }
+    true
+}
+
+// Each socket belongs to exactly one worker. Attempt one transfer before
+// advancing to the next socket, even if this one is still writable.
+priv fn transfer_once(fd: std.os.Fd, i: u64, writer: bool, base: u64, p: Parameters, w: Workers,
+    tx: std.bytes.Bytes, mut rx: std.bytes.Bytes, files: [std.os.Fd]) -> bool
+    needs { SocketFlags, std.sys.Net, std.sys.Fs } fails { std.sys.IoError } {
+    let offset = worker_bytes(w, i)
+    let n = worker_io(fd, writer, offset, base, p, w, tx, mut rx, files) catch {
+        e => {
+            if e.is_interrupted() || e.kind == .WouldBlock { return false }
+            fail e
+        }
+    }
+    if n == 0 { fail std.sys.io(.UnexpectedEof, "TCP worker") }
+    write_bytes(w, i, offset + n)
+    true
+}
+
+// On loopback, service each pair together, sending first on both ends.
+// The peer drains the same pair on its own pass. Avoid per-socket wakeups
+// and back off only after an entire pass with no progress.
+priv fn wide_worker(fds: [std.os.Fd], slot: u64, p: Parameters, client: bool, w: Workers,
+    base: u64, tx: std.bytes.Bytes, files: [std.os.Fd])
+    needs { SocketFlags, std.sys.Net, std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
+    let writer = upload(p, 0) == client
+    let rx = std.bytes.Bytes.with_capacity(if (writer && !p.bidirectional) || p.skip_rx_copy == 1 { 0 } else { p.len })
+    if !worker_ready(w) { return }
+    while !w.stop.load(.Acquire) {
+        let progress = false
+        let i = slot
+        while i < p.parallel {
+            let first = if p.bidirectional && !writer { i + p.parallel } else { i }
+            if transfer_once(fds[first], first, p.bidirectional || writer, base, p, w, tx, mut rx, files)? { progress = true }
+            if p.bidirectional {
+                let other = if writer { i + p.parallel } else { i }
+                if transfer_once(fds[other], other, false, base, p, w, tx, mut rx, files)? { progress = true }
+            }
+            i += w.wide_width
+        }
+        if !progress { std.sys.Clock.sleep(std.time.nanos(20000)) }
+    }
 }
 
 priv fn stream_worker(fds: [std.os.Fd], slot: u64, p: Parameters, client: bool, w: Workers,
@@ -58,6 +131,8 @@ priv fn stream_worker(fds: [std.os.Fd], slot: u64, p: Parameters, client: bool, 
     errdefer stop_workers(w)
     let mask = pin_cpu(w.cpu)?
     defer unpin_cpu(w.cpu, mask)?
+    let base = if w.send_chunk > 0 { (slot % payload_regions(p)) * p.len } else { 0u64 }
+    if w.wide_width > 0 { return wide_worker(fds, slot, p, client, w, base, tx, files)? }
     let group = worker_group(p, slot)
     let i = group.first
     let writer = upload(p, i) == client
@@ -71,27 +146,15 @@ priv fn stream_worker(fds: [std.os.Fd], slot: u64, p: Parameters, client: bool, 
     }
     let rx = std.bytes.Bytes.with_capacity(if writer || p.skip_rx_copy == 1 { 0 } else { p.len })
     let count: u64 = 0
-    while !w.started.load(.Acquire) {
-        if w.stop.load(.Acquire) { return }
-        std.sys.Clock.sleep(std.time.millis(1))
-    }
-    // Round robin over at most four nonblocking sockets. Only sleep if
+    if !worker_ready(w) { return }
+    // Round robin over the group of nonblocking sockets. Only sleep if
     // none made progress. Keep the one-socket hot path below independent.
     if i + group.stride < group.end {
         while !w.stop.load(.Acquire) {
             let progress = false
             index = i
             while index < group.end {
-                let offset = worker_bytes(w, index)
-                let result = try worker_io(fds[index], writer, offset, p, w, tx, mut rx, files)
-                match result {
-                    .Ok(n) => {
-                        if n == 0 { fail std.sys.io(.UnexpectedEof, "TCP worker") }
-                        write_bytes(w, index, offset + n)
-                        progress = true
-                    }
-                    .Err(e) => { if !e.is_interrupted() && e.kind != .WouldBlock { fail e } }
-                }
+                if transfer_once(fds[index], index, writer, base, p, w, tx, mut rx, files)? { progress = true }
                 index += group.stride
             }
             if !progress { let _ = std.sys.Poll.wait(mut poll, mut events, .Some(2000000))? }
@@ -99,7 +162,7 @@ priv fn stream_worker(fds: [std.os.Fd], slot: u64, p: Parameters, client: bool, 
         return
     }
     while !w.stop.load(.Acquire) {
-        let result = try worker_io(fds[i], writer, count, p, w, tx, mut rx, files)
+        let result = try worker_io(fds[i], writer, count, base, p, w, tx, mut rx, files)
         match result {
             .Ok(n) => {
                 if n == 0 { fail std.sys.io(.UnexpectedEof, "TCP worker") }
@@ -123,10 +186,8 @@ priv fn receive_batch(p: Parameters) -> u64 {
     std.num.min(p.len * 4, 524288)
 }
 
-// An anonymous file supplies the same read-only random block to parallel
-// sendfile calls. Each call specifies its own offset. No filesystem path,
-// persistent file or additional per-stream copy is needed.
-priv fn memory_payload(tx: std.bytes.Bytes, mirror: bool) -> std.os.Fd from {}
+// Each region contains the same payload, with a final copy for wraparound.
+priv fn memory_payload(tx: std.bytes.Bytes, regions: u64) -> std.os.Fd from {}
     needs { SocketFlags, std.sys.Fs } fails { std.sys.IoError } {
     let raw = SocketFlags.memory_file(c"bloodyiperf", 1) catch {
         e => fail std.sys.io_of(e.code, "memfd_create")
@@ -134,16 +195,14 @@ priv fn memory_payload(tx: std.bytes.Bytes, mirror: bool) -> std.os.Fd from {}
     let file = std.os.from_raw(raw)
     errdefer std.sys.Fs.close_quiet(move file)
     std.sys.Fs.write_all(file, tx)?
-    // A short write may leave the next send anywhere in the block. Mirror
-    // it once so even a wrapping send can use one contiguous file range.
-    if mirror { std.sys.Fs.write_all(file, tx)? }
+    for _ in 0..regions { std.sys.Fs.write_all(file, tx)? }
     file
 }
 
 priv fn share_payload(p: Parameters, tx: std.bytes.Bytes, mirror: bool, mut files: Vec<std.os.Fd>)
     needs { SocketFlags, std.sys.Fs } fails { std.sys.IoError } {
     if p.copy_tx || (!mirror && p.zerocopy == 0 && (p.parallel == 1 || p.len < 32768)) { return }
-    let file = memory_payload(tx, mirror) catch {
+    let file = memory_payload(tx, if mirror { payload_regions(p) } else { 0 }) catch {
         e => {
             if p.zerocopy == 1 { fail e }
             return
@@ -169,7 +228,7 @@ priv fn workers(fds: [std.os.Fd], p: Parameters, client: bool, w: Workers, tx: s
 priv fn run_streams(fds: [std.os.Fd], p: Parameters, client: bool, w: Workers, tx: std.bytes.Bytes,
     files: [std.os.Fd])
     needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError } {
-    let results = std.tasks.for_n_bounded(worker_count(p), MAX_WORKERS) { i =>
+    let results = std.tasks.for_n_bounded(active_workers(p, w), MAX_WORKERS) { i =>
         try stream_worker(fds, i, p, client, w, tx, files)
     }
     for result in results {
@@ -198,6 +257,11 @@ priv fn aligned_sockets(fds: [std.os.Fd], p: Parameters) -> bool needs { std.os.
 
 // Two batches of full segments, each below the 64 KiB segmentation limit.
 priv const LOCAL_CHUNK: u64 = 2 * (65536 - LOCAL_SEGMENT)
+priv const WIDE_CHUNK: u64 = 112 * 1024
+
+priv fn loopback_chunk(p: Parameters) -> u64 {
+    if p.auto_window && p.parallel > 256 { WIDE_CHUNK } else { LOCAL_CHUNK }
+}
 
 @derive(Copy)
 priv struct LoopbackQueues {
@@ -207,26 +271,24 @@ priv struct LoopbackQueues {
     send: u64 = 1048576,
 }
 
-// Count data sockets on this endpoint, including both halves of duplex.
-// Below saturation, take more reads per wake-up. With many competing
-// workers, wake sooner and leave extra space for a delayed receiver.
+// For default loopback bulk TCP, let readers drain several transfers
+// per wakeup. Reduce outstanding data as each worker gains sockets.
 priv fn loopback_queues(p: Parameters) -> LoopbackQueues {
-    let q = LoopbackQueues { wake: 768 * 1024, receive: 2048 * 1024 }
-    if stream_count(p) > 16 {
-        q.wake = 512 * 1024
-        q.receive = 3072 * 1024
+    if p.auto_window {
+        let receive = if p.parallel <= 256 { 112u64 } else { 96u64 }
+        return LoopbackQueues { wake: 32 * 1024, receive: receive * 1024, unsent: 4 * 1024, send: 40 * 1024 }
     }
-    if p.parallel >= 4 && p.parallel < 8 {
-        q.unsent = 16 * 1024
-        q.send = 768 * 1024
+    if p.parallel < 4 { return LoopbackQueues { wake: 768 * 1024, receive: 2048 * 1024 } }
+    if p.parallel <= 8 || (!p.bidirectional && p.parallel <= 16) {
+        return LoopbackQueues { wake: 2048 * 1024, receive: 4096 * 1024, unsent: 16 * 1024 }
     }
-    // Beyond two sockets per worker, limit queued data per stream and
-    // wake sleeping readers sooner. Keep the same receive headroom.
-    if p.bidirectional && stream_count(p) > 2 * MAX_WORKERS {
-        q.send = 512 * 1024
-        q.wake = 256 * 1024
+    if !p.bidirectional { return LoopbackQueues { wake: 512 * 1024, receive: 3072 * 1024 } }
+    // Avoid filling the receive queue before a delayed duplex worker
+    // can drain it. Above two sockets per worker trim both buffers.
+    if p.parallel <= MAX_WORKERS {
+        return LoopbackQueues { wake: 1024 * 1024, receive: 4096 * 1024, unsent: 4 * 1024, send: 192 * 1024 }
     }
-    q
+    LoopbackQueues { wake: 1024 * 1024, receive: 3072 * 1024, unsent: 4 * 1024, send: 128 * 1024 }
 }
 
 // Blood's parallel branches cannot borrow the session's mutable poller.
@@ -238,11 +300,11 @@ priv fn parallel_coordinate(ctrl: std.os.Fd, fds: [std.os.Fd], c: Config, p: Par
     errdefer stop_workers(w)
     let input = reader(ctrl)?
     defer std.sys.Poll.close(mut input.poll)?
-    coordinate(ctrl, mut input, fds, c, p, client, w, probes, tag, trace)?
+    coordinate(ctrl, mut input, fds, c, p, client, w, probes, tag, trace, [])?
 }
 
 priv fn measure(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Config, p: Parameters, client: bool,
-    probes: [std.os.Fd], tag: u64) -> Measurement
+    probes: [std.os.Fd], tag: u64, traffic: [std.sync.Atomic<u64>]) -> Measurement
     needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let w = Workers { cpu: endpoint_cpu(c, p, client) }
@@ -258,6 +320,12 @@ priv fn measure(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Config,
     }
     if use_workers(c, p) {
         let aligned = aligned_sockets(fds, p)
+        if aligned && p.auto_window {
+            w.wide_width = if w.cpu >= 0 { 1u64 } else { wide_width(allowed_cpus()) }
+        }
+        // With many sockets, take one send-sized read per turn. Short
+        // reads remain valid and the caller's block size stays intact.
+        w.recv_chunk = if w.wide_width > 0 { loopback_chunk(p) } else { p.len }
         let queues = loopback_queues(p)
         let writer = p.bidirectional || upload(p, 0) == client
         let receiver = p.bidirectional || !writer
@@ -278,12 +346,14 @@ priv fn measure(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Config,
         let files = Vec.new_linear<std.os.Fd>()
         defer close_files(move files)
         if writer { share_payload(p, tx, aligned, mut files)? }
-        if aligned && files.len_linear() > 0 && std.sys.allows_native_spawn() { w.send_chunk = LOCAL_CHUNK }
+        if aligned && files.len_linear() > 0 && std.sys.allows_native_spawn() {
+            w.send_chunk = loopback_chunk(p)
+        }
         if files.len_linear() > 0 && p.skip_rx_copy == 0 { tx = std.bytes.Bytes.new() }
-        for _ in 0..n { w.bytes.push(std.sync.Atomic.new(0)) }
+        init_worker_counters(mut w, n)
         let (_, result) = all { workers(fds, p, client, w, tx, files.view_linear())?, parallel_coordinate(ctrl, fds, c, p, client, w, probes, tag, trace)? }
         result.local.task_pool_width = std.tasks.Tasks.width()
-        result.local.stream_workers = worker_count(p)
+        result.local.stream_workers = active_workers(p, w)
         result.local.receive_lowat_bytes = lowat
         result.local.receive_buffer_request_bytes = rcvbuf
         result.local.send_chunk_bytes = w.send_chunk
@@ -294,7 +364,7 @@ priv fn measure(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Config,
         if writer { result.local.tx_method = if files.len_linear() > 0 { "memfd-sendfile" } else { "send" } }
         return result
     }
-    let result = coordinate(ctrl, mut input, fds, c, p, client, w, probes, tag, trace)?
+    let result = coordinate(ctrl, mut input, fds, c, p, client, w, probes, tag, trace, traffic)?
     if worker_slots(c, p) > 0 { result.local.task_pool_width = std.tasks.Tasks.width() }
     result
 }
@@ -308,11 +378,11 @@ priv fn write_cell(cell: std.sync.Atomic<u64>, count: u64) {
 }
 
 priv fn write_bytes(w: Workers, i: u64, count: u64) {
-    if w.bytes.get_view(i) is .Some(cell) { write_cell(cell, count) }
+    if w.bytes.get_view(i * COUNTER_STRIDE) is .Some(cell) { write_cell(cell, count) }
 }
 
 priv fn worker_bytes(w: Workers, i: u64) -> u64 {
-    if w.bytes.get_view(i) is .Some(cell) {
+    if w.bytes.get_view(i * COUNTER_STRIDE) is .Some(cell) {
         return read_cell(cell)
     }
     0
