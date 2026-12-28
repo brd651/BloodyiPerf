@@ -1,0 +1,50 @@
+namespace bloodyiperf
+
+test "Windows TCP_INFO uses Win64 offsets and distinguishes retransmitted bytes from packets" {
+    let bytes = [0u8; 88]
+    bytes[4] = 180
+    bytes[5] = 5
+    bytes[20] = 101
+    bytes[24] = 77
+    bytes[32] = 33
+    bytes[36] = 44
+    bytes[68] = 17
+    bytes[69] = 1
+    bytes[72] = 3
+    let sample = Sample {}
+    decode_windows_tcp(bytes[0..87], mut sample)
+    assert sample.snd_mss == 0 && sample.retransmitted_bytes == -1
+    decode_windows_tcp(bytes, mut sample)
+    assert sample.snd_mss == 1460 && sample.rtt_us == 101
+    assert sample.snd_cwnd == 33 && sample.snd_wnd == 44
+    assert sample.retransmitted_bytes == 273 && sample.retransmits == -1
+}
+
+test "Windows UDP dispatch matches the negotiated address, port and direction only" {
+    let peers = [std.sys.SocketAddr.localhost(40001), std.sys.SocketAddr.localhost(40002),
+        std.sys.SocketAddr.localhost(40003), std.sys.SocketAddr.localhost(40004)]
+    let p = Parameters { tcp: false, udp: true, parallel: 2, bidirectional: true }
+    assert udp_input_index(peers, peers[0], p) == 0
+    assert udp_input_index(peers, peers[1], p) == 1
+    assert udp_input_index(peers, peers[2], p) == 4
+    assert udp_input_index(peers, std.sys.SocketAddr.localhost(40005), p) == 4
+    assert udp_input_index(peers, std.sys.SocketAddr.parse_ip("127.0.0.2", 40001)?, p) == 4
+    assert udp_input_index(peers, std.sys.SocketAddr.localhost_v6(40001), p) == 4
+}
+
+test "Windows rejects incompatible wire settings before setting platform-specific options" {
+    let c = Config { server: true }
+    let ordinary = Parameters { parallel: 16, bidirectional: true, nodelay: true, window: 65536 }
+    assert windows_limitation(c, ordinary, true).is_empty()
+    let udp = Parameters { udp: true, tcp: false, parallel: 4, dont_fragment: 1 }
+    assert windows_limitation(c, udp, true).is_empty()
+    for setting in [Parameters { mptcp: true }, Parameters { sctp: true, tcp: false },
+        Parameters { MSS: 1200 }, Parameters { congestion: "reno" },
+        Parameters { TOS: 32 }, Parameters { fqrate: 1000000 }, Parameters { tcp: false, udp: true, gro: 1 },
+        Parameters { skip_rx_copy: 1 }, Parameters { zerocopy: 1, reverse: true }] {
+        assert !windows_limitation(c, setting, true).is_empty()
+    }
+    assert windows_limitation(c, Parameters { zerocopy: 1 }, true).is_empty()
+    assert windows_limitation(Config { server: true, daemon: true }, ordinary, true).is_empty()
+    assert !windows_limitation(Config { send_ms: 100 }, ordinary, false).is_empty()
+}

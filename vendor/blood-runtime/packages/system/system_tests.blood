@@ -1,0 +1,108 @@
+namespace brt_system
+
+test "sparse mask counts and bounds" {
+    let m = CpuMask { bytes: [0u8; 128] }
+    m.bytes[0] = 5
+    m.bytes[127] = 128
+    assert m.count() == 3
+    assert m.contains(0) && m.contains(2) && m.contains(1023)
+    assert !m.contains(1) && !m.contains(1024)
+}
+
+test "current thread pin and restore" {
+    provide { Affinity } {
+        let old = allowed()?
+        let cpu = 0u64
+        while cpu < 1024 && !old.contains(cpu) { cpu += 1 }
+        assert cpu < 1024
+        let saved = pin(cpu)?
+        defer { let _ = (try restore(saved)).ok() }
+        let narrow = allowed()?
+        assert narrow.count() == 1 && narrow.contains(cpu)
+        assert (try pin(1024)).is_err()
+        restore(saved)?
+        assert allowed()?.bytes == old.bytes
+    }
+}
+
+test "live telemetry has usable capacity" {
+    let s = provide { std.os.Libc } {
+        provide { std.sys.HostTelemetry.Live } { snapshot() }
+    }
+    let (n, _) = entitlement(s)
+    assert s.logical_cpus > 0 && n > 0
+}
+
+test "shared file sequence widths and pin lifetime" {
+    provide { std.os.Libc, std.sys.SystemFs } {
+        let dir = std.os.temp_dir("/tmp", "brt-system")?
+        defer { let _ = (try std.os.remove_all(dir)).ok() }
+        let fd = std.sys.Fs.open(std.path.join(dir, "map"), std.sys.OpenHow.ReadWriteCreate)?
+        defer std.sys.close_quiet(move fd)
+        assert std.sys.Fs.write_at(fd, 0, [0u8; 32])? == 32
+        let a = map_shared(fd)?
+        defer { let _ = (try std.SharedReadWriteMap.close(move a)).ok() }
+        let b = map_shared(fd)?
+        defer { let _ = (try std.SharedReadWriteMap.close(move b)).ok() }
+        let p = pin_shared(a.handle())?
+        defer std.SharedRwPin.release(move p)
+        let q = pin_shared(b.handle())?
+        defer std.SharedRwPin.release(move q)
+        assert sequence_store16(p, 0, 42)
+        assert sequence_store32(p, 4, 12345)
+        assert sequence_store(p, 8, 98765)
+        assert sequence_load16(q, 0) is .Some(42)
+        assert sequence_load32(q, 4) is .Some(12345)
+        assert sequence_load(q, 8) is .Some(98765)
+        assert sequence_load16(q, 1).is_none() && sequence_load16(q, 32).is_none()
+        assert sequence_load32(q, 2).is_none() && sequence_load32(q, 32).is_none()
+        assert sequence_load(q, 3).is_none() && sequence_load(q, 32).is_none()
+        assert sequence_load16(q, std.u64.MAX).is_none()
+        assert sequence_load32(q, std.u64.MAX - 3).is_none()
+        assert sequence_load(q, std.u64.MAX - 7).is_none()
+        assert !sequence_store(p, 3, 1) && !sequence_store(p, 32, 1)
+    }
+}
+
+test "Linux resource snapshot reads process and memory limits" {
+    provide { std.sys.SystemFs } {
+        let s = resource_limits()
+        assert s.open_fds.is_some()
+        assert s.fd_soft.is_some() && s.fd_hard.is_some()
+        assert s.physical_bytes.is_some() && s.available_bytes.is_some()
+    }
+}
+
+test "scoped affinity restores the caller mask" {
+    provide { Affinity } {
+        let old = allowed()?
+        let cpu = 0u64
+        while cpu < 1024 && !old.contains(cpu) { cpu += 1 }
+        assert cpu < 1024
+        assert with_pin(cpu, { => 42u64 })? == 42
+        assert allowed()?.bytes == old.bytes
+    }
+}
+
+test "headroom respects parent usage, caller reserves and missing measurements" {
+    let limits = ResourceLimits { open_fds: .Some(15), fd_soft: .Some(20), fd_hard: .Some(100),
+        physical_bytes: .Some(8192), available_bytes: .Some(4000), cgroup_current: .Some(4),
+        cgroup_max: .Some(3000), cgroup_remaining: .Some(800) }
+    let room = headroom(limits, 2, 100)
+    assert room.check(3, 700) is .WithinEstimate
+    assert room.check(4, 700) is .Insufficient && room.check(3, 701) is .Insufficient
+    assert headroom(limits, 9, 999).check(1, 0) is .Insufficient
+    limits.fd_soft = .None
+    assert headroom(limits, 0, 0).check(1, 100) is .Unknown
+    assert headroom(limits, 0, 0).check(1, 801) is .Insufficient
+}
+
+test "capability snapshots separate absence, permission and skipped probes" {
+    let disabled = provide { std.sys.Caps.Empty } { probe() }
+    let denied = provide { std.sys.Caps.Denied } { probe() }
+    assert availability(.Some(disabled), .IoUring) is .Unavailable
+    assert availability(.Some(denied), .IoUring) is .Denied
+    assert availability(.None, .IoUring) is .Unknown
+    disabled.set(.IoUring, .Yes)
+    assert availability(.Some(disabled), .IoUring) is .Available
+}

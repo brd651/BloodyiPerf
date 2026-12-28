@@ -1,0 +1,142 @@
+namespace brt_system
+
+@derive(Copy)
+pub struct ResourceLimits {
+    pub open_fds: Option<u64>,
+    pub fd_soft: Option<u64>,
+    pub fd_hard: Option<u64>,
+    pub physical_bytes: Option<u64>,
+    pub available_bytes: Option<u64>,
+    pub cgroup_current: Option<u64>,
+    pub cgroup_max: Option<u64>,
+    pub cgroup_remaining: Option<u64> = .None,
+}
+
+priv fn parse_number(text: str) -> Option<u64> {
+    let n = std.num.parse_u64(text) catch { _ => return .None }
+    .Some(n)
+}
+
+priv fn read_number(path: str) -> Option<u64> needs { std.sys.Fs } {
+    let data = std.sys.Fs.read_text(path) catch { _ => return .None }
+    let words = std.text.split_whitespace(data)
+    if words.len() == 0 { return .None }
+    parse_number(words[0])
+}
+
+priv fn mem_kib(text: str, key: str) -> Option<u64> {
+    for line in text.lines() {
+        let fields = std.text.split_whitespace(line)
+        if fields.len() >= 2 && fields[0] == key {
+            let value = std.num.parse_u64(fields[1]) ?? return .None
+            if value > std.u64.MAX / 1024 { return .None }
+            return .Some(value * 1024)
+        }
+    }
+    .None
+}
+
+pub fn resource_limits() -> ResourceLimits needs { std.sys.Fs } {
+    let result = ResourceLimits { open_fds: .None, fd_soft: .None, fd_hard: .None,
+        physical_bytes: .None, available_bytes: .None, cgroup_current: .None, cgroup_max: .None }
+    if (try std.sys.Fs.list("/proc/self/fd")) is .Ok(entries) {
+        result.open_fds = .Some(entries.len())
+    }
+    { let text = std.sys.Fs.read_text("/proc/self/limits") catch { _ => "" }
+        for line in text.lines() {
+            let fields = std.text.split_whitespace(line)
+            if fields.len() >= 5 && fields[0] == "Max" && fields[1] == "open" && fields[2] == "files" {
+                result.fd_soft = parse_number(fields[3])
+                result.fd_hard = parse_number(fields[4])
+            }
+        }
+    }
+    { let text = std.sys.Fs.read_text("/proc/meminfo") catch { _ => "" }
+        result.physical_bytes = mem_kib(text, "MemTotal:")
+        result.available_bytes = mem_kib(text, "MemAvailable:")
+    }
+    let cg = std.sys.Fs.read_text("/proc/self/cgroup") catch { _ => "" }
+    for line in cg.lines() {
+        if line.starts_with("0::/") {
+            let relative = line[3..line.len()]
+            if !relative.contains("..") {
+                let root = "/sys/fs/cgroup"
+                let path = if relative == "/" { root } else { "$root$relative" }
+                result.cgroup_current = read_number("$path/memory.current")
+                // Minimum of visible ancestor limits, including the leaf.
+                let cursor = path.clone()
+                while true {
+                    let n = read_number("$cursor/memory.max")
+                    if n is .Some(limit) {
+                        // A parent may be shared with busy siblings. Compare
+                        // each hard limit to usage at the same level.
+                        let used = if cursor == path { result.cgroup_current }
+                            else { read_number("$cursor/memory.current") }
+                        if used is .Some(current) {
+                            result.cgroup_remaining = lower(result.cgroup_remaining,
+                                .Some(remaining(limit, current)))
+                        }
+                        if result.cgroup_max is .Some(prev) {
+                            if limit < prev { result.cgroup_max = .Some(limit) }
+                        } else { result.cgroup_max = .Some(limit) }
+                    }
+                    if cursor == root { break }
+                    let parts = cursor.split("/")
+                    if parts.len() <= 1 { break }
+                    cursor = parts[0].clone()
+                    for i in 1..(parts.len() - 1) { cursor = "$cursor/${parts[i]}" }
+                    if cursor.len() < root.len() { break }
+                }
+            }
+            break
+        }
+    }
+    result
+}
+
+priv fn lower(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+    if a is .Some(x) {
+        if b is .Some(y) { return .Some(std.num.min(x, y)) }
+        return a
+    }
+    b
+}
+
+priv fn remaining(limit: u64, used: u64) -> u64 {
+    if used >= limit { 0 } else { limit - used }
+}
+
+@derive(Copy)
+pub struct Headroom {
+    pub descriptors: Option<u64>,
+    pub bytes: Option<u64>,
+}
+
+// This estimates a ceiling from the limits we could read. The caller
+// separately accounts for application overhead and other running jobs.
+pub fn headroom(s: ResourceLimits, reserve_fds: u64, reserve_bytes: u64) -> Headroom {
+    let room = Headroom { descriptors: .None, bytes: .None }
+    if s.fd_soft is .Some(limit) {
+        if s.open_fds is .Some(used) {
+            room.descriptors = .Some(remaining(remaining(limit, used), reserve_fds))
+        }
+    }
+    if lower(s.available_bytes, s.cgroup_remaining) is .Some(limit) {
+        room.bytes = .Some(remaining(limit, reserve_bytes))
+    }
+    room
+}
+
+@derive(Copy, std.Eq)
+pub enum Fit { WithinEstimate, Insufficient, Unknown }
+
+pub fn Headroom.check(room: Headroom, fds: u64, bytes: u64) -> Fit {
+    let unknown = false
+    if room.descriptors is .Some(limit) {
+        if fds > limit { return .Insufficient }
+    } else if fds > 0 { unknown = true }
+    if room.bytes is .Some(limit) {
+        if bytes > limit { return .Insufficient }
+    } else if bytes > 0 { unknown = true }
+    if unknown { .Unknown } else { .WithinEstimate }
+}

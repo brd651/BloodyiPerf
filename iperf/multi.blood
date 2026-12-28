@@ -19,6 +19,7 @@ linear struct ClientJob {
     cookie: std.bytes.Bytes,
     params: Parameters,
     streams: Vec<std.os.Fd>,
+    peers: Vec<std.sys.SocketAddr>,
     number: u64,
 }
 
@@ -36,7 +37,7 @@ priv fn close_admission(move gate: std.sync.Mutex<Admission>) needs { std.sys.Ne
 
 priv fn accept_data(c: Config, p: Parameters, listener: std.os.Fd, mut incoming: Reader, cookie: std.bytes.Bytes,
     remote: std.sys.IpAddr, mut waiting: Vec<WaitingPeer>) -> std.os.Fd from {}
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc } fails { std.sys.IoError } {
+    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc } fails { std.sys.IoError } {
     let end = std.sys.Clock.now() + IDLE_NS
     loop {
         let fd = if p.sctp { accept_sctp(listener, mut incoming)? }
@@ -54,7 +55,7 @@ priv fn accept_data(c: Config, p: Parameters, listener: std.os.Fd, mut incoming:
     }
 }
 
-priv fn admit(c: Config, mut gate: Admission, listener: std.os.Fd, addr: std.sys.SocketAddr, stop: std.os.BorrowedFd) -> ClientJob from {}
+priv fn admit(c: Config, mut gate: Admission, listener: std.os.Fd, addr: std.sys.SocketAddr, stop: Option<std.os.BorrowedFd>) -> ClientJob from {}
     needs { Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc, std.sys.Stdio, std.sys.Fs }
     fails { std.sys.IoError } {
     if gate.stopping || (c.sessions > 0 && gate.count >= c.sessions) { fail std.sys.io(.NotFound, "admissions complete") }
@@ -64,7 +65,9 @@ priv fn admit(c: Config, mut gate: Admission, listener: std.os.Fd, addr: std.sys
         let deadline = if c.idle == 0 { 0 } else { std.sys.Clock.now() + c.idle * SECOND }
         let pending = reader(listener)?
         defer { let _ = try std.sys.Poll.close(mut pending.poll) }
-        std.sys.Poll.register_fd(mut pending.poll, stop, std.sys.Token { raw: 2 }, std.sys.Interest.of(.Readable))?
+        if stop is .Some(fd) {
+            std.sys.Poll.register_fd(mut pending.poll, fd, std.sys.Token { raw: 2 }, std.sys.Interest.of(.Readable))?
+        }
         if !readable(mut pending, deadline)? {
             gate.stopping = true
             fail std.sys.io(.NotFound, "admissions complete")
@@ -98,9 +101,10 @@ priv fn admit(c: Config, mut gate: Admission, listener: std.os.Fd, addr: std.sys
     }
     let streams = Vec.new_linear<std.os.Fd>()
     errdefer close_streams(move streams)
-    server_streams(c, p, ctrl, listener, addr, remote, cookie, mut streams, mut gate.waiting)?
+    let peers: Vec<std.sys.SocketAddr> = []
+    server_streams(c, p, ctrl, listener, addr, remote, cookie, mut streams, mut gate.waiting, mut peers)?
     gate.count += 1
-    ClientJob { ctrl: move ctrl, cookie, params: p, streams: move streams, number: gate.count }
+    ClientJob { ctrl: move ctrl, cookie, params: p, streams: move streams, peers, number: gate.count }
 }
 
 priv fn client_rows(m: Measurement, id: u64, addr: str, elapsed: u64) -> LabRow {
@@ -120,9 +124,9 @@ priv fn client_rows(m: Measurement, id: u64, addr: str, elapsed: u64) -> LabRow 
 }
 
 priv fn execute_session(move job: ClientJob, c: Config, traffic: [std.sync.Atomic<u64>]) -> LabRow
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    needs { TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
-    let ClientJob { ctrl, cookie, params, streams, number } = move job
+    let ClientJob { ctrl, cookie, params, streams, peers, number } = move job
     defer std.sys.Net.close_quiet(move ctrl)
     defer close_streams(move streams)
     let input = reader(ctrl)?
@@ -134,19 +138,19 @@ priv fn execute_session(move job: ClientJob, c: Config, traffic: [std.sync.Atomi
     let start = std.sys.Clock.now()
     let peer = peer_ip(ctrl)?.text()
     if c.live { t.interval = SECOND / 4 }
-    let m = finish_session(t, params, ctrl, mut input, cookie, streams.view_linear(), probes.view_linear(), 0, traffic)?
+    let m = finish_session(t, params, ctrl, mut input, cookie, streams.view_linear(), probes.view_linear(), 0, traffic, move peers)?
     client_rows(m, number, peer, std.sys.Clock.now() - start)
 }
 
-priv fn server_slot(c: Config, gate: std.sync.Mutex<Admission>, listener: std.os.Fd, addr: std.sys.SocketAddr, board: std.sync.Mutex<LabReport>, traffic: [std.sync.Atomic<u64>], stop: std.os.BorrowedFd)
-    needs { Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+priv fn server_slot(c: Config, gate: std.sync.Mutex<Admission>, listener: std.os.Fd, addr: std.sys.SocketAddr, board: std.sync.Mutex<LabReport>, traffic: [std.sync.Atomic<u64>], stop: Option<std.os.BorrowedFd>)
+    needs { Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
     loop {
         let job = gate.with { mut g => try admit(c, mut g, listener, addr, stop) }
         let ready = match move job {
             .Ok(item) => move item,
             .Err(err) => {
                 if err.path == "admissions complete" { return }
-                std.sys.Stdio.eprintln("Admission failed · ${err.path}")
+                error_line("Admission failed · ${err.path}")
                 continue
             }
         }
@@ -163,20 +167,26 @@ priv fn server_slot(c: Config, gate: std.sync.Mutex<Admission>, listener: std.os
             if row.metrics.is_empty() { report.passed = false }
             if report.rows.len() < 10000 { report.rows.push(row.clone()) }
         }
-        if !c.json { std.sys.Stdio.eprintln("Client $id · ${row.status}") }
+        if !c.json { error_line("Client $id · ${row.status}") }
     }
 }
 
 priv fn multi_server(c: Config, auth: Verifier, listener: std.os.Fd, addr: std.sys.SocketAddr)
-    needs { std.sys.Signals, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    needs { std.sys.Signals, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if std.tasks.Tasks.width() < c.clients + 1 { fail std.sys.io(.Invalid, "increase BLOOD_THREADS for client slots") }
     if !c.lab.graph.is_empty() && std.sys.Fs.exists(c.lab.graph)? { fail std.sys.io(.Exists, "choose a new --graph file") }
     let gate = std.sync.Mutex.new(Admission { auth: auth.clone(), waiting: Vec.new_linear<WaitingPeer>() })
     defer close_admission(move gate)
-    let stop = std.sys.Signals.open([.Term, .Int])?
-    defer std.sys.Signals.close(move stop)?
-    let signal_fd = match std.sys.Signals.poll_fd(stop) { .Some(raw) => raw, .None => fail std.sys.io(.Invalid, "signal descriptor") }
+    // Windows console signals have no pollable file descriptor. Leave the
+    // console handler in place there and use the session or idle bound for
+    // a clean report. On Unix keep wake-on-signal in the same listener poll.
+    let stops = Vec.new_linear<std.sys.SignalWatcher>()
+    defer close_stops(move stops)
+    if !(std.os.target() is .Windows) { stops.push_linear(std.sys.Signals.open([.Term, .Int])?) }
+    let signal_fd: Option<std.os.BorrowedFd> = if stops.len_linear() == 0 { .None }
+        else { std.sys.Signals.poll_fd(stops.view_linear()[0]) }
+    if stops.len_linear() > 0 && signal_fd.is_none() { fail std.sys.io(.Invalid, "signal descriptor") }
 
     let board = std.sync.Mutex.new(LabReport { feature: "Concurrent clients", axis: "Session", target: addr.text(),
         started: std.time.format_rfc3339(std.sys.Clock.wall()), protocol: "TCP / UDP" })
@@ -210,6 +220,6 @@ priv fn multi_server(c: Config, auth: Verifier, listener: std.os.Fd, addr: std.s
         }
         if history.len() > 29000 { report.notes.push("Live history is limited to 30000 readings. Final session totals are separate.") }
     }
-    let _ = std.sys.Signals.try_recv(stop)?
+    if stops.len_linear() > 0 { let _ = std.sys.Signals.try_recv(stops.view_linear()[0])? }
     lab_output(c, [report])?
 }

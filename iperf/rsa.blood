@@ -1,7 +1,7 @@
 namespace bloodyiperf
 
 // OpenSSL 3 handles PEM and the entire RSA operation. The opaque handles
-// below are pointers on our 64-bit Linux target. No OpenSSL structs cross
+// below are pointers on our 64-bit targets. No OpenSSL structs cross
 // the ABI. The PEM reader borrows its input only until BIO_free.
 shareable extern service Rsa {
     fn memory(@ptr input: [u8], size: i32) -> u64 = "BIO_new_mem_buf";

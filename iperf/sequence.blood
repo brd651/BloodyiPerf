@@ -121,7 +121,7 @@ priv fn delivery_rows(m: Measurement, up: bool, mut report: LabReport) fails { s
 }
 
 priv fn sequence_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let m = client_session(lab_trial(c), addr)?
@@ -134,7 +134,7 @@ priv fn sequence_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabRepo
 
 // Both senders have been told to stop. Only data sockets registered for
 // receiving are drained, under one shared deadline for all streams.
-priv fn drain_delivery(fds: [std.os.Fd], mut m: Measurement, mut flows: Vec<Flow>,
+priv fn drain_delivery(fds: [std.os.Fd], peers: [std.sys.SocketAddr], mut m: Measurement, mut flows: Vec<Flow>,
     mut audit: SequenceState, client: bool, deadline: u64, mut budget: TransferBudget)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
     let poll = std.sys.Poll.open()?
@@ -152,10 +152,14 @@ priv fn drain_delivery(fds: [std.os.Fd], mut m: Measurement, mut flows: Vec<Flow
         for event in events {
             let i = event.token.raw
             buf.clear()
-            let n = std.sys.Net.recv_upto(fds[i], mut buf, p.len) catch {
+            let n = if !peers.is_empty() {
+                i = shared_udp_read(fds[0], peers, p, mut buf)?
+                if i >= peers.len() { continue }
+                buf.len()
+            } else { std.sys.Net.recv_upto(fds[i], mut buf, p.len) catch {
                 std.sys.IoError { kind, .. } if kind == .WouldBlock || kind.is_interrupted() => continue,
                 e => fail e,
-            }
+            } }
             charge(mut budget, n, std.sys.Clock.now())?
             if n != p.len { continue }
             if !receive_udp(mut m.local.streams[i], mut flows[i], buf, std.sys.Clock.now(), p, false) { continue }

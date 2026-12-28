@@ -63,7 +63,7 @@ priv fn cps_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
     if std.tasks.Tasks.width() < count { fail std.sys.io(.Invalid, "increase BLOOD_THREADS for concurrent TCP connects") }
     let dest = addr
     if c.local_run {
-        sockets.push_linear(std.sys.Net.listen(addr, std.sys.ListenOptions { backlog: 1024 })?)
+        sockets.push_linear(std.sys.Net.listen(addr, listen_options(c, addr, 1024))?)
         dest = addr.with_port(std.sys.Net.local_port(sockets.view_linear()[0])?)
     }
     let start = std.sys.Clock.now()

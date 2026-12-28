@@ -1,0 +1,294 @@
+{
+ "feature": "Socket memory",
+ "version": "BloodyiPerf 2.2.0",
+ "axis": "Streams per direction",
+ "protocol": "TCP",
+ "target": "WSL2 · IPv4 loopback · 24 logical CPUs",
+ "started": "2026-12-28",
+ "notes": [
+  "Sum of the two endpoint peak allocations sampled at 200 ms. Peaks can occur at different times. Memory is measured only above 128 streams.",
+  "The 2.2.0 runs used 11 workers per endpoint across both directions. The reference shows six saved trials per case.",
+  "Both 2.2.0 sessions used the same binaries. The first shared WSL2 with other builds. Only 2.2.0 was rerun. Earlier versions are archived."
+ ],
+ "rows": [
+  {
+   "group": "2.2.0 repeat",
+   "label": "256",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Socket memory (MiB)",
+     "value": 70.863281
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 372.93064
+    },
+    {
+     "name": "CPU cores",
+     "value": 21.76104
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 12.402344
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 17.186095
+    },
+    {
+     "name": "Retransmits",
+     "value": 291.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "256",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Socket memory (MiB)",
+     "value": 72.707031
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 290.666562
+    },
+    {
+     "name": "CPU cores",
+     "value": 18.262107
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 9.128906
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 15.981847
+    },
+    {
+     "name": "Retransmits",
+     "value": 3504.0
+    }
+   ]
+  },
+  {
+   "group": "2.0.2",
+   "label": "256",
+   "status": "Saved median of 6",
+   "metrics": [
+    {
+     "name": "Socket memory (MiB)",
+     "value": 70.740234
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 407.442145
+    },
+    {
+     "name": "CPU cores",
+     "value": 21.591542
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 10.304688
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 18.870181
+    },
+    {
+     "name": "Retransmits",
+     "value": 518.5
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "512",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Socket memory (MiB)",
+     "value": 126.164062
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 340.478661
+    },
+    {
+     "name": "CPU cores",
+     "value": 21.889083
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 12.652344
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 15.554725
+    },
+    {
+     "name": "Retransmits",
+     "value": 526.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "512",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Socket memory (MiB)",
+     "value": 126.5
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 277.727487
+    },
+    {
+     "name": "CPU cores",
+     "value": 19.185914
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 9.378906
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 14.475593
+    },
+    {
+     "name": "Retransmits",
+     "value": 3385.0
+    }
+   ]
+  },
+  {
+   "group": "2.0.2",
+   "label": "512",
+   "status": "Saved median of 6",
+   "metrics": [
+    {
+     "name": "Socket memory (MiB)",
+     "value": 127.154297
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 371.935378
+    },
+    {
+     "name": "CPU cores",
+     "value": 21.852238
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 10.548828
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 17.114561
+    },
+    {
+     "name": "Retransmits",
+     "value": 449.5
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "1024",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Socket memory (MiB)",
+     "value": 255.894531
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 340.33146
+    },
+    {
+     "name": "CPU cores",
+     "value": 21.938276
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 13.671875
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 15.513136
+    },
+    {
+     "name": "Retransmits",
+     "value": 1756.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "1024",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Socket memory (MiB)",
+     "value": 256.117188
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 289.123086
+    },
+    {
+     "name": "CPU cores",
+     "value": 19.18195
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 10.421875
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 15.072664
+    },
+    {
+     "name": "Retransmits",
+     "value": 10244.0
+    }
+   ]
+  },
+  {
+   "group": "2.0.2",
+   "label": "1024",
+   "status": "Saved median of 6",
+   "metrics": [
+    {
+     "name": "Socket memory (MiB)",
+     "value": 250.351562
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 371.959455
+    },
+    {
+     "name": "CPU cores",
+     "value": 21.937006
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 11.560547
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 16.965088
+    },
+    {
+     "name": "Retransmits",
+     "value": 969.0
+    }
+   ]
+  }
+ ]
+}

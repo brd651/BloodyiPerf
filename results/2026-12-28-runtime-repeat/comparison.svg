@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="860" viewBox="0 0 1140 860" role="img" aria-labelledby="title desc">
+<title id="title">TCP throughput on WSL2 loopback, December 28, 2026</title>
+<desc id="desc">Median received gigabits per second. Only BloodyiPerf 2.2.0 was rerun. The other rates are archived. The second chart extends duplex measurements through 1,024 streams each way.</desc>
+<style>text{font-family:Inter,"Segoe UI","DejaVu Sans",sans-serif;font-variant-numeric:tabular-nums}</style>
+<rect width="1140" height="860" rx="16" fill="#fbfcfe"/>
+<text x="37.0" y="45.0" text-anchor="start" font-weight="700" fill="#142f43" font-size="29">TCP throughput on WSL2 loopback</text>
+<text x="38.0" y="76.0" text-anchor="start" font-weight="400" fill="#4b6376" font-size="17">Median received Gbit/s  ·  IPv4  ·  24 logical CPUs  ·  28 Dec 2026</text>
+<rect x="40.00" y="101.00" width="17.00" height="17.00" rx="3" fill="#007567"/>
+<text x="67.0" y="116.0" text-anchor="start" font-weight="650" fill="#007567" font-size="17">2.2.0  ·  repeat</text>
+<rect x="330.00" y="101.00" width="17.00" height="17.00" rx="3" fill="#495eae"/>
+<text x="357.0" y="116.0" text-anchor="start" font-weight="650" fill="#495eae" font-size="17">BloodyiPerf 2.0.2  ·  archived</text>
+<rect x="725.00" y="101.00" width="17.00" height="17.00" rx="3" fill="#b55616"/>
+<text x="752.0" y="116.0" text-anchor="start" font-weight="650" fill="#b55616" font-size="17">iperf3 3.22.2  ·  archived</text>
+<line x1="38" x2="1102" y1="141" y2="141" stroke="#dce5ec" stroke-width="1" />
+<text x="39.0" y="176.0" text-anchor="start" font-weight="700" fill="#142f43" font-size="21">Forward and duplex TCP</text>
+<text x="1098.0" y="176.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="16">Streams per direction</text>
+<line x1="92" x2="1099" y1="401.0" y2="401.0" stroke="#b6c5d1" stroke-width="1" />
+<text x="73.0" y="406.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">0</text>
+<line x1="92" x2="1099" y1="358.0" y2="358.0" stroke="#dce5ec" stroke-width="1" />
+<text x="73.0" y="363.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">100</text>
+<line x1="92" x2="1099" y1="315.0" y2="315.0" stroke="#dce5ec" stroke-width="1" />
+<text x="73.0" y="320.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">200</text>
+<line x1="92" x2="1099" y1="272.0" y2="272.0" stroke="#dce5ec" stroke-width="1" />
+<text x="73.0" y="277.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">300</text>
+<line x1="92" x2="1099" y1="229.0" y2="229.0" stroke="#dce5ec" stroke-width="1" />
+<text x="73.0" y="234.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">400</text>
+<rect x="103.00" y="384.41" width="34.00" height="16.59" rx="2" fill="#007567"/>
+<text x="120.0" y="376.4" text-anchor="middle" font-weight="600" fill="#007567" font-size="15">39</text>
+<rect x="144.00" y="383.25" width="34.00" height="17.75" rx="2" fill="#495eae"/>
+<text x="161.0" y="375.3" text-anchor="middle" font-weight="600" fill="#495eae" font-size="15">41</text>
+<rect x="185.00" y="388.01" width="34.00" height="12.99" rx="2" fill="#b55616"/>
+<text x="202.0" y="380.0" text-anchor="middle" font-weight="600" fill="#b55616" font-size="15">30</text>
+<text x="161.0" y="428.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">Forward 1</text>
+<rect x="247.00" y="339.03" width="34.00" height="61.97" rx="2" fill="#007567"/>
+<text x="264.0" y="331.0" text-anchor="middle" font-weight="600" fill="#007567" font-size="15">144</text>
+<rect x="288.00" y="336.45" width="34.00" height="64.55" rx="2" fill="#495eae"/>
+<text x="305.0" y="328.5" text-anchor="middle" font-weight="600" fill="#495eae" font-size="15">150</text>
+<rect x="329.00" y="363.98" width="34.00" height="37.02" rx="2" fill="#b55616"/>
+<text x="346.0" y="356.0" text-anchor="middle" font-weight="600" fill="#b55616" font-size="15">86</text>
+<text x="305.0" y="428.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">Forward 4</text>
+<rect x="391.00" y="295.87" width="34.00" height="105.13" rx="2" fill="#007567"/>
+<text x="408.0" y="287.9" text-anchor="middle" font-weight="600" fill="#007567" font-size="15">244</text>
+<rect x="432.00" y="290.43" width="34.00" height="110.57" rx="2" fill="#495eae"/>
+<text x="449.0" y="282.4" text-anchor="middle" font-weight="600" fill="#495eae" font-size="15">257</text>
+<rect x="473.00" y="350.65" width="34.00" height="50.35" rx="2" fill="#b55616"/>
+<text x="490.0" y="342.7" text-anchor="middle" font-weight="600" fill="#b55616" font-size="15">117</text>
+<text x="449.0" y="428.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">Forward 8</text>
+<rect x="535.00" y="230.72" width="34.00" height="170.28" rx="2" fill="#007567"/>
+<text x="552.0" y="222.7" text-anchor="middle" font-weight="600" fill="#007567" font-size="15">396</text>
+<rect x="576.00" y="233.73" width="34.00" height="167.27" rx="2" fill="#495eae"/>
+<text x="593.0" y="225.7" text-anchor="middle" font-weight="600" fill="#495eae" font-size="15">389</text>
+<rect x="617.00" y="310.43" width="34.00" height="90.57" rx="2" fill="#b55616"/>
+<text x="634.0" y="302.4" text-anchor="middle" font-weight="600" fill="#b55616" font-size="15">211</text>
+<text x="593.0" y="428.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">Forward 16</text>
+<rect x="679.00" y="295.88" width="34.00" height="105.12" rx="2" fill="#007567"/>
+<text x="696.0" y="287.9" text-anchor="middle" font-weight="600" fill="#007567" font-size="15">244</text>
+<rect x="720.00" y="291.83" width="34.00" height="109.17" rx="2" fill="#495eae"/>
+<text x="737.0" y="283.8" text-anchor="middle" font-weight="600" fill="#495eae" font-size="15">254</text>
+<rect x="761.00" y="345.97" width="34.00" height="55.03" rx="2" fill="#b55616"/>
+<text x="778.0" y="338.0" text-anchor="middle" font-weight="600" fill="#b55616" font-size="15">128</text>
+<text x="737.0" y="428.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">Duplex 4</text>
+<rect x="823.00" y="236.91" width="34.00" height="164.09" rx="2" fill="#007567"/>
+<text x="840.0" y="228.9" text-anchor="middle" font-weight="600" fill="#007567" font-size="15">382</text>
+<rect x="864.00" y="224.34" width="34.00" height="176.66" rx="2" fill="#495eae"/>
+<text x="881.0" y="216.3" text-anchor="middle" font-weight="600" fill="#495eae" font-size="15">411</text>
+<rect x="905.00" y="304.14" width="34.00" height="96.86" rx="2" fill="#b55616"/>
+<text x="922.0" y="296.1" text-anchor="middle" font-weight="600" fill="#b55616" font-size="15">225</text>
+<text x="881.0" y="428.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">Duplex 8</text>
+<rect x="967.00" y="218.00" width="34.00" height="183.00" rx="2" fill="#007567"/>
+<text x="984.0" y="210.0" text-anchor="middle" font-weight="600" fill="#007567" font-size="15">426</text>
+<rect x="1008.00" y="216.10" width="34.00" height="184.90" rx="2" fill="#495eae"/>
+<text x="1025.0" y="208.1" text-anchor="middle" font-weight="600" fill="#495eae" font-size="15">430</text>
+<rect x="1049.00" y="327.97" width="34.00" height="73.03" rx="2" fill="#b55616"/>
+<text x="1066.0" y="320.0" text-anchor="middle" font-weight="600" fill="#b55616" font-size="15">170</text>
+<text x="1025.0" y="428.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">Duplex 16</text>
+<line x1="665" x2="665" y1="192" y2="433" stroke="#b5c4d0" stroke-width="1.5" stroke-dasharray="4 4"/>
+<line x1="38" x2="1102" y1="456" y2="456" stroke="#dce5ec" stroke-width="1" />
+<text x="39.0" y="493.0" text-anchor="start" font-weight="700" fill="#142f43" font-size="21">Duplex TCP through 1,024 streams</text>
+<text x="1098.0" y="493.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="16">Streams per direction</text>
+<line x1="92" x2="1099" y1="722.0" y2="722.0" stroke="#b6c5d1" stroke-width="1" />
+<text x="73.0" y="727.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">0</text>
+<line x1="92" x2="1099" y1="682.0" y2="682.0" stroke="#dce5ec" stroke-width="1" />
+<text x="73.0" y="687.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">100</text>
+<line x1="92" x2="1099" y1="642.0" y2="642.0" stroke="#dce5ec" stroke-width="1" />
+<text x="73.0" y="647.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">200</text>
+<line x1="92" x2="1099" y1="602.0" y2="602.0" stroke="#dce5ec" stroke-width="1" />
+<text x="73.0" y="607.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">300</text>
+<line x1="92" x2="1099" y1="562.0" y2="562.0" stroke="#dce5ec" stroke-width="1" />
+<text x="73.0" y="567.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">400</text>
+<line x1="92" x2="1099" y1="522.0" y2="522.0" stroke="#dce5ec" stroke-width="1" />
+<text x="73.0" y="527.0" text-anchor="end" font-weight="400" fill="#4b6376" font-size="15">500</text>
+<rect x="114.00" y="615.44" width="10.00" height="10.00" rx="0" fill="#495eae"/>
+<text x="119.0" y="608.4" text-anchor="middle" font-weight="650" fill="#495eae" font-size="16">254</text>
+<line x1="119" x2="238" y1="620.443961504" y2="557.667188672" stroke="#495eae" stroke-width="3" stroke-dasharray="7 5"/>
+<rect x="233.00" y="552.67" width="10.00" height="10.00" rx="0" fill="#495eae"/>
+<text x="238.0" y="545.7" text-anchor="middle" font-weight="650" fill="#495eae" font-size="16">411</text>
+<line x1="238" x2="357" y1="557.667188672" y2="550.0007493119999" stroke="#495eae" stroke-width="3" stroke-dasharray="7 5"/>
+<rect x="352.00" y="545.00" width="10.00" height="10.00" rx="0" fill="#495eae"/>
+<text x="357.0" y="538.0" text-anchor="middle" font-weight="650" fill="#495eae" font-size="16">430</text>
+<line x1="357" x2="476" y1="550.0007493119999" y2="547.9964186679999" stroke="#495eae" stroke-width="3" stroke-dasharray="7 5"/>
+<rect x="471.00" y="543.00" width="10.00" height="10.00" rx="0" fill="#495eae"/>
+<text x="476.0" y="536.0" text-anchor="middle" font-weight="650" fill="#495eae" font-size="16">435</text>
+<line x1="476" x2="595" y1="547.9964186679999" y2="543.096281908" stroke="#495eae" stroke-width="3" stroke-dasharray="7 5"/>
+<rect x="590.00" y="538.10" width="10.00" height="10.00" rx="0" fill="#495eae"/>
+<text x="595.0" y="531.1" text-anchor="middle" font-weight="650" fill="#495eae" font-size="16">447</text>
+<line x1="595" x2="714" y1="543.096281908" y2="545.168726116" stroke="#495eae" stroke-width="3" stroke-dasharray="7 5"/>
+<rect x="709.00" y="540.17" width="10.00" height="10.00" rx="0" fill="#495eae"/>
+<text x="714.0" y="533.2" text-anchor="middle" font-weight="650" fill="#495eae" font-size="16">442</text>
+<line x1="714" x2="833" y1="545.168726116" y2="559.023142184" stroke="#495eae" stroke-width="3" stroke-dasharray="7 5"/>
+<rect x="828.00" y="554.02" width="10.00" height="10.00" rx="0" fill="#495eae"/>
+<text x="833.0" y="547.0" text-anchor="middle" font-weight="650" fill="#495eae" font-size="16">407</text>
+<line x1="833" x2="952" y1="559.023142184" y2="573.225848688" stroke="#495eae" stroke-width="3" stroke-dasharray="7 5"/>
+<rect x="947.00" y="568.23" width="10.00" height="10.00" rx="0" fill="#495eae"/>
+<text x="952.0" y="561.2" text-anchor="middle" font-weight="650" fill="#495eae" font-size="16">372</text>
+<line x1="952" x2="1071" y1="573.225848688" y2="573.216217956" stroke="#495eae" stroke-width="3" stroke-dasharray="7 5"/>
+<rect x="1066.00" y="568.22" width="10.00" height="10.00" rx="0" fill="#495eae"/>
+<text x="1071.0" y="561.2" text-anchor="middle" font-weight="650" fill="#495eae" font-size="16">372</text>
+<circle cx="119.00" cy="624.21" r="5.5" fill="#007567"/>
+<text x="119.0" y="750.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">4</text>
+<text x="119.0" y="649.2" text-anchor="middle" font-weight="650" fill="#007567" font-size="16">244</text>
+<line x1="119" x2="238" y1="624.210601212" y2="569.358363836" stroke="#007567" stroke-width="3" />
+<circle cx="238.00" cy="569.36" r="5.5" fill="#007567"/>
+<text x="238.0" y="750.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">8</text>
+<text x="238.0" y="594.4" text-anchor="middle" font-weight="650" fill="#007567" font-size="16">382</text>
+<line x1="238" x2="357" y1="569.358363836" y2="551.771253264" stroke="#007567" stroke-width="3" />
+<circle cx="357.00" cy="551.77" r="5.5" fill="#007567"/>
+<text x="357.0" y="750.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">16</text>
+<text x="357.0" y="576.8" text-anchor="middle" font-weight="650" fill="#007567" font-size="16">426</text>
+<line x1="357" x2="476" y1="551.771253264" y2="558.30386328" stroke="#007567" stroke-width="3" />
+<circle cx="476.00" cy="558.30" r="5.5" fill="#007567"/>
+<text x="476.0" y="750.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">32</text>
+<text x="476.0" y="583.3" text-anchor="middle" font-weight="650" fill="#007567" font-size="16">409</text>
+<line x1="476" x2="595" y1="558.30386328" y2="547.966830564" stroke="#007567" stroke-width="3" />
+<circle cx="595.00" cy="547.97" r="5.5" fill="#007567"/>
+<text x="595.0" y="750.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">64</text>
+<text x="595.0" y="573.0" text-anchor="middle" font-weight="650" fill="#007567" font-size="16">435</text>
+<line x1="595" x2="714" y1="547.966830564" y2="545.9647774719999" stroke="#007567" stroke-width="3" />
+<circle cx="714.00" cy="545.96" r="5.5" fill="#007567"/>
+<text x="714.0" y="750.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">128</text>
+<text x="714.0" y="571.0" text-anchor="middle" font-weight="650" fill="#007567" font-size="16">440</text>
+<line x1="714" x2="833" y1="545.9647774719999" y2="572.827744016" stroke="#007567" stroke-width="3" />
+<circle cx="833.00" cy="572.83" r="5.5" fill="#007567"/>
+<text x="833.0" y="750.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">256</text>
+<text x="833.0" y="597.8" text-anchor="middle" font-weight="650" fill="#007567" font-size="16">373</text>
+<line x1="833" x2="952" y1="572.827744016" y2="585.80853554" stroke="#007567" stroke-width="3" />
+<circle cx="952.00" cy="585.81" r="5.5" fill="#007567"/>
+<text x="952.0" y="750.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">512</text>
+<text x="952.0" y="610.8" text-anchor="middle" font-weight="650" fill="#007567" font-size="16">340</text>
+<line x1="952" x2="1071" y1="585.80853554" y2="585.867416156" stroke="#007567" stroke-width="3" />
+<circle cx="1071.00" cy="585.87" r="5.5" fill="#007567"/>
+<text x="1071.0" y="750.0" text-anchor="middle" font-weight="500" fill="#142f43" font-size="16">1,024</text>
+<text x="1071.0" y="610.9" text-anchor="middle" font-weight="650" fill="#007567" font-size="16">340</text>
+<line x1="38" x2="1102" y1="773" y2="773" stroke="#dce5ec" stroke-width="1" />
+<text x="38.0" y="803.0" text-anchor="start" font-weight="400" fill="#4b6376" font-size="16">Three trials for 2.2.0 and iperf3, six for 2.0.2. Duplex adds both receiver rates. iperf3 data ends at 16.</text>
+<text x="38.0" y="831.0" text-anchor="start" font-weight="400" fill="#4b6376" font-size="16">Only 2.2.0 was repeated. The host was quieter than in the first session. Loopback rates bypass the physical NIC.</text>
+</svg>

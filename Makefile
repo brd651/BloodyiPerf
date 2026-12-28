@@ -29,6 +29,13 @@ IPERF3 ?= $(if $(wildcard .tools/iperf3-openssl/iperf3),$(CURDIR)/.tools/iperf3-
 .PHONY: build optimized native musl-crypto test test-interop check monitor release dist install uninstall test-install
 build: $(DEFAULT_BUILD)
 
+# Verify the exact 1.6.0 sources, including the absence of extra modules.
+.PHONY: verify-runtime
+verify-runtime:
+	@find vendor/blood-runtime -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | diff -u vendor/blood-runtime.sha256 -
+
+optimized native monitor windows windows-monitor check test: verify-runtime
+
 # Build only libcrypto in a separate directory using a pristine, verified
 # OpenSSL 3 source tree. Never download source or write to a system sysroot.
 musl-crypto:
@@ -47,6 +54,19 @@ musl-crypto:
 		$(MAKE) build_generated; $(MAKE) CPPFLAGS="-I$$build/kernel" libcrypto.a; \
 		install -m 644 libcrypto.a "$$lib/libcrypto.a"
 
+.PHONY: windows windows-monitor windows-crypto windows-package
+windows-crypto:
+	OPENSSL_SRC="$(OPENSSL_SRC)" ./packaging/windows.sh crypto
+
+windows:
+	BLOOD="$(BLOOD)" ./packaging/windows.sh build
+
+windows-monitor:
+	BLOOD="$(BLOOD)" ./packaging/windows.sh monitor
+
+windows-package: windows windows-monitor
+	./packaging/windows.sh package
+
 optimized:
 	$(BLOOD) build --release --opt s --target x86_64-unknown-linux-musl -o bloodyiperf
 
@@ -54,17 +74,15 @@ native:
 	$(BLOOD) build --release --opt s -o bloodyiperf
 
 test:
-	$(BLOOD) test --engine native --skip-tag interop
-	cd bench && $(BLOOD) test --engine native
+	$(BLOOD) test bloodyiperf monitor --engine native --skip-tag interop
 
 test-interop: build
 	BLOOD_NO_VERDICT_CACHE=1 BLOODYIPERF_TEST_BIN="$(CURDIR)/bloodyiperf" IPERF3="$(IPERF3)" \
-		$(BLOOD) test --engine native --tag interop --timeout 90 --show-output
+		$(BLOOD) test bloodyiperf --engine native --tag interop --timeout 90 --show-output
 
 check:
 	$(BLOOD) check
-	$(BLOOD) lint
-	cd bench && $(BLOOD) check && $(BLOOD) lint
+	$(BLOOD) lint bloodyiperf monitor
 
 monitor:
 	cd bench && $(BLOOD) build --release --opt s $(if $(filter optimized,$(DEFAULT_BUILD)),--target x86_64-unknown-linux-musl) -o monitor

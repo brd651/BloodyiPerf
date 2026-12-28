@@ -1,0 +1,38 @@
+namespace brt_reactor
+
+test "absolute deadlines and cancellation leave registrations reusable" {
+ provide { brt_events.Native, brt_net.Linux, brt_io.Native, std.Unsafe } {
+  let r = Reactor.new()?
+  defer Reactor.close(move r)
+  let (a,b) = brt_io.socket_pair()?
+  defer { let _ = try brt_io.close(move a) }
+  defer { let _ = try brt_io.close(move b) }
+  let expired = try r.wait(a,false,std.perf.now_ns())
+  assert expired is .Err
+  cancel(r.cancel_fd())?
+  let stopped = try r.wait(a,false,std.perf.now_ns() + 1000000000)
+  match move stopped {
+   .Err(e) => assert e is .Cancelled { transferred: 0 },
+   .Ok(_) => assert false,
+  }
+  let timeout = try r.wait(a,false,std.perf.now_ns() + 10000000)
+  match move timeout {
+   .Err(e) => assert e is .Timeout { transferred: 0 },
+   .Ok(_) => assert false,
+  }
+  brt_io.write_all(b,b"x")?
+  r.wait(a,false,std.perf.now_ns() + 1000000000)?
+  let data = [0u8;1]
+  brt_io.read_exact(a,mut data)?
+  assert data[0] == 120
+ }
+}
+
+test "progress is preserved in timeout and cancellation errors" {
+ let t = progress(Error.Timeout { transferred: 0 },17)
+ let c = progress(Error.Cancelled { transferred: 0 },9)
+ assert t is .Timeout { transferred: 17 }
+ assert c is .Cancelled { transferred: 9 }
+ let e = progress(Error.Os { code: 32, transferred: 0 },3)
+ assert e is .Os { code: 32, transferred: 3 }
+}

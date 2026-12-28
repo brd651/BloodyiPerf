@@ -78,6 +78,14 @@ priv fn expect(fd: std.os.Fd, mut input: Reader, code: u8)
 priv fn control_keepalive(ctrl: std.os.Fd, c: Config)
     needs { std.os.Libc } fails { std.sys.IoError } {
     if !c.keepalive { return }
+    if std.os.target() is .Windows {
+        option(ctrl, std.os.SOL_SOCKET, 8, 1)?
+        let names = [3i32, 17i32, 16i32]
+        for i in 0..3 {
+            if c.keepalive_values[i] > 0 { option(ctrl, std.os.IPPROTO_TCP, names[i], c.keepalive_values[i])? }
+        }
+        return
+    }
     option(ctrl, std.os.SOL_SOCKET, 9, 1)?
     // Linux TCP_KEEPIDLE, TCP_KEEPINTVL and TCP_KEEPCNT, in that order.
     for i in 0..3 {
@@ -94,10 +102,21 @@ priv fn json_write(fd: std.os.Fd, body: str)
     std.sys.Net.send(fd, framed)?
 }
 
-priv fn json_read(fd: std.os.Fd, mut input: Reader, max_len: u64) -> str
+priv fn json_read(fd: std.os.Fd, mut input: Reader, max_len: u64, end_repeats: u64 = 0) -> str
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
-    frame_into(fd, mut input, 4)?
+    let deadline = std.sys.Clock.now() + IDLE_NS
+    frame_before(fd, mut input, 4, deadline)?
     let len = std.bytes.load_u32_be(input.buf, 0).to_u64()
+    // A TEST_RUNNING reminder can cross an upstream client's TEST_END.
+    // iperf3 then sends TEST_END again ahead of its results. Only accept
+    // one repeat per reminder, under the original header deadline. A
+    // valid result length (at most 4 MiB) always starts with a zero byte.
+    let remaining = end_repeats
+    while remaining > 0 && (len >> 24) == TEST_END.to_u64() {
+        frame_before(fd, mut input, 1, deadline)?
+        len = ((len & 0xffffff) << 8) | input.buf.view_of()[0].to_u64()
+        remaining -= 1
+    }
     if len < 2 || len > max_len { fail std.sys.io(.Invalid, "iperf3 JSON length") }
     frame_into(fd, mut input, len)?
     input.buf.to_str() catch { _ => fail std.sys.io(.Invalid, "iperf3 UTF-8") }
@@ -170,6 +189,10 @@ priv fn negotiate(c: Config, body: str) -> Parameters fails { std.sys.IoError } 
     p.tcp = obj.bool_or("tcp", false) ?? false
     if !valid_parameters(p) || p.parallel > c.max_streams || (p.parallel > MAX_PARALLEL &&
         (!p.monitor_sockets || p.sctp || p.mptcp || p.gso > 0 || p.latency_load || p.timeline_ms > 0 || p.window == 0)) { fail std.sys.io(.Invalid, "test limits or protocol") }
+    if std.os.target() is .Windows {
+        let reason = windows_limitation(c, p, true)
+        if !reason.is_empty() { fail std.sys.io(.Invalid, reason) }
+    }
     if c.server && c.affinity >= 0 && p.server_affinity >= 0 && p.server_affinity != c.affinity {
         fail std.sys.io(.Denied, "server CPU already selected")
     }
@@ -192,8 +215,12 @@ priv fn negotiate(c: Config, body: str) -> Parameters fails { std.sys.IoError } 
 }
 
 priv fn ip_client(mut c: Config, addr: std.sys.SocketAddr, token: str) -> Measurement
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    needs { TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
+    if std.os.target() is .Windows {
+        let reason = windows_limitation(c, c.params, false)
+        if !reason.is_empty() { fail std.sys.io(.Invalid, reason) }
+    }
     if c.infer_file_size {
         let source = std.sys.Fs.lstat(c.file)?
         if source.kind != .File || source.len == 0 || source.len > 1000000000000000 {
@@ -211,7 +238,7 @@ priv fn ip_client(mut c: Config, addr: std.sys.SocketAddr, token: str) -> Measur
     let dial_ns = std.sys.Clock.now() - dial_start
     defer std.sys.Net.close_quiet(move ctrl)
     if c.auto_udp {
-        c.params.len = udp_size(std.os.get_option(ctrl, std.os.IPPROTO_TCP, 2) ?? 0)
+        c.params.len = udp_size(tcp_mss(ctrl))
         if c.params.gso == 1 { size_offload(mut c.params) }
     }
     let input = reader(ctrl)?
@@ -222,7 +249,7 @@ priv fn ip_client(mut c: Config, addr: std.sys.SocketAddr, token: str) -> Measur
     let cookie = std.bytes.Bytes.new()
     c.cookie = nonce.text()
     c.connected_ns = std.sys.Clock.wall().ns
-    if c.params.tcp { c.control_mss = std.os.get_option(ctrl, std.os.IPPROTO_TCP, 2) ?? 0 }
+    if c.params.tcp { c.control_mss = tcp_mss(ctrl) }
     cookie.push_str(c.cookie)
     cookie.push_byte(0)
     std.sys.Net.send(ctrl, cookie)?
@@ -310,7 +337,7 @@ priv fn ip_client(mut c: Config, addr: std.sys.SocketAddr, token: str) -> Measur
     let measurement = measure(ctrl, mut input, fds.view_linear(), c, c.params, true, probes.view_linear(), tag, [])?
     debug_event(c, 4, "client transfer ended, exchanging results")
     if c.params.tcp && !c.params.reverse && count_target(c.params) > 0 {
-        settle_upload(fds.view_linear(), c.params)
+        settle_upload(fds.view_linear(), c, measurement.local.streams[0].end_time)
     }
     if !c.params.latency_load && !c.params.drain_udp { state(ctrl, TEST_END)? }
     if c.params.live_tcp && active_side(c.params, false) {
@@ -344,7 +371,7 @@ priv fn accept_control(listener: std.os.Fd, deadline: u64) -> std.os.Fd from {}
 // Local mode borrows its listener across the two parallel branches. The
 // persistent server owns its listener and can replace it for MPTCP.
 priv fn ip_server(c: Config, mut auth: Verifier, local: [std.os.Fd], mut listeners: Vec<std.os.Fd>, addr: std.sys.SocketAddr, deadline: u64) -> Measurement
-    needs { Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    needs { Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let ctrl = if c.local_run { accept_control(local[0], deadline)? }
         else { accept_control(listeners.view_linear()[0], deadline)? }
@@ -363,7 +390,7 @@ priv fn ip_server(c: Config, mut auth: Verifier, local: [std.os.Fd], mut listene
         return Measurement { start: p }
     }
     if p.tiny_udp {
-        let fd = udp_listen(addr)?
+        let fd = udp_listen(addr, c.family)?
         defer std.sys.Net.close_quiet(move fd)
         bind_device(fd, c.device)?
         state(ctrl, TINY_READY)?
@@ -380,7 +407,7 @@ priv fn ip_server(c: Config, mut auth: Verifier, local: [std.os.Fd], mut listene
         return Measurement { start: p }
     }
     if p.mtu_limit > 0 {
-        let fd = udp_listen(addr)?
+        let fd = udp_listen(addr, c.family)?
         defer std.sys.Net.close_quiet(move fd)
         bind_device(fd, c.device)?
         let tag = probe_server(ctrl, fd, p, remote, addr.is_v6())?
@@ -404,16 +431,18 @@ priv fn ip_server(c: Config, mut auth: Verifier, local: [std.os.Fd], mut listene
         else if c.local_run { local } else { listeners.view_linear() }
     let waiting = Vec.new_linear<WaitingPeer>()
     defer close_waiting(move waiting)
-    server_streams(c, p, ctrl, active[0], addr, remote, cookie, mut fds, mut waiting)?
+    let peers: Vec<std.sys.SocketAddr> = []
+    server_streams(c, p, ctrl, active[0], addr, remote, cookie, mut fds, mut waiting, mut peers)?
     let probes = Vec.new_linear<std.os.Fd>()
     defer close_streams(move probes)
     let tag = if p.latency_load {
-        let fd = udp_listen(addr)?
+        let probe_addr = if std.os.target() is .Windows && p.udp { addr.with_port(0) } else { addr }
+        let fd = udp_listen(probe_addr, c.family)?
         probes.push_linear(move fd)
         bind_device(probes.view_linear()[0], c.device)?
         probe_server(ctrl, probes.view_linear()[0], p, remote, addr.is_v6())?
     } else { 0 }
-    finish_session(c, p, ctrl, mut input, cookie, fds.view_linear(), probes.view_linear(), tag, [])?
+    finish_session(c, p, ctrl, mut input, cookie, fds.view_linear(), probes.view_linear(), tag, [], move peers)?
 }
 
 priv fn server_parameters(c: Config, ctrl: std.os.Fd, mut input: Reader, mut auth: Verifier, addr: std.sys.SocketAddr) -> Parameters
@@ -436,7 +465,8 @@ priv fn server_parameters(c: Config, ctrl: std.os.Fd, mut input: Reader, mut aut
 }
 
 priv fn server_streams(c: Config, p: Parameters, ctrl: std.os.Fd, listener: std.os.Fd, addr: std.sys.SocketAddr,
-    remote: std.sys.IpAddr, cookie: std.bytes.Bytes, mut fds: Vec<std.os.Fd>, mut waiting: Vec<WaitingPeer>)
+    remote: std.sys.IpAddr, cookie: std.bytes.Bytes, mut fds: Vec<std.os.Fd>, mut waiting: Vec<WaitingPeer>,
+    mut peers: Vec<std.sys.SocketAddr>)
     needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc } fails { std.sys.IoError } {
     let incoming = reader(listener)?
     defer std.sys.Poll.close(mut incoming.poll)?
@@ -445,9 +475,17 @@ priv fn server_streams(c: Config, p: Parameters, ctrl: std.os.Fd, listener: std.
     if extended_stats(p) { state(ctrl, DIAGNOSTICS_READY)? }
     if p.one_way { state(ctrl, CLOCK_READY)? }
     if !p.classes.is_empty() { state(ctrl, QOS_READY)? }
+    if std.os.target() is .Windows && p.udp && stream_count(p) > 1 {
+        let fd = udp_listen(addr, c.family)?
+        errdefer std.sys.Net.close_quiet(move fd)
+        configure_socket(fd, p, addr.is_v6())?
+        windows_udp_join(ctrl, fd, remote, stream_count(p), mut peers)?
+        fds.push_linear(move fd)
+        return
+    }
     for i in 0..stream_count(p) {
         if p.udp {
-            let fd = udp_listen(addr)?
+            let fd = udp_listen(addr, c.family)?
             errdefer std.sys.Net.close_quiet(move fd)
             bind_device(fd, c.device)?
             configure_socket(fd, stream_params(p, i), addr.is_v6())?
@@ -472,13 +510,15 @@ priv fn server_streams(c: Config, p: Parameters, ctrl: std.os.Fd, listener: std.
 }
 
 priv fn finish_session(c: Config, p: Parameters, ctrl: std.os.Fd, mut input: Reader, cookie: std.bytes.Bytes,
-    fds: [std.os.Fd], probes: [std.os.Fd], tag: u64, traffic: [std.sync.Atomic<u64>]) -> Measurement
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fds: [std.os.Fd], probes: [std.os.Fd], tag: u64, traffic: [std.sync.Atomic<u64>],
+    move peers: Vec<std.sys.SocketAddr>) -> Measurement
+    needs { TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     state(ctrl, TEST_START)?
     debug_event(c, 3, "server transfer started")
     state(ctrl, TEST_RUNNING)?
     let session = c.clone()
+    session.udp_peers = peers
     session.cookie = std.bytes.to_str(cookie.view_of()[0..36]) ?? ""
     let measurement = measure(ctrl, mut input, fds, session, p, false, probes, tag, traffic) catch {
         err => {

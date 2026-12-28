@@ -1,0 +1,956 @@
+{
+ "feature": "TCP comparison",
+ "target": "IPv4 loopback",
+ "axis": "Workload and streams per direction",
+ "protocol": "TCP",
+ "version": "BloodyiPerf 2.2.0",
+ "started": "2026-12-28",
+ "rows": [
+  {
+   "label": "Up 1",
+   "group": "iperf3 3.22.2",
+   "status": "Archived median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 30.20960555
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 159.11613899999998
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 5.582031
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 18.98588398
+    },
+    {
+     "name": "Retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 1.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 30.831046389
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 1.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 30.143834997
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 30.20960555
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "label": "Up 4",
+   "group": "iperf3 3.22.2",
+   "status": "Archived median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 86.100772618
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 629.691777
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 6.398438
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 13.67210971
+    },
+    {
+     "name": "Retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 0.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 82.395922374
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 86.100772618
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 88.86565699
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "label": "Both 4",
+   "group": "iperf3 3.22.2",
+   "status": "Archived median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 127.986737062
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 1242.36955
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 7.523438
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 10.27806512
+    },
+    {
+     "name": "Retransmits",
+     "value": 1.0
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 2.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 127.986737062
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 1.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 129.008988112
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 1.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 122.954498669
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "label": "Up 8",
+   "group": "iperf3 3.22.2",
+   "status": "Archived median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 117.090061642
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 1228.101313
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 7.414063
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 9.65275955
+    },
+    {
+     "name": "Retransmits",
+     "value": 15.0
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 34.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 119.112466573
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 3.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 106.827532143
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 15.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 117.090061642
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 16.0
+    }
+   ]
+  },
+  {
+   "label": "Both 8",
+   "group": "iperf3 3.22.2",
+   "status": "Archived median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 225.253334653
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 1625.096959
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 9.664063
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 13.48034158
+    },
+    {
+     "name": "Retransmits",
+     "value": 20.0
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 68.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 228.286672974
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 33.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 225.253334653
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 15.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 219.068621007
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 20.0
+    }
+   ]
+  },
+  {
+   "label": "Up 16",
+   "group": "iperf3 3.22.2",
+   "status": "Archived median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 210.634574329
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 1627.002946
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 9.675781
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 12.94617043
+    },
+    {
+     "name": "Retransmits",
+     "value": 28.0
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 122.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 233.746097841
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 27.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 210.634574329
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 28.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 195.987902481
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 67.0
+    }
+   ]
+  },
+  {
+   "label": "Both 16",
+   "group": "iperf3 3.22.2",
+   "status": "Archived median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 169.84125518
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 1981.0776270000001
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 14.003906
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 8.6095647
+    },
+    {
+     "name": "Retransmits",
+     "value": 342.0
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 926.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 193.060904771
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 234.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 156.454038726
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 350.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 169.84125518
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 342.0
+    }
+   ]
+  },
+  {
+   "label": "Up 1",
+   "group": "BloodyiPerf 2.2.0",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 36.048818996
+    },
+    {
+     "name": "Retransmits",
+     "value": 3.0
+    },
+    {
+     "name": "Retransmitted (KiB)",
+     "value": 3.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 0.0
+    },
+    {
+     "name": "Out of order",
+     "value": 338.0
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 153.683085
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 5.589844
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 23.58468894901135
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 35.0
+    },
+    {
+     "name": "Retransmitted (KiB) · total",
+     "value": 66.0
+    },
+    {
+     "name": "DSACK duplicates · total",
+     "value": 1.0
+    },
+    {
+     "name": "Out of order · total",
+     "value": 709.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 37.185024817
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 34.832527432
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 32.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 36.048818996
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 3.0
+    }
+   ]
+  },
+  {
+   "label": "Up 4",
+   "group": "BloodyiPerf 2.2.0",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 124.83471962200001
+    },
+    {
+     "name": "Retransmits",
+     "value": 2.0
+    },
+    {
+     "name": "Retransmitted (KiB)",
+     "value": 2.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 2.0
+    },
+    {
+     "name": "Out of order",
+     "value": 278.0
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 588.05957
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 6.136719
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 21.173293290325603
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 8.0
+    },
+    {
+     "name": "Retransmitted (KiB) · total",
+     "value": 8.0
+    },
+    {
+     "name": "DSACK duplicates · total",
+     "value": 8.0
+    },
+    {
+     "name": "Out of order · total",
+     "value": 982.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 124.391914134
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 2.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 124.83471962200001
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 6.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 131.28336492
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "label": "Both 4",
+   "group": "BloodyiPerf 2.2.0",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 228.563772627
+    },
+    {
+     "name": "Retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmitted (KiB)",
+     "value": 0.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 0.0
+    },
+    {
+     "name": "Out of order",
+     "value": 0.0
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 1163.73687
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 6.875
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 19.588720520185348
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 31.0
+    },
+    {
+     "name": "Retransmitted (KiB) · total",
+     "value": 62.0
+    },
+    {
+     "name": "DSACK duplicates · total",
+     "value": 31.0
+    },
+    {
+     "name": "Out of order · total",
+     "value": 92.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 213.412782986
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 228.563772627
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 240.522824232
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 31.0
+    }
+   ]
+  },
+  {
+   "label": "Up 8",
+   "group": "BloodyiPerf 2.2.0",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 217.787804703
+    },
+    {
+     "name": "Retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmitted (KiB)",
+     "value": 0.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 0.0
+    },
+    {
+     "name": "Out of order",
+     "value": 31.0
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 1148.926714
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 6.867188
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 18.955761237787705
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 36.0
+    },
+    {
+     "name": "Retransmitted (KiB) · total",
+     "value": 72.0
+    },
+    {
+     "name": "DSACK duplicates · total",
+     "value": 4.0
+    },
+    {
+     "name": "Out of order · total",
+     "value": 249.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 217.787804703
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 212.77293409
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 251.535008288
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 36.0
+    }
+   ]
+  },
+  {
+   "label": "Both 8",
+   "group": "BloodyiPerf 2.2.0",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 317.433523299
+    },
+    {
+     "name": "Retransmits",
+     "value": 127.0
+    },
+    {
+     "name": "Retransmitted (KiB)",
+     "value": 254.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 96.0
+    },
+    {
+     "name": "Out of order",
+     "value": 249.0
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 1645.824836
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 8.289063
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 19.287199728404147
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 260.0
+    },
+    {
+     "name": "Retransmitted (KiB) · total",
+     "value": 520.0
+    },
+    {
+     "name": "DSACK duplicates · total",
+     "value": 197.0
+    },
+    {
+     "name": "Out of order · total",
+     "value": 591.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 317.433523299
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 127.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 295.51609113999996
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 131.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 401.560713634
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 2.0
+    }
+   ]
+  },
+  {
+   "label": "Up 16",
+   "group": "BloodyiPerf 2.2.0",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 326.428969156
+    },
+    {
+     "name": "Retransmits",
+     "value": 34.0
+    },
+    {
+     "name": "Retransmitted (KiB)",
+     "value": 68.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 34.0
+    },
+    {
+     "name": "Out of order",
+     "value": 32.0
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 1692.469689
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 8.277344
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 19.28485921557572
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 99.0
+    },
+    {
+     "name": "Retransmitted (KiB) · total",
+     "value": 198.0
+    },
+    {
+     "name": "DSACK duplicates · total",
+     "value": 99.0
+    },
+    {
+     "name": "Out of order · total",
+     "value": 187.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 303.461248215
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 34.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 326.428969156
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 65.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 387.920765606
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "label": "Both 16",
+   "group": "BloodyiPerf 2.2.0",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Aggregate (Gbit/s)",
+     "value": 362.35859346399997
+    },
+    {
+     "name": "Retransmits",
+     "value": 114.0
+    },
+    {
+     "name": "Retransmitted (KiB)",
+     "value": 227.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 113.0
+    },
+    {
+     "name": "Out of order",
+     "value": 0.0
+    },
+    {
+     "name": "Combined CPU (%)",
+     "value": 2109.52462
+    },
+    {
+     "name": "Peak combined RSS (MiB)",
+     "value": 11.175781
+    },
+    {
+     "name": "Gbit/s per CPU core",
+     "value": 17.17726306811247
+    },
+    {
+     "name": "Retransmits · total",
+     "value": 326.0
+    },
+    {
+     "name": "Retransmitted (KiB) · total",
+     "value": 651.0
+    },
+    {
+     "name": "DSACK duplicates · total",
+     "value": 325.0
+    },
+    {
+     "name": "Out of order · total",
+     "value": 0.0
+    },
+    {
+     "name": "Run 1 (Gbit/s)",
+     "value": 333.18040016099997
+    },
+    {
+     "name": "Run 1 retransmits",
+     "value": 135.0
+    },
+    {
+     "name": "Run 2 (Gbit/s)",
+     "value": 362.35859346399997
+    },
+    {
+     "name": "Run 2 retransmits",
+     "value": 114.0
+    },
+    {
+     "name": "Run 3 (Gbit/s)",
+     "value": 406.668904989
+    },
+    {
+     "name": "Run 3 retransmits",
+     "value": 77.0
+    }
+   ]
+  }
+ ],
+ "notes": [
+  "The iperf3 3.22.2 points reuse the published reference trials. Background CPU load differed between sessions. Only BloodyiPerf provides the detailed socket counters.",
+  "Up is forward TCP. Both sums both directions within each run.",
+  "Counts are streams per direction. Each workload ran three times for five seconds after one warm-up second.",
+  "Metrics show medians unless labeled as a total or individual run. DSACK counts duplicate segments reported by the receiver. They are never subtracted from retransmits.",
+  "Earlier versions use saved results. These loopback runs were recorded at different times and can vary with host load.",
+  "Other Blood and Clang builds were active in WSL2 during this run. Differences from earlier runs cannot be attributed to the runtime alone."
+ ]
+}

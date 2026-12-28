@@ -1,0 +1,10 @@
+counter,change_during_session
+RetransSegs,27519
+TCPLossProbes,26478
+TCPLossProbeRecovery,111
+TCPDSACKRecvSegs,23592
+TCPDSACKRecv,22807
+TCPFastRetrans,1328
+TCPTimeouts,145
+TCPSynRetrans,145
+TCPRetransFail,0

@@ -1,0 +1,110 @@
+namespace brt_io
+
+/// Linux UDP_SEGMENT and UDP_GRO socket options. Kernel errors preserve
+/// errno so callers can fall back to ordinary datagrams on unsupported hosts.
+pub fn udp_segment_size(socket: Handle, size: u16) needs { Native, std.Unsafe } fails { Error } {
+    let option = [size.to_u32()]
+    if Native.setsockopt(socket.fd, 17, 103, option, 4) < 0 { fail error() }
+}
+pub fn udp_gro(socket: Handle, enabled: bool) needs { Native, std.Unsafe } fails { Error } {
+    let option = [if enabled { 1u32 } else { 0u32 }]
+    if Native.setsockopt(socket.fd, 17, 104, option, 4) < 0 { fail error() }
+}
+
+/// Linux x86-64 cmsghdrs use 8-byte alignment. Reject malformed lengths.
+pub struct Ancillary { pub gro_size: Option<u16>, pub timestamp_ns: Option<u64> }
+
+pub fn parse_ancillary(bytes: [u8], flags: i32) -> Ancillary fails { Error } {
+    if (flags & 8) != 0 { fail Error.Protocol }
+    let gro: Option<u16> = .None
+    let ts: Option<u64> = .None
+    let off = 0u64
+    while off < bytes.len() {
+        if bytes.len() - off < 16 { fail Error.Protocol }
+        let n = std.bytes.load_u64_le(bytes,off)
+        if n < 16 || n > bytes.len()-off { fail Error.Protocol }
+        let level = std.bytes.load_u32_le(bytes,off+8)
+        let kind = std.bytes.load_u32_le(bytes,off+12)
+        if level == 17 && kind == 104 {
+            if n < 18 || gro.is_some() { fail Error.Protocol }
+            let size = std.bytes.load_u16_le(bytes,off+16)
+            if size == 0 { fail Error.Protocol }
+            gro = .Some(size)
+        }
+        // SO_TIMESTAMPNS_OLD / SCM_TIMESTAMPNS on Linux x86-64.
+        if level == 1 && kind == 35 {
+            if n < 32 || ts.is_some() { fail Error.Protocol }
+            let sec = std.bytes.load_u64_le(bytes,off+16)
+            let ns = std.bytes.load_u64_le(bytes,off+24)
+            if ns >= 1000000000 || sec > (std.u64.MAX-ns)/1000000000 { fail Error.Protocol }
+            ts = .Some(sec*1000000000+ns)
+        }
+        let advance = (n+7) & 0xfffffffffffffff8
+        if advance > bytes.len()-off { break }
+        off += advance
+    }
+    Ancillary { gro_size: gro, timestamp_ns: ts }
+}
+
+/// Enable Linux nanosecond receive timestamps (CLOCK_REALTIME).
+pub fn timestamp_ns(socket: Handle, enabled: bool) needs { Native, std.Unsafe } fails { Error } {
+    let option = [if enabled { 1u32 } else { 0u32 }]
+    if Native.setsockopt(socket.fd, 1, 35, option, 4) < 0 { fail error() }
+}
+
+// recvmsg installs SCM_RIGHTS descriptors even when ancillary parsing fails.
+// Close every delivered descriptor before interpreting metadata. Linux closes
+// descriptors omitted by control truncation. SCM_PIDFD also installs an fd.
+priv fn close_received_fds(bytes: [u8]) needs { Native } {
+    let off = 0u64
+    while bytes.len() - off >= 16 {
+        let n = std.bytes.load_u64_le(bytes,off)
+        if n < 16 || n > bytes.len() - off { return }
+        let level = std.bytes.load_u32_le(bytes,off+8)
+        let kind = std.bytes.load_u32_le(bytes,off+12)
+        if level == 1 && (kind == 1 || kind == 4) {
+            let i = 16u64
+            while n - i >= 4 {
+                let fd = std.bytes.load_u32_le(bytes,off+i).to_i32()
+                if fd >= 0 { let _ = Native.close(fd) }
+                i += 4
+            }
+        }
+        let advance = (n + 7) & 0xfffffffffffffff8
+        if advance > bytes.len() - off { return }
+        off += advance
+    }
+}
+
+/// Receive one connected datagram, collecting UDP_GRO and timestamp control
+/// records. The payload buffer belongs to the caller and is borrowed only
+/// during this synchronous syscall. Truncated control data returns Protocol.
+pub fn receive_metadata(socket: Handle, mut data: [u8]) -> (u64, i32, Ancillary)
+    needs { Native, std.Unsafe } fails { Error } {
+    // msghdr, one iovec and ancillary storage stay live until the
+    // kernel has finished writing all three, including on EINTR.
+    let header = [0u8; 200]
+    let p = Native.clear_headers(mut header, 0, 0)
+    let addr = if data.len() == 0 { 0u64 } else { Native.clear_headers(mut data,0,0) }
+    std.bytes.store_u64_le_slice(mut header, 16, p+56)
+    std.bytes.store_u64_le_slice(mut header, 24, 1)
+    std.bytes.store_u64_le_slice(mut header, 32, p+72)
+    std.bytes.store_u64_le_slice(mut header, 56, addr)
+    std.bytes.store_u64_le_slice(mut header, 64, data.len())
+    loop {
+        std.bytes.store_u64_le_slice(mut header, 40, 128)
+        let n = Native.recvmsg(socket.fd,p,0x40000040) // MSG_CMSG_CLOEXEC | MSG_DONTWAIT
+        if n >= 0 {
+            // Hide the internal close-on-exec request from public message flags.
+            let flags = (std.bytes.load_u32_le(header,48) & 0xbfffffffu32).to_i32()
+            let size = std.bytes.load_u64_le(header,40)
+            if size > 128 { fail Error.Protocol }
+            close_received_fds(header[72..72+size])
+            return (n.to_u64(), flags, parse_ancillary(header[72..72+size],flags)?)
+        }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    (0,0,Ancillary { gro_size: .None, timestamp_ns: .None })
+}

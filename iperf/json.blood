@@ -1,14 +1,39 @@
 namespace bloodyiperf
 
+// Only export schemas derived from our own models. The iperf3 wire format
+// and the conditional fields in its CLI output are independent contracts.
+priv fn report_schema(kind: str) -> str fails { Usage } {
+    match kind {
+        "diagnostic" => LabReport.json_schema().encode(),
+        "capacity" => CapacityReport.json_schema().encode(),
+        "latency" => LatencyReport.json_schema().encode(),
+        "dashboard" => {
+            // lab_output emits an object for one report and an array for several.
+            let item = LabReport.json_schema().encode()
+            "{\"oneOf\":[$item,{\"type\":\"array\",\"items\":$item,\"minItems\":2,\"maxItems\":100}]}"
+        }
+        _ => fail Usage { message: "choose a --json-schema kind of diagnostic, dashboard, capacity or latency" },
+    }
+}
+
+priv fn machine_name(arch: Option<std.os.CpuArch>) -> str {
+    match arch {
+        .Some(.X86_64) => "x86_64",
+        .Some(.Aarch64) => "aarch64",
+        .None => "unknown",
+    }
+}
+
 // Keep the iperf3 control parameters and the report schema independent.
 // Only the explicit extended format flattens the control parameters.
 priv fn system_description() -> str needs { std.sys.Fs } {
+    if std.os.target() is .Windows { return "Windows ${machine_name(std.os.host_arch_raw())}" }
     let value = "Linux"
     for name in ["hostname", "osrelease", "version"] {
         let part = std.sys.Fs.read_text("/proc/sys/kernel/$name") ?? ""
         if !part.is_empty() { value.push(" ${part.trim()}") }
     }
-    value.push(" x86_64")
+    value.push(" ${machine_name(std.os.host_arch_raw())}")
     value
 }
 @derive(std.Json)
@@ -18,7 +43,7 @@ priv struct Connection {
     remote_host: str, remote_port: u16,
 }
 
-priv fn connection(fd: std.os.Fd) -> Connection needs { std.os.Libc } fails { std.sys.IoError } {
+priv fn connection(fd: std.os.Fd) -> Connection needs { SocketFlags, std.os.Libc } fails { std.sys.IoError } {
     let local = socket_address(fd, false)?
     let remote = socket_address(fd, true)?
     Connection { socket: fd.borrow().raw_fd(), local_host: local.ip().text(), local_port: local.port(),
@@ -52,7 +77,7 @@ priv fn socket_readings(ctrl: std.os.Fd, data: std.os.Fd, tcp: bool) -> SocketRe
     if send > 0 { result.sndbuf_actual = .Some(send) }
     if receive > 0 { result.rcvbuf_actual = .Some(receive) }
     if tcp {
-        let mss = std.os.get_option(ctrl, std.os.IPPROTO_TCP, 2) ?? 0
+        let mss = tcp_mss(ctrl)
         if mss > 0 { result.tcp_mss_default = .Some(mss) }
     }
     result

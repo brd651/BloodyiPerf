@@ -1,6 +1,6 @@
 namespace bloodyiperf
 
-priv const PRODUCT_VERSION: str = "BloodyiPerf 2.0.2"
+priv const PRODUCT_VERSION: str = "BloodyiPerf 2.2.0"
 
 priv const HELP: str = """
 BloodyiPerf measures network throughput, path latency and delivery.
@@ -28,13 +28,13 @@ iperf3-compatible mode (TCP by default)
   --local             Run both endpoints on loopback
   -p, --port N        Server port
   -B, --bind HOST     Local address or hostname
-  --bind-dev NAME     Bind sockets to a Linux network interface
+  --bind-dev NAME     Bind to a Linux interface or Windows IPv4 adapter
   --cport N           First local client data port
   --connect-timeout N  Connection timeout in ms
   --rcv-timeout N     Data inactivity timeout in ms
   --snd-timeout N     TCP user timeout in ms
   -4, --version4      Select IPv4
-  -6, --version6      Select IPv6
+  -6, --version6      Use IPv6 only, including the server's data sockets
   -u, --udp           UDP data streams, default 1 Mbit/s per stream
   --gsro              Linux UDP segmentation and receive offload (-u)
   --udp-counters-64bit  Use 64-bit UDP sequence numbers
@@ -136,6 +136,7 @@ Reporting and socket options
   -i, --interval N    Reporting seconds (0 disables periodic reports)
   -J, --json          iperf3 JSON report, or --json-stream for live events
   --json-extended     Include BloodyiPerf parameters and endpoint metrics
+  --json-schema KIND  Print a diagnostic, dashboard, capacity or latency schema and exit
   --json-stream-full-output  Also write the full report after the end event
   --get-server-output Include the server's text summary or JSON report
   --extra-data TEXT   Store metadata in the JSON report
@@ -285,76 +286,73 @@ priv fn run(opts: Options)
     fails { std.sys.IoError } {
     if opts.tcp is .Some(p) {
         let result = match opts.action {
-            .Help => return std.sys.Stdio.write_out("$HELP\n")?,
+            .Help => return std.sys.Stdio.write_out_no_sigpipe("$HELP\n")?,
             .Loopback => tcp_loopback(p)?,
             .Send(addr) => tcp_client(addr, p)?,
             .Listen(addr) => {
                 let fd = std.sys.Net.listen(addr, std.sys.ListenOptions {})?
                 defer std.sys.Net.close_quiet(move fd)
-                std.sys.Stdio.write_out("Listening on ${addr.text()} for one TCP test\n")?
+                std.sys.Stdio.write_out_no_sigpipe("Listening on ${addr.text()} for one TCP test\n")?
                 tcp_server(fd, 0)?
             }
         }
-        return std.sys.Stdio.write_out(tcp_summary(result))?
+        return std.sys.Stdio.write_out_no_sigpipe(tcp_summary(result))?
     }
     let result = match opts.action {
-        .Help => return std.sys.Stdio.write_out("$HELP\n")?,
+        .Help => return std.sys.Stdio.write_out_no_sigpipe("$HELP\n")?,
         .Loopback => loopback(opts.plan, opts.pps)?,
         .Send(addr) => send(addr, opts.plan, opts.pps)?,
         .Listen(addr) => {
             let fd = std.sys.bind_udp(addr)?
             defer std.sys.Net.close_quiet(move fd)
-            std.sys.Stdio.write_out("Listening on ${addr.text()} for one UDP test\n")?
+            std.sys.Stdio.write_out_no_sigpipe("Listening on ${addr.text()} for one UDP test\n")?
             serve(fd, 0)?
         }
     }
-    std.sys.Stdio.write_out(summary(result))?
+    std.sys.Stdio.write_out_no_sigpipe(summary(result))?
 }
 
 pub fn main() -> u8 {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         try {
             let args = std.os.args()
             if modern_invocation(args) {
                 let config = parse_config(args) catch {
                     Usage { message } => { parameter_error(message); return 1 }
                 }
-                if !config.info.is_empty() { std.sys.Stdio.write_out("${config.info}\n")? }
+                if !config.info.is_empty() { std.sys.Stdio.write_out_no_sigpipe("${config.info}\n")? }
                 else if config.daemon && !config.daemon_child { launch_daemon(args)? }
                 else {
                     provide { PoolStartup } { prepare_pool(config) }
                     if config.deprecated_pacing {
                         let warning = "Warning:  --no-fq-socket-pacing is deprecated"
-                        if config.json || config.lines { std.sys.Stdio.eprintln(warning) }
-                        else { std.sys.Stdio.write_out("$warning\n")? }
+                        if config.json || config.lines { error_line(warning) }
+                        else { std.sys.Stdio.write_out_no_sigpipe("$warning\n")? }
                     }
                     return run_iperf(config) catch {
                         err => {
                             // Startup may have failed during path validation.
                             // Never write the diagnostic to an unverified log.
-                            if !config.daemon_child {
-                                config.logfile = ""
-                                report_error(config, err)?
-                            }
-                            return 1
+                            config.logfile = ""
+                            return failure_status(config, err)?
                         }
                     }
                 }
             } else if args.contains("-v") || args.contains("--version") {
-                std.sys.Stdio.write_out("$PRODUCT_VERSION\n")?
+                std.sys.Stdio.write_out_no_sigpipe("$PRODUCT_VERSION\n")?
             } else {
                 run(parse(args)?)?
             }
             0
         } catch {
             Usage { message } => {
-                std.sys.Stdio.eprintln("BloodyiPerf: $message\n\n$HELP")
+                error_line("BloodyiPerf: $message\n\n$HELP")
                 2
             }
             std.sys.IoError { path, kind } => {
                 let context = if path.is_empty() { "BloodyiPerf" } else { "BloodyiPerf ($path)" }
-                if path == "diagnostic failed, see report" { std.sys.Stdio.eprintln("BloodyiPerf diagnostic failed. See the saved results.") }
-                else { std.sys.Stdio.eprintln("$context: ${kind.message()}") }
+                if path == "diagnostic failed, see report" { error_line("BloodyiPerf diagnostic failed. See the saved results.") }
+                else { error_line("$context: ${kind.message()}") }
                 1
             }
         }

@@ -1,0 +1,5 @@
+Package {
+ name: "brt_events"
+ version: "1.6.0"
+ ffi: Ffi { symbols: ["epoll_create1","epoll_ctl","epoll_wait","eventfd","timerfd_create","timerfd_settime","read","write","close","calloc","free","__errno_location"] }
+}

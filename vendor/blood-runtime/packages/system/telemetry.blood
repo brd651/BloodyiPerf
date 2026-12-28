@@ -1,0 +1,29 @@
+namespace brt_system
+
+pub fn snapshot() -> std.sys.TelemetrySnapshot needs { std.os.Libc, std.sys.HostTelemetry } {
+    std.sys.HostTelemetry.sample()
+}
+
+pub fn entitlement(s: std.sys.TelemetrySnapshot) -> (u32, u32) {
+    std.sys.effective_entitlement(s)
+}
+
+@derive(Copy)
+pub struct ResourceSummary {
+    pub runnable_cpus: u32,
+    pub process_count: u64,
+    pub process_limit: u64,
+    pub throttled_us: u64,
+    pub memory_pressure: bool,
+}
+
+pub fn summarize(s: std.sys.TelemetrySnapshot) -> ResourceSummary {
+    let (cpus, _) = entitlement(s)
+    ResourceSummary {
+        runnable_cpus: cpus,
+        process_count: s.pids_current,
+        process_limit: s.pids_max,
+        throttled_us: s.throttled_us,
+        memory_pressure: s.mem_pressure_high,
+    }
+}

@@ -1,0 +1,855 @@
+{
+  "feature": "TCP over Tailscale",
+  "axis": "Parallel streams",
+  "target": "Windows 11 to Linux on WSL2",
+  "started": "2026-12-27T19:22:50.933Z",
+  "protocol": "TCP",
+  "load_seconds": 2,
+  "notes": [
+    "Highest observed median at 4 streams across three short trials per setting.",
+    "Receiver throughput includes both hosts and the Tailscale path.",
+    "CPU is per logical processor. The working set is sampled. Adapter and disk counters cover the whole VM."
+  ],
+  "rows": [
+    {
+      "group": "Median",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 78.09717
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.78088
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.67969
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 1.77117
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 21.03428
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.3237
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 75.34082
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 107.13672
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 79.27365
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.77658
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.76172
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 2.65391
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 22.32656
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.34006
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 23.81836
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 15.50635
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "4",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 111.49559
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.56098
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.46094
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 4.56753
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 28.39337
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.45149
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 0.66553
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 33.28906
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "8",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 110.56178
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.55727
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.46875
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 8.26793
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 28.78751
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.46164
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 1.30859
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 26.59766
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "16",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 87.75169
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.55682
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.46484
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 15.71702
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 25.17572
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.41595
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 5.12988
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 14.5625
+        }
+      ]
+    },
+    {
+      "group": "Trial 1",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 78.09717
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.78088
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.67969
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 1.77117
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 21.16342
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.3254
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 7.40283
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 3.375
+        }
+      ]
+    },
+    {
+      "group": "Trial 1",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 79.27365
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.77634
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.76172
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 2.57667
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 22.32656
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.34006
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 23.81836
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 15.50635
+        }
+      ]
+    },
+    {
+      "group": "Trial 1",
+      "label": "4",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 102.13266
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.44531
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 4.51536
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 26.19894
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.41182
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 15.16943
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 36.84766
+        }
+      ]
+    },
+    {
+      "group": "Trial 1",
+      "label": "8",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 93.82026
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.55385
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.47656
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 8.22662
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 24.78191
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.39583
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 8.80078
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 61.23145
+        }
+      ]
+    },
+    {
+      "group": "Trial 1",
+      "label": "16",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 87.75169
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 2.34025
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.46484
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 16.11867
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 25.17572
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.41595
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 1.32324
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 88.95361
+        }
+      ]
+    },
+    {
+      "group": "Trial 2",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 79.10307
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.77583
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.67969
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 1.83075
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 20.77777
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.32088
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 178.21436
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 205.12158
+        }
+      ]
+    },
+    {
+      "group": "Trial 2",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 71.0483
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.77789
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.76562
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 2.65391
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 19.10085
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.29715
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 154.25195
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 167.60547
+        }
+      ]
+    },
+    {
+      "group": "Trial 2",
+      "label": "4",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 111.49559
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 2.33629
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.46094
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 4.56753
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 28.39337
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.45149
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 0.66553
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 33.28906
+        }
+      ]
+    },
+    {
+      "group": "Trial 2",
+      "label": "8",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 123.96457
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.55727
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.45703
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 8.26793
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 32.26715
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.51483
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 0.29297
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 22.23438
+        }
+      ]
+    },
+    {
+      "group": "Trial 2",
+      "label": "16",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 85.9309
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.55682
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.46094
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 14.74701
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 24.78808
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.40814
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 41.52441
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 14.5625
+        }
+      ]
+    },
+    {
+      "group": "Trial 3",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 75.73882
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 6.20678
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.72656
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 1.7525
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 21.03428
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.3237
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 75.34082
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 107.13672
+        }
+      ]
+    },
+    {
+      "group": "Trial 3",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 124.50694
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.77658
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.73047
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 2.90805
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 33.55262
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.52119
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 2.15234
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 11.14844
+        }
+      ]
+    },
+    {
+      "group": "Trial 3",
+      "label": "4",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 131.31822
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.56098
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.46484
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 4.66846
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 33.29698
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.52035
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 0.50781
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 18.06641
+        }
+      ]
+    },
+    {
+      "group": "Trial 3",
+      "label": "8",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 110.56178
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 2.33486
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.46875
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 8.32263
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 28.78751
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.46164
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 1.30859
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 26.59766
+        }
+      ]
+    },
+    {
+      "group": "Trial 3",
+      "label": "16",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 120.56323
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.77907
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.46875
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 15.71702
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 33.04641
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.53591
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 5.12988
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 11.02344
+        }
+      ]
+    }
+  ]
+}

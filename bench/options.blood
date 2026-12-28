@@ -74,5 +74,5 @@ priv fn option_report(dir: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.
     r.notes.push("TCP uses 32, 64 or 128 streams each way. UDP 128 targets 100 Mbit/s per direction. SCTP uses two associations each way.")
     r.notes.push("Compare Paced and GSRO at 1 Gbit/s per direction, 1200 bytes and a 250 µs pacing timer. Batches count operations with multiple packets including warm-up. Select UDP and Combined CPU to compare costs.")
     r.notes.push("One logical CPU is 100%. NIC and disk activity include other users of the guest. Traffic stayed on IPv4 loopback.")
-    std.sys.Stdio.write_out("${std.json.encode(r)}\n")?
+    std.sys.Stdio.write_out_no_sigpipe("${std.json.encode(r)}\n")?
 }

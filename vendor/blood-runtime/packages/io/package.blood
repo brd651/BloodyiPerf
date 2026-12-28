@@ -1,0 +1,5 @@
+Package {
+    name: "brt_io"
+    version: "1.6.0"
+    ffi: Ffi { symbols: ["__errno_location","read","write","pread","pwrite","close","poll","memfd_create","pipe2","socketpair","sendmsg","recvmsg","sendmmsg","recvmmsg","memset","setsockopt","sendfile","ftruncate","calloc","free"] }
+}

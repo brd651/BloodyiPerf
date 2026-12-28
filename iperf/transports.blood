@@ -4,6 +4,7 @@ namespace bloodyiperf
 // TCP. Linux support is checked at runtime, independently for each peer.
 priv fn transport_socket(v6: bool, p: Parameters) -> std.os.Fd from {}
     needs { std.os.Libc, std.sys.Net, SocketFlags } fails { std.sys.IoError } {
+    if std.os.target() is .Windows { fail std.sys.io(.Invalid, "SCTP and MPTCP unavailable on Windows") }
     let family = if v6 { std.os.AF_INET6 } else { std.os.AF_INET }
     let proto: i32 = if p.sctp { 132 } else { 262 }
     let raw = std.os.Libc.socket(family, std.os.SOCK_STREAM | std.os.SOCK_CLOEXEC, proto) catch {
@@ -27,6 +28,7 @@ priv fn transport_socket(v6: bool, p: Parameters) -> std.os.Fd from {}
 // association with Linux SCTP_SOCKOPT_BINDX_ADD (also used by sctp_bindx).
 priv fn bind_sctp(fd: std.os.Fd, names: Vec<str>, port: u64, v6: bool)
     needs { std.os.Libc, std.sys.Net, std.sys.Dns, SocketFlags } fails { std.sys.IoError } {
+    if std.os.target() is .Windows { fail std.sys.io(.Invalid, "SCTP and MPTCP unavailable on Windows") }
     let family = if v6 { 6u64 } else { 4u64 }
     std.sys.Net.bind(fd, resolve_ip(names[0], port, family)?)?
     let bound = std.sys.Net.local_port(fd)?.to_u64()
@@ -40,8 +42,10 @@ priv fn bind_sctp(fd: std.os.Fd, names: Vec<str>, port: u64, v6: bool)
 
 priv fn transport_listener(addr: std.sys.SocketAddr, p: Parameters, c: Config) -> std.os.Fd from {}
     needs { std.os.Libc, std.sys.Net, std.sys.Dns, SocketFlags } fails { std.sys.IoError } {
+    if std.os.target() is .Windows { fail std.sys.io(.Invalid, "SCTP and MPTCP unavailable on Windows") }
     let fd = transport_socket(addr.is_v6(), p)?
     errdefer std.sys.Net.close_quiet(move fd)
+    restrict_listener(fd, addr, c.family)?
     bind_device(fd, c.device)?
     option(fd, std.os.SOL_SOCKET, std.os.SO_REUSEADDR, 1)?
     if p.window > 0 || p.MSS > 0 { configure_socket(fd, p, addr.is_v6())? }
@@ -54,6 +58,7 @@ priv fn transport_listener(addr: std.sys.SocketAddr, p: Parameters, c: Config) -
 }
 
 priv fn check_mptcp(fd: std.os.Fd) needs { std.os.Libc } fails { std.sys.IoError } {
+    if std.os.target() is .Windows { fail std.sys.io(.Invalid, "SCTP and MPTCP unavailable on Windows") }
     let info = std.os.SockValue { bytes: [0u8; 128] }
     let len = std.os.SockLen { len: 128 }
     let _ = std.os.Libc.getsockopt(fd.borrow().raw_fd(), 284, 1, mut info, mut len) catch {
@@ -77,10 +82,11 @@ priv fn label_request(address: std.os.SockAddrIn, label: u64) -> std.os.SockValu
 
 priv fn start_connect(fd: std.os.Fd, addr: std.sys.SocketAddr, label: u64)
     needs { std.os.Libc, SocketFlags } fails { std.os.Errno } {
+    if std.os.target() is .Windows { return std.os.connect_fd(fd, addr)? }
     if label == 0 { return std.os.connect_fd(fd, addr)? }
     let (sa, len) = std.os.sockaddr_encode(addr)
-    let _ = SocketFlags.set_text(fd.borrow().raw_fd(), 41, 32, label_request(sa, label), 32)?
-    std.os.set_option(fd, 41, 33, 1)?
+    let _ = SocketFlags.set_text(fd.borrow().raw_fd(), std.os.IPPROTO_IPV6, 32, label_request(sa, label), 32)?
+    std.os.set_option(fd, std.os.IPPROTO_IPV6, 33, 1)?
     sa.addr = std.os.htonl(label.to_u32())
     let _ = std.os.Libc.connect(fd.borrow().raw_fd(), sa, len)?
 }
@@ -89,6 +95,7 @@ priv fn start_connect(fd: std.os.Fd, addr: std.sys.SocketAddr, label: u64)
 // needs its own socket level. Check SO_ERROR after readiness instead.
 priv fn accept_sctp(listener: std.os.Fd, mut incoming: Reader) -> std.os.Fd from {}
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc } fails { std.sys.IoError } {
+    if std.os.target() is .Windows { fail std.sys.io(.Invalid, "SCTP and MPTCP unavailable on Windows") }
     let deadline = std.sys.Clock.now() + IDLE_NS
     while readable(mut incoming, deadline)? {
         let addr = std.os.sockaddr_in(0, 0)

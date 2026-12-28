@@ -1,0 +1,42 @@
+namespace bloodyiperf
+
+test "Windows buffer ranking uses limits and requires both endpoints" {
+    let m = Measurement { start: Parameters { parallel: 2 } }
+    assert buffer_limit_score(m).is_none()
+    m.local.send_limits = 200
+    m.peer.receive_limits = 300
+    assert buffer_limit_score(m) == .Some(500)
+    m.start.bidirectional = true
+    assert buffer_limit_score(m).is_none()
+    m.local.receive_limits = 400
+    m.peer.send_limits = 500
+    assert buffer_limit_score(m) == .Some(1400)
+}
+
+test "Windows retransmission ranking uses sender bytes for each direction" {
+    let m = Measurement { start: Parameters { parallel: 1, bidirectional: true } }
+    m.local.streams.push(Sample { retransmitted_bytes: 17 })
+    m.local.streams.push(Sample {})
+    m.peer.streams.push(Sample {})
+    m.peer.streams.push(Sample { retransmitted_bytes: 29 })
+    assert retrans_bytes(m, true) == 17
+    assert retrans_bytes(m, false) == 29
+    m.peer.streams[1].retransmitted_bytes = -1
+    assert retrans_bytes(m, false) == -1
+}
+
+test "a Windows peer explicitly selects buffer limit and byte scoring for a Linux client" {
+    let m = Measurement { start: Parameters { monitor_sockets: true } }
+    m.local.cpu_util_total = 12.0
+    m.peer.cpu_util_total = 8.0
+    m.local.send_limits = 65536
+    m.peer.receive_limits = 32768
+    m.local.streams.push(Sample { bytes: 4000, end_time: 1.0, retransmitted_bytes: 1200 })
+    m.peer.streams.push(Sample { bytes: 4000, end_time: 1.0 })
+    assert !score_trial(m, false, 1).complete
+    m.peer.buffer_limits_only = .Some(true)
+    let s = score_trial(m, false, 1)
+    assert s.complete && s.memory == 98304 && s.retrans == 1200 && s.cpu == 20.0
+    m.local.streams[0].retransmitted_bytes = -1
+    assert !score_trial(m, false, 1).complete
+}

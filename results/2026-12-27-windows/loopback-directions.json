@@ -1,0 +1,104 @@
+{
+  "feature": "Loopback by direction",
+  "axis": "Direction",
+  "target": "Windows client · 4 streams per direction",
+  "started": "2026-12-27T19:22:50.933Z",
+  "protocol": "TCP",
+  "load_seconds": 2,
+  "notes": [
+    "Median of three runs. Duplex adds both receiver rates within each trial.",
+    "Forward sends from the client. Reverse sends from the server."
+  ],
+  "rows": [
+    {
+      "group": "Median",
+      "label": "Forward",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 18.29569
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 127.33901
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.92969
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 34.83936
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 44.52979
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "Reverse",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 22.68931
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 114.05573
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.91797
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 59.40869
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 59.53516
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "Duplex",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 24.98219
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 128.90073
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 8.17578
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 28.16211
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 49.45312
+        }
+      ]
+    }
+  ]
+}

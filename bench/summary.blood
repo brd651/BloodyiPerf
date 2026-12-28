@@ -10,17 +10,26 @@ priv struct Window {
     available: u64 = std.u64.MAX,
 }
 
-priv fn delta(w: Window, key: str) -> f64 fails { std.sys.IoError } {
+priv fn counter_delta(w: Window, key: str) -> u64 fails { std.sys.IoError } {
     let i = w.keys.index_of(key) catch { _ => fail std.sys.io(.Invalid, key) }
     if w.last[i] < w.first[i] { fail std.sys.io(.Invalid, "counter reset in $key") }
-    (w.last[i] - w.first[i]).to_f64()
+    w.last[i] - w.first[i]
+}
+
+priv fn delta(w: Window, key: str) -> f64 fails { std.sys.IoError } {
+    counter_delta(w, key)?.to_f64()
+}
+
+priv fn rate(w: Window, key: str, elapsed_ns: u64) -> f64 fails { std.sys.IoError } {
+    brt_metrics.per_second(counter_delta(w, key)?, elapsed_ns) ?? fail std.sys.io(.Invalid, "timebase")
 }
 
 priv fn window(csv: str, omit: u64) -> (Window, u64) fails { std.sys.IoError } {
     let lines = csv.lines()
     // The first sample is at 200 ms. Drop the warmup and last sample
     // to exclude startup and possible endpoint shutdown.
-    if omit > 120 || lines.len() < omit * 5 + 4 || lines[0] != header().lines()[0] {
+    if omit > 120 || lines.len() < omit * 5 + 4 ||
+        (lines[0] != header(false).lines()[0] && lines[0] != header(true).lines()[0]) {
         fail std.sys.io(.Invalid, "missing or incompatible samples")
     }
     let w = Window { keys: lines[0].split(",") }
@@ -62,16 +71,19 @@ priv fn summarize(prefix: str, hz: u64, omit: u64) -> str needs { std.sys.Fs } f
     }
     let (w, count) = window(read("$prefix.csv")?, omit)?
     let (primary, reverse) = throughput(read("$prefix.json")?) catch { _ => fail std.sys.io(.Invalid, "$prefix.json") }
-    let t = delta(w, "monotonic_ns")? / 1e9
+    let elapsed = counter_delta(w, "monotonic_ns")?
+    let t = elapsed.to_f64() / 1e9
     if t == 0.0 || hz == 0 { fail std.sys.io(.Invalid, "timebase") }
     let line = "$prefix,$count"
     add_column(mut line, t)
     add_column(mut line, primary)
     add_column(mut line, reverse)
     let combined = 0.0
+    let windows = w.keys.contains("disk_read_bytes")
+    let effective_hz = if windows { 10000000u64 } else { hz }
     for p in ["server", "client"] {
         let ticks = delta(w, "${p}_user_ticks")? + delta(w, "${p}_system_ticks")?
-        let pct = 100.0 * ticks / (hz.to_f64() * t)
+        let pct = 100.0 * ticks / (effective_hz.to_f64() * t)
         add_column(mut line, pct)
         combined += pct
     }
@@ -79,22 +91,37 @@ priv fn summarize(prefix: str, hz: u64, omit: u64) -> str needs { std.sys.Fs } f
     add_column(mut line, w.peak.to_f64() / 1024.0)
     let busy = 0.0
     for key in ["cpu_user", "cpu_nice", "cpu_system", "cpu_irq", "cpu_softirq", "cpu_steal"] {
-        busy += delta(w, key)?
+        if w.keys.contains(key) { busy += delta(w, key)? }
     }
-    let idle = delta(w, "cpu_idle")? + delta(w, "cpu_iowait")?
+    let idle = delta(w, "cpu_idle")? + (if windows { 0.0 } else { delta(w, "cpu_iowait")? })
     add_column(mut line, 100.0 * busy / std.num.max(1.0, busy + idle))
     add_column(mut line, w.available.to_f64() / 1024.0)
     for d in ["lo", "nic"] {
-        add_column(mut line, delta(w, "${d}_rx_bytes")? * 8.0 / t / 1e6)
-        add_column(mut line, delta(w, "${d}_tx_bytes")? * 8.0 / t / 1e6)
-        add_column(mut line, delta(w, "${d}_rx_drop")? + delta(w, "${d}_tx_drop")?)
+        let missing = windows && d == "lo" && w.first[w.keys.index_of("lo_rx_bytes") ?? 0] == std.u64.MAX
+        if missing { line.push(",,") }
+        else {
+            add_column(mut line, rate(w, "${d}_rx_bytes", elapsed)? * 8.0 / 1e6)
+            add_column(mut line, rate(w, "${d}_tx_bytes", elapsed)? * 8.0 / 1e6)
+        }
+        if missing { line.push(",") }
+        else { add_column(mut line, delta(w, "${d}_rx_drop")? + delta(w, "${d}_tx_drop")?) }
     }
-    add_column(mut line, delta(w, "disk_sectors_read")? / 2048.0 / t)
-    add_column(mut line, delta(w, "disk_sectors_written")? / 2048.0 / t)
-    add_column(mut line, delta(w, "disk_busy_ms")? / (10.0 * t))
+    if windows {
+        for key in ["disk_read_bytes", "disk_write_bytes"] {
+            let i = w.keys.index_of(key) catch { _ => fail std.sys.io(.Invalid, key) }
+            if w.first[i] == std.u64.MAX || w.last[i] == std.u64.MAX || w.last[i] < w.first[i] {
+                line.push(",")
+            } else { add_column(mut line, rate(w, key, elapsed)? / 1048576.0) }
+        }
+        line.push(",")
+    } else {
+        add_column(mut line, rate(w, "disk_sectors_read", elapsed)? / 2048.0)
+        add_column(mut line, rate(w, "disk_sectors_written", elapsed)? / 2048.0)
+        add_column(mut line, rate(w, "disk_busy_ms", elapsed)? / 10.0)
+    }
     for op in ["read", "write"] {
-        let bytes = delta(w, "server_${op}_bytes")? + delta(w, "client_${op}_bytes")?
-        add_column(mut line, bytes / 1048576.0 / t)
+        let bytes = rate(w, "server_${op}_bytes", elapsed)? + rate(w, "client_${op}_bytes", elapsed)?
+        add_column(mut line, bytes / 1048576.0)
     }
     line.push("\n")
     line
@@ -103,9 +130,9 @@ priv fn summarize(prefix: str, hz: u64, omit: u64) -> str needs { std.sys.Fs } f
 priv fn summary(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let hz = std.num.parse_u64(args[1]) ?? 0
     let omit = std.num.parse_u64(args[2]) ?? 121
-    std.sys.Stdio.write_out(SUMMARY)?
+    std.sys.Stdio.write_out_no_sigpipe(SUMMARY)?
     for i in 3..args.len() {
-        std.sys.Stdio.write_out(summarize(args[i], hz, omit)?)?
+        std.sys.Stdio.write_out_no_sigpipe(summarize(args[i], hz, omit)?)?
     }
 }
 
@@ -116,4 +143,12 @@ test "summary extracts both receiver rates and refuses counter resets" {
     assert delta(w, "a")? == 6.0
     assert (try delta(w, "b")).is_err()
     assert (try window("", 0)).is_err()
+}
+
+test "runtime rates subtract integer counters before converting to seconds" {
+    let w = Window { keys: ["nic", "disk"], first: [std.u64.MAX - 5, 9], last: [std.u64.MAX, 8] }
+    assert rate(w, "nic", 250000000)? == 20.0
+    assert (try rate(w, "nic", 0)).is_err()
+    assert (try rate(w, "disk", 1000)).is_err()
+    assert (try rate(w, "absent", 1000)).is_err()
 }

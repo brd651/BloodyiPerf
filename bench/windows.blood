@@ -1,0 +1,205 @@
+namespace monitor
+
+shareable extern service MonitorWindows {
+    fn pdh_open(source: u64, user: u64, mut query: u64) -> u32 = "PdhOpenQueryW";
+    fn pdh_add(query: u64, path: std.ffi.CStr, user: u64, mut counter: u64) -> u32 = "PdhAddEnglishCounterA";
+    fn pdh_collect(query: u64) -> u32 = "PdhCollectQueryData";
+    fn pdh_raw(counter: u64, @ptr mut kind: [u8], @ptr mut raw: [u8]) -> u32 = "PdhGetRawCounterValue";
+    fn pdh_close(query: u64) -> u32 = "PdhCloseQuery";
+    fn if_table(@ptr mut data: [u8], mut size: u32, order: i32) -> u32 = "GetIfTable";
+    fn if_entry(@ptr mut data: [u8]) -> u32 = "GetIfEntry2";
+    fn system_times(mut idle: u64, mut kernel: u64, mut user: u64) -> i32 = "GetSystemTimes";
+    fn memory_status(@ptr mut data: [u8]) -> i32 = "GlobalMemoryStatusEx";
+    fn open(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess";
+    fn close(handle: u64) -> i32 = "CloseHandle";
+    fn times(handle: u64, mut created: u64, mut exited: u64, mut kernel: u64, mut user: u64) -> i32 = "GetProcessTimes";
+    fn memory(handle: u64, @ptr mut data: [u8], size: u32) -> i32 = "K32GetProcessMemoryInfo";
+    fn io(handle: u64, @ptr mut data: [u8]) -> i32 = "GetProcessIoCounters";
+}
+
+priv fn windows_process(pid: u32) -> str needs { MonitorWindows } fails { std.sys.IoError } {
+    let h = MonitorWindows.open(0x1010, 0, pid)
+    if h == 0 { fail std.sys.io(.Denied, "OpenProcess") }
+    defer { let _ = MonitorWindows.close(h) }
+    let created = 0u64
+    let exited = 0u64
+    let kernel = 0u64
+    let user = 0u64
+    let mem = Vec.filled<u8>(72, 0)
+    mem[0] = 72
+    let io = Vec.filled<u8>(48, 0)
+    if MonitorWindows.times(h, mut created, mut exited, mut kernel, mut user) == 0 ||
+        MonitorWindows.memory(h, mut mem, 72) == 0 || MonitorWindows.io(h, mut io) == 0 {
+        fail std.sys.io(.Invalid, "Windows process counters")
+    }
+    let peak = std.bytes.load_u64_le(mem, 8) / 1024
+    let rss = std.bytes.load_u64_le(mem, 16) / 1024
+    let read_bytes = std.bytes.load_u64_le(io, 24)
+    let write_bytes = std.bytes.load_u64_le(io, 32)
+    "$user,$kernel,$rss,$peak,$read_bytes,$write_bytes"
+}
+
+priv struct MonitorAdapter {
+    name: str, rx: u64, tx: u64, rx_packets: u64, tx_packets: u64,
+    rx_drop: u64, tx_drop: u64, loopback: bool,
+}
+
+
+@repr(C)
+priv struct WindowsIfTableBuffer { bytes: [u8; 65536] }
+@repr(C)
+priv struct WindowsIfRowBuffer { bytes: [u8; 1352] }
+
+// MIB_IF_ROW2 uses eight-byte counters. GetIfEntry2 resolves InterfaceIndex.
+priv fn windows_adapter_row(bytes: [u8], index: u64) -> Option<MonitorAdapter> {
+    if bytes.len() < 1352 { return .None }
+    let name = ""
+    for i in 0..257 {
+        let ch = std.bytes.load_u16_le(bytes, 28 + i * 2)
+        if ch == 0 { break }
+        if ch < 32 || ch > 126 { name = ""; break }
+        name.push_byte(ch.to_u8())
+    }
+    if name.is_empty() { name = "if$index" }
+    .Some(MonitorAdapter { name, loopback: std.bytes.load_u32_le(bytes, 1128) == 24,
+        rx_drop: std.bytes.load_u64_le(bytes, 1232), tx_drop: std.bytes.load_u64_le(bytes, 1304),
+        rx: std.bytes.load_u64_le(bytes, 1208),
+        rx_packets: std.bytes.load_u64_le(bytes, 1216) + std.bytes.load_u64_le(bytes, 1224),
+        tx: std.bytes.load_u64_le(bytes, 1280),
+        tx_packets: std.bytes.load_u64_le(bytes, 1288) + std.bytes.load_u64_le(bytes, 1296) })
+}
+
+priv fn windows_adapters() -> Vec<MonitorAdapter> needs { MonitorWindows } {
+    let result: Vec<MonitorAdapter> = []
+    let table = WindowsIfTableBuffer { bytes: [0u8; 65536] }
+    let size = 65536u32
+    if MonitorWindows.if_table(mut table.bytes, mut size, 0) != 0 || size < 4 || size > 65536 { return result }
+    let count = std.bytes.load_u32_le(table.bytes, 0).to_u64()
+    if count > (size.to_u64() - 4) / 860 { return result }
+    for i in 0..count {
+        let index = std.bytes.load_u32_le(table.bytes, 4 + i * 860 + 512)
+        let row = WindowsIfRowBuffer { bytes: [0u8; 1352] }
+        for j in 0..4 { row.bytes[8 + j] = ((index >> (j * 8).to_u32()) & 255).to_u8() }
+        if MonitorWindows.if_entry(mut row.bytes) != 0 { continue }
+        if windows_adapter_row(row.bytes, index.to_u64()) is .Some(nic) { result.push(nic) }
+    }
+    result
+}
+
+priv fn windows_net(adapters: [MonitorAdapter], name: str) -> str fails { std.sys.IoError } {
+    for a in adapters {
+        if a.name == name || (name == "lo" && a.loopback) {
+            return "${a.rx},${a.tx},${a.rx_packets},${a.tx_packets},${a.rx_drop},${a.tx_drop}"
+        }
+    }
+    fail std.sys.io(.NotFound, "Windows adapter $name")
+}
+
+priv fn windows_sample(server: u32, client: u32, nic: str) -> str
+    needs { MonitorWindows, std.sys.Clock } fails { std.sys.IoError } {
+    let now = std.sys.Clock.now()
+    let s = windows_process(server)?
+    let c = windows_process(client)?
+    let adapters = windows_adapters()
+    let lo = windows_net(adapters, "lo") catch { std.sys.IoError { kind: .NotFound, .. } => "${std.u64.MAX},${std.u64.MAX},0,0,0,0", e => fail e }
+    let eth = windows_net(adapters, nic)?
+    let idle = 0u64
+    let kernel = 0u64
+    let user = 0u64
+    let mem = Vec.filled<u8>(64, 0)
+    mem[0] = 64
+    if MonitorWindows.system_times(mut idle, mut kernel, mut user) == 0 || MonitorWindows.memory_status(mut mem) == 0 {
+        fail std.sys.io(.Invalid, "Windows system counters")
+    }
+    let available = std.bytes.load_u64_le(mem, 16) / 1024
+    // Preserve cumulative bytes directly. An unavailable counter stays
+    // distinct from zero bytes transferred during an idle interval.
+    let disk = "${std.u64.MAX},${std.u64.MAX}"
+    if windows_disk() is .Some((read, write)) {
+        disk = "$read,$write"
+    }
+    "$now,$s,$c,$lo,$eth,$disk,$available,$user,${kernel-idle},$idle\n"
+}
+
+test "Windows adapter rows preserve 64-bit counters and reject truncated data" {
+    let buf = Vec.filled<u8>(1352, 0)
+    buf[28] = 'N'
+    buf[30] = 'I'
+    buf[32] = 'C'
+    buf.put_u64_le(1208, 4294967301)
+    buf.put_u64_le(1280, 4294967310)
+    buf.put_u64_le(1232, 73)
+    buf.put_u64_le(1304, 11)
+    buf[1128] = 24
+    if windows_adapter_row(buf, 7) is .Some(a) {
+        assert a.rx_drop == 73 && a.tx_drop == 11 && a.loopback
+        assert a.name == "NIC" && a.rx == 4294967301 && a.tx == 4294967310
+    } else { assert false }
+    assert windows_adapter_row(buf[0..100], 7).is_none()
+}
+
+test "Windows missing adapter is an error" {
+    assert (try windows_net([], "missing")).is_err()
+}
+
+// PDH_RAW_COUNTER has a DWORD status, FILETIME, two aligned LONGLONGs
+// and a DWORD multi-count on Win64. Disk byte counters are cumulative.
+priv fn pdh_bytes(raw: [u8]) -> Option<u64> {
+    if raw.len() < 40 || std.bytes.load_u32_le(raw, 0) > 1 { return .None }
+    .Some(std.bytes.load_u64_le(raw, 16))
+}
+
+priv fn windows_disk() -> Option<(u64, u64)> needs { MonitorWindows } {
+    let query = 0u64
+    let read = 0u64
+    let write = 0u64
+    if MonitorWindows.pdh_open(0, 0, mut query) != 0 { return .None }
+    defer { let _ = MonitorWindows.pdh_close(query) }
+    if MonitorWindows.pdh_add(query, c"\\PhysicalDisk(_Total)\\Disk Read Bytes/sec", 0, mut read) != 0 ||
+        MonitorWindows.pdh_add(query, c"\\PhysicalDisk(_Total)\\Disk Write Bytes/sec", 0, mut write) != 0 ||
+        MonitorWindows.pdh_collect(query) != 0 { return .None }
+    let kind = [0u8; 4]
+    let raw_read = [0u8; 40]
+    let raw_write = [0u8; 40]
+    if MonitorWindows.pdh_raw(read, mut kind, mut raw_read) != 0 ||
+        MonitorWindows.pdh_raw(write, mut kind, mut raw_write) != 0 { return .None }
+    if pdh_bytes(raw_read) is .Some(r) {
+        if pdh_bytes(raw_write) is .Some(w) { return .Some((r, w)) }
+    }
+    .None
+}
+
+test "PDH raw byte counters use aligned first value and validate status" {
+    let raw = Vec.filled<u8>(40, 0)
+    raw.put_u64_le(16, 4294967311)
+    assert pdh_bytes(raw) == .Some(4294967311)
+    raw[0] = 1
+    assert pdh_bytes(raw) == .Some(4294967311)
+    raw[0] = 2
+    assert pdh_bytes(raw).is_none()
+    assert pdh_bytes(raw[0..20]).is_none()
+}
+
+// Capture adapter and system counters independently of the process launcher.
+// Two snapshots can bracket a remote-client run without sampling its PID.
+@derive(std.Json)
+priv struct WindowsCounters {
+    monotonic_ns: u64, rx_bytes: u64, tx_bytes: u64, rx_packets: u64, tx_packets: u64,
+    rx_discards: u64, tx_discards: u64, disk_read_bytes: Option<u64> = .None, disk_write_bytes: Option<u64> = .None,
+}
+
+priv fn windows_snapshot(name: str) needs { MonitorWindows, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let disk = windows_disk()
+    for nic in windows_adapters() {
+        if nic.name != name && !(nic.loopback && name == "lo") { continue }
+        let point = WindowsCounters { monotonic_ns: std.sys.Clock.now(), rx_bytes: nic.rx, tx_bytes: nic.tx,
+            rx_packets: nic.rx_packets, tx_packets: nic.tx_packets, rx_discards: nic.rx_drop, tx_discards: nic.tx_drop }
+        if disk is .Some((read, write)) {
+            point.disk_read_bytes = .Some(read)
+            point.disk_write_bytes = .Some(write)
+        }
+        std.sys.Stdio.write_out_no_sigpipe("${std.json.encode(point)}\n")?
+        return
+    }
+    fail std.sys.io(.NotFound, "Windows adapter $name")
+}

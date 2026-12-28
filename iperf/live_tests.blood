@@ -1,24 +1,30 @@
 namespace bloodyiperf
 
 // Only make test-interop invokes the external peers. Use private fixtures,
-// IPv4 loopback, ephemeral ports and bounded child lifetimes throughout.
+// loopback addresses, ephemeral ports and bounded child lifetimes throughout.
 priv fn test_port() -> str needs { std.sys.Net } fails { std.sys.IoError } {
-    let fd = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+    test_port_at(std.sys.SocketAddr.localhost(0))?
+}
+
+priv fn test_port_at(addr: std.sys.SocketAddr) -> str needs { std.sys.Net } fails { std.sys.IoError } {
+    let fd = std.sys.Net.listen(addr, std.sys.ListenOptions {})?
     defer std.sys.Net.close_quiet(move fd)
     "${std.sys.Net.local_port(fd)?}"
 }
 
 // Probing with connect() would consume the one-off session. Wait for the
 // loopback LISTEN entry, or the actual peer to exit, with a fixed deadline.
-priv fn await_listener(mut peer: std.sys.IoChild, port: str) needs { std.sys.Fs, std.sys.Clock }
+priv fn await_listener(mut peer: std.sys.IoChild, port: str, v6: bool) needs { std.sys.Fs, std.sys.Clock }
     fails { std.sys.IoError, std.Malformed } {
     let deadline = std.sys.Clock.now() + 3 * SECOND
+    let table = if v6 { "/proc/net/tcp6" } else { "/proc/net/tcp" }
+    let prefix = if v6 { "00000000000000000000000001000000:" } else { "0100007F:" }
     while std.sys.Clock.now() < deadline {
-        for row in std.sys.Fs.read_text("/proc/net/tcp")?.lines() {
+        for row in std.sys.Fs.read_text(table)?.lines() {
             let fields = std.text.split_whitespace(row)
-            if fields.len() < 4 || fields[3] != "0A" || !fields[1].starts_with("0100007F:") { continue }
+            if fields.len() < 4 || fields[3] != "0A" || !fields[1].starts_with(prefix) { continue }
             let address = fields[1]
-            let number = std.num.parse_u64_radix(address[9..address.len()], 16) ?? 0
+            let number = std.num.parse_u64_radix(address[prefix.len()..address.len()], 16) ?? 0
             if "$number" == port { return }
         }
         if peer.wait_within(10000000)?.is_some() { fail std.sys.io(.Invalid, "interop server startup") }
@@ -66,6 +72,19 @@ priv fn clean_output(text: str) -> bool {
         !text.contains("PRIVATE KEY") && !text.contains("3a01210f0eae") && !text.contains("IPERF3_PASSWORD")
 }
 
+// Keep the peer's diagnostic on a failed assertion without dumping full
+// reports, session cookies, captured debug output or credentials.
+priv fn peer_failure(label: str, output: std.sys.Output) needs { std.sys.Stdio } {
+    if output.status == .Code(0) { return }
+    let detail = match try std.json.Cursor.new(output.stdout).field("error") {
+        .Ok(value) => value.as_str() ?? "invalid error field",
+        .Err(_) => "no JSON error field",
+    }
+    if clean_output(detail) && !detail.contains("demo") && detail.len() <= 256 {
+        std.sys.Stdio.eprintln("$label failed with ${std.json.encode(detail)}")
+    }
+}
+
 priv fn delivered(text: str, direction: str) -> (u64, u64) fails { std.json.Bad } {
     let json = std.json.Cursor.new(text)
     let end = json.field("end")?
@@ -109,7 +128,7 @@ test "live authenticated iperf3 interoperability" {
                     let (peer, result) = {
                         let peer = std.sys.spawn_io(server, std.sys.SpawnOptions.piped())?
                         errdefer std.sys.IoChild.abort(move peer)
-                        await_listener(mut peer, port)?
+                        await_listener(mut peer, port, false)?
                         let result = std.sys.Process.run_status(client)?
                         (move peer, move result)
                     }
@@ -128,6 +147,8 @@ test "live authenticated iperf3 interoperability" {
                         std.sys.Stdio.eprintln("$label rejected")
                         continue
                     }
+                    peer_failure("$label client process", result)
+                    peer_failure("$label server process", listener)
                     assert result.status == .Code(0) && listener.status == .Code(0)
                     let trace = if ours { result.stderr } else { listener.stderr }
                     assert trace.contains("[debug 4]") && !trace.contains("demo")
@@ -207,12 +228,45 @@ priv fn live_pair(server: std.sys.Command, client: std.sys.Command, port: str) -
     let (peer, result) = {
         let peer = std.sys.spawn_io(server, std.sys.SpawnOptions.piped())?
         errdefer std.sys.IoChild.abort(move peer)
-        await_listener(mut peer, port)?
+        await_listener(mut peer, port, server.args.contains("-6"))?
         let result = std.sys.Process.run_status(client)?
         (move peer, move result)
     }
     let listener = std.sys.IoChild.close(move peer)?
     (result, listener)
+}
+
+@tag("interop")
+test "live iperf3 IPv6 TCP and UDP transfers use IPv6 control and data sockets in both roles" {
+    provide { std.sys.Host } {
+        let tester = std.os.env("BLOODYIPERF_TEST_BIN") ?? "./bloodyiperf"
+        let upstream = std.os.env("IPERF3") ?? "iperf3"
+        for ours in [true, false] {
+            for udp in [false, true] {
+                let port = test_port_at(std.sys.SocketAddr.localhost_v6(0))?
+                let server = std.sys.command(if ours { upstream } else { tester })
+                server.args = ["-s","-1","-6","-B","::1","-p",port.clone(),"-J"]
+                server.timeout_ns = 8 * SECOND
+                let client = std.sys.command(if ours { tester } else { upstream })
+                client.args = ["-c","::1","-6","-p",port.clone(),"-J","-i0","-b2M","-k16","-l1200"]
+                if udp { client.args.push("-u") }
+                client.timeout_ns = 6 * SECOND
+                let (result, listener) = live_pair(server, client, port)?
+                assert !result.timed_out && !listener.timed_out
+                peer_failure("IPv6 client", result)
+                peer_failure("IPv6 server", listener)
+                assert result.status == .Code(0) && listener.status == .Code(0)
+                let (bytes, _) = delivered(result.stdout, "forward")?
+                assert bytes == 19200
+                for text in [result.stdout.clone(), listener.stdout.clone()] {
+                    let start = std.json.Cursor.new(text).field("start")?
+                    let conn = start.field("connected")?.index(0)?
+                    assert conn.field("local_host")?.as_str()? == "::1" && conn.field("remote_host")?.as_str()? == "::1"
+                    assert start.field("test_start")?.field("protocol")?.as_str()? == (if udp { "UDP" } else { "TCP" })
+                }
+            }
+        }
+    }
 }
 
 @tag("interop")
@@ -222,7 +276,7 @@ test "live iperf3 count completion and short TCP reads in both roles" {
         let upstream = std.os.env("IPERF3") ?? "iperf3"
         for ours in [true, false] {
             for interval in ["-i0","-i0.1"] {
-                for mode in ["sendfile","blocks","short","reverse","duplex","udp"] {
+                for mode in ["sendfile","blocks","short","reverse","duplex","paced-duplex","udp"] {
                     let port = test_port()?
                     let server = test_server(if ours { upstream } else { tester }, "", port, false)
                     server.args.push("-J")
@@ -235,6 +289,9 @@ test "live iperf3 count completion and short TCP reads in both roles" {
                         "short" => ["-n10003","-P4","-l4096"],
                         "reverse" => ["-n10003","-P4","-l4096","-R"],
                         "duplex" => ["-k5","-P4","-l4096","--bidir"],
+                        // Leave time for iperf3 to start all eight stream threads.
+                        // Exercise the original unpaced startup race separately.
+                        "paced-duplex" => ["-k5","-P4","-l4096","--bidir","-b8M"],
                         _ => ["-u","-k9","-l1200","-b2M","-R"],
                     }
                     for arg in options { client.args.push(arg.clone()) }
@@ -242,6 +299,7 @@ test "live iperf3 count completion and short TCP reads in both roles" {
                         "sendfile" => 16777216,
                         "blocks" => 3276800,
                         "duplex" => 20480,
+                        "paced-duplex" => 20480,
                         "udp" => 10800,
                         _ => 10003,
                     }
@@ -249,6 +307,8 @@ test "live iperf3 count completion and short TCP reads in both roles" {
                     let role = if ours { "client" } else { "server" }
                     std.sys.Stdio.eprintln("BloodyiPerf $role $mode $interval")
                     assert !result.timed_out && !listener.timed_out
+                    peer_failure("count client", result)
+                    peer_failure("count server", listener)
                     assert result.status == .Code(0) && listener.status == .Code(0)
                     let j = std.json.Cursor.new(result.stdout)
                     let s = std.json.Cursor.new(listener.stdout)
@@ -266,8 +326,12 @@ test "live iperf3 count completion and short TCP reads in both roles" {
                     }
                     let end = j.field("end")?
                     assert end.field("sum_received")?.field("bytes")?.as_u64()? == expected
-                    if mode == "duplex" {
-                        assert end.field("sum_received_bidir_reverse")?.field("bytes")?.as_u64()? == expected
+                    if mode == "duplex" || mode == "paced-duplex" {
+                        let reverse = end.field("sum_received_bidir_reverse")?.field("bytes")?.as_u64()?
+                        let sent = s.field("end")?.field("sum_sent_bidir_reverse")?.field("bytes")?.as_u64()?
+                        std.sys.Stdio.eprintln("Reverse TCP bytes sent $sent received $reverse")
+                        if !ours { assert sent == expected }
+                        assert reverse == expected
                     }
                     if mode == "udp" {
                         assert end.field("sum_received")?.field("packets")?.as_u64()? == 9

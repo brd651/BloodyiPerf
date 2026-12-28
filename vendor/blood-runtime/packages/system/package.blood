@@ -1,0 +1,1 @@
+Package { name: "brt_system", version: "1.6.0", ffi: Ffi { symbols: ["sched_getaffinity", "sched_setaffinity", "__errno_location"] } }

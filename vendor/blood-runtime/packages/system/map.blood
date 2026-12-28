@@ -1,0 +1,41 @@
+namespace brt_system
+
+pub fn map_shared(fd: std.os.Fd) -> std.SharedReadWriteMap needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.mmap_shm_rw_fd(fd)?
+}
+
+pub fn pin_shared(handle: std.SharedRwHandle) -> std.SharedRwPin fails { std.sys.IoError } {
+    match move handle.try_pin() {
+        .Some(pin) => pin,
+        .None => fail std.sys.io(.Invalid, "shared map closed"),
+    }
+}
+
+// Aligned stores return false for invalid offsets. Caller releases the pin.
+pub fn sequence_store(pin: std.SharedRwPin, offset: u64, value: u64) -> bool {
+    pin.store_u64_le(offset, value)
+}
+priv fn fits(pin: std.SharedRwPin, offset: u64, width: u64) -> bool {
+    let size = pin.len()
+    offset % width == 0 && offset <= size && width <= size - offset
+}
+
+pub fn sequence_load(pin: std.SharedRwPin, offset: u64) -> Option<u64> {
+    if !fits(pin, offset, 8) { return .None }
+    .Some(pin.load_u64_le(offset))
+}
+
+pub fn sequence_store16(pin: std.SharedRwPin, offset: u64, value: u16) -> bool {
+    pin.store_u16_le(offset, value)
+}
+pub fn sequence_load16(pin: std.SharedRwPin, offset: u64) -> Option<u16> {
+    if !fits(pin, offset, 2) { return .None }
+    .Some(pin.load_u16_le(offset))
+}
+pub fn sequence_store32(pin: std.SharedRwPin, offset: u64, value: u32) -> bool {
+    pin.store_u32_le(offset, value)
+}
+pub fn sequence_load32(pin: std.SharedRwPin, offset: u64) -> Option<u32> {
+    if !fits(pin, offset, 4) { return .None }
+    .Some(pin.load_u32_le(offset))
+}

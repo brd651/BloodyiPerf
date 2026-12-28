@@ -1,0 +1,84 @@
+{
+ "feature": "Windows checks",
+ "version": "BloodyiPerf 2.2.0",
+ "axis": "Two streams per direction",
+ "protocol": "TCP and UDP",
+ "target": "Windows x64 · VM loopback",
+ "started": "2026-12-28",
+ "notes": [
+  "One two-second loopback check per protocol with the default task pool. UDP was paced at 5 Mbit/s per stream per direction.",
+  "Short CPU samples can round to zero Windows accounting ticks. Disk busy time and retransmitted segments are unavailable. These checks are separate from the WSL2 series."
+ ],
+ "rows": [
+  {
+   "group": "Windows x64",
+   "label": "TCP",
+   "status": "One smoke test",
+   "metrics": [
+    {
+     "name": "Received (Mbit/s)",
+     "value": 23474.923631
+    },
+    {
+     "name": "Forward (Mbit/s)",
+     "value": 11789.305617
+    },
+    {
+     "name": "Reverse (Mbit/s)",
+     "value": 11685.618014
+    },
+    {
+     "name": "Process CPU (%)",
+     "value": 150.106455
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 19.378906
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 54.166667
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.095035
+    }
+   ]
+  },
+  {
+   "group": "Windows x64",
+   "label": "UDP",
+   "status": "One smoke test",
+   "metrics": [
+    {
+     "name": "Received (Mbit/s)",
+     "value": 19.848646
+    },
+    {
+     "name": "Forward (Mbit/s)",
+     "value": 9.923444
+    },
+    {
+     "name": "Reverse (Mbit/s)",
+     "value": 9.925202
+    },
+    {
+     "name": "Process CPU (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 14.707031
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 5.609756
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.04385
+    }
+   ]
+  }
+ ]
+}

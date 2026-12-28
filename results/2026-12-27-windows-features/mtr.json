@@ -1,0 +1,98 @@
+{
+  "version": "BloodyiPerf 2.1.0",
+  "feature": "MTR",
+  "axis": "Round",
+  "target": "127.0.0.1",
+  "started": "2026-12-27T20:18:52.8102669Z",
+  "protocol": "ICMP",
+  "passed": true,
+  "recommendation": "",
+  "streams": 1,
+  "load_seconds": 0,
+  "mtu": [],
+  "notes": [
+    "One destination. 2 rounds, 50 ms minimum between starts, 5000 ms timeout per attempt.",
+    "A router may forward traffic while limiting its own replies. Check the destination before attributing packet loss.",
+    "Destination reached in 2 of 2 rounds."
+  ],
+  "rows": [
+    {
+      "group": "Hop 1",
+      "label": "1",
+      "status": "127.0.0.1 · Echo",
+      "metrics": [
+        {
+          "name": "Latest (ms)",
+          "value": 0.3759
+        },
+        {
+          "name": "No reply (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Sent",
+          "value": 1.0
+        },
+        {
+          "name": "Replies",
+          "value": 1.0
+        },
+        {
+          "name": "Mean (ms)",
+          "value": 0.3759
+        },
+        {
+          "name": "Best (ms)",
+          "value": 0.3759
+        },
+        {
+          "name": "Worst (ms)",
+          "value": 0.3759
+        },
+        {
+          "name": "Elapsed (ms)",
+          "value": 3.2654
+        }
+      ]
+    },
+    {
+      "group": "Hop 1",
+      "label": "2",
+      "status": "127.0.0.1 · Echo",
+      "metrics": [
+        {
+          "name": "Latest (ms)",
+          "value": 0.3456
+        },
+        {
+          "name": "No reply (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Sent",
+          "value": 2.0
+        },
+        {
+          "name": "Replies",
+          "value": 2.0
+        },
+        {
+          "name": "Mean (ms)",
+          "value": 0.36075
+        },
+        {
+          "name": "Best (ms)",
+          "value": 0.3456
+        },
+        {
+          "name": "Worst (ms)",
+          "value": 0.3759
+        },
+        {
+          "name": "Elapsed (ms)",
+          "value": 51.0244
+        }
+      ]
+    }
+  ]
+}

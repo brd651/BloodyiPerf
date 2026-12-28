@@ -1,0 +1,327 @@
+{
+ "feature": "UDP offload",
+ "version": "BloodyiPerf 2.2.0",
+ "axis": "UDP workload",
+ "protocol": "UDP",
+ "target": "WSL2 · IPv4 loopback · 24 logical CPUs",
+ "started": "2026-12-28",
+ "notes": [
+  "16 and 128 streams each offered 100 Mbit/s per direction. Paced and GSO + GRO each offered 1 Gbit/s per direction on one stream with 250 microsecond pacing.",
+  "Rates add both directions. Loss counts receiver-reported missing datagrams and uses the worse direction for the percentage. Batch counts confirm offload activity.",
+  "Both 2.2.0 sessions used the same binaries. The first shared WSL2 with other builds. Only 2.2.0 was rerun. Earlier versions are archived."
+ ],
+ "rows": [
+  {
+   "group": "2.2.0 repeat",
+   "label": "UDP 16",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Received (Mbit/s)",
+     "value": 200.07334
+    },
+    {
+     "name": "Offered (Mbit/s)",
+     "value": 200.0
+    },
+    {
+     "name": "Worst loss (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Lost packets",
+     "value": 0.0
+    },
+    {
+     "name": "CPU cores",
+     "value": 0.197827
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.367188
+    },
+    {
+     "name": "GSO batches",
+     "value": 0.0
+    },
+    {
+     "name": "GRO batches",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "UDP 16",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Received (Mbit/s)",
+     "value": 200.06885
+    },
+    {
+     "name": "Offered (Mbit/s)",
+     "value": 200.0
+    },
+    {
+     "name": "Worst loss (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Lost packets",
+     "value": 0.0
+    },
+    {
+     "name": "CPU cores",
+     "value": 0.21521
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.113281
+    },
+    {
+     "name": "GSO batches",
+     "value": 0.0
+    },
+    {
+     "name": "GRO batches",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "UDP 128",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Received (Mbit/s)",
+     "value": 200.016172
+    },
+    {
+     "name": "Offered (Mbit/s)",
+     "value": 200.0
+    },
+    {
+     "name": "Worst loss (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Lost packets",
+     "value": 0.0
+    },
+    {
+     "name": "CPU cores",
+     "value": 0.200013
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.863281
+    },
+    {
+     "name": "GSO batches",
+     "value": 0.0
+    },
+    {
+     "name": "GRO batches",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "UDP 128",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Received (Mbit/s)",
+     "value": 199.99541
+    },
+    {
+     "name": "Offered (Mbit/s)",
+     "value": 200.0
+    },
+    {
+     "name": "Worst loss (%)",
+     "value": 0.245098
+    },
+    {
+     "name": "Lost packets",
+     "value": 128.0
+    },
+    {
+     "name": "CPU cores",
+     "value": 0.230461
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.609375
+    },
+    {
+     "name": "GSO batches",
+     "value": 0.0
+    },
+    {
+     "name": "GRO batches",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Paced",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Received (Mbit/s)",
+     "value": 1999.774341
+    },
+    {
+     "name": "Offered (Mbit/s)",
+     "value": 2000.0
+    },
+    {
+     "name": "Worst loss (%)",
+     "value": 0.008448
+    },
+    {
+     "name": "Lost packets",
+     "value": 44.0
+    },
+    {
+     "name": "CPU cores",
+     "value": 1.817271
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.316406
+    },
+    {
+     "name": "GSO batches",
+     "value": 0.0
+    },
+    {
+     "name": "GRO batches",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Paced",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Received (Mbit/s)",
+     "value": 1957.77404
+    },
+    {
+     "name": "Offered (Mbit/s)",
+     "value": 2000.0
+    },
+    {
+     "name": "Worst loss (%)",
+     "value": 2.2395
+    },
+    {
+     "name": "Lost packets",
+     "value": 20590.0
+    },
+    {
+     "name": "CPU cores",
+     "value": 1.902357
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.0625
+    },
+    {
+     "name": "GSO batches",
+     "value": 0.0
+    },
+    {
+     "name": "GRO batches",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "GSO + GRO",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Received (Mbit/s)",
+     "value": 1999.858829
+    },
+    {
+     "name": "Offered (Mbit/s)",
+     "value": 2000.0
+    },
+    {
+     "name": "Worst loss (%)",
+     "value": 0.009983
+    },
+    {
+     "name": "Lost packets",
+     "value": 52.0
+    },
+    {
+     "name": "CPU cores",
+     "value": 0.430438
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.441406
+    },
+    {
+     "name": "GSO batches",
+     "value": 48080.0
+    },
+    {
+     "name": "GRO batches",
+     "value": 48078.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "GSO + GRO",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Received (Mbit/s)",
+     "value": 1999.82294
+    },
+    {
+     "name": "Offered (Mbit/s)",
+     "value": 2000.0
+    },
+    {
+     "name": "Worst loss (%)",
+     "value": 0.009983
+    },
+    {
+     "name": "Lost packets",
+     "value": 52.0
+    },
+    {
+     "name": "CPU cores",
+     "value": 0.46961
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.1875
+    },
+    {
+     "name": "GSO batches",
+     "value": 48080.0
+    },
+    {
+     "name": "GRO batches",
+     "value": 48078.0
+    }
+   ]
+  }
+ ]
+}

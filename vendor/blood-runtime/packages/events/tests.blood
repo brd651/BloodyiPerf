@@ -1,0 +1,145 @@
+namespace brt_events
+
+test "wake signals coalesce and drain" {
+ provide { Native, std.Unsafe } {
+  let w = Wake.new()?
+  defer Wake.close(move w)
+  let p = Poller.new(2)?
+  defer Poller.close(move p)
+  let r = p.add(w.fd(),READ)?
+  let events: Vec<Event> = []
+  assert p.poll(0,mut events)? == 0
+  w.signal()?
+  w.signal()?
+  assert p.poll(1000,mut events)? == 1
+  assert events[0].registration == r
+  assert w.drain()? == 2
+  assert w.drain()? == 0
+  p.remove(r)?
+  assert !p.current(r)
+ }
+}
+
+test "registration generations and interest changes" {
+ provide { Native, std.Unsafe } {
+  let w = Wake.new()?
+  defer Wake.close(move w)
+  let p = Poller.new(1)?
+  defer Poller.close(move p)
+  let a = p.add(w.fd(),READ)?
+  assert (try p.add(w.fd(),READ)).is_err()
+  p.remove(a)?
+  let b = p.add(w.fd(),READ)?
+  assert a.slot == b.slot && a.generation != b.generation
+  assert (try p.modify(a,WRITE)).is_err()
+  assert (try p.remove(a)).is_err()
+  p.modify(b,0)?
+  w.signal()?
+  let events: Vec<Event> = []
+  assert p.poll(0,mut events)? == 0
+  p.modify(b,READ)?
+  assert p.poll(1000,mut events)? == 1
+  assert w.drain()? == 1
+  p.remove(b)?
+ }
+}
+
+test "timer fires and disarming clears readiness" {
+ provide { Native, std.Unsafe } {
+  let t = Timer.new()?
+  defer Timer.close(move t)
+  let p = Poller.new(1)?
+  defer Poller.close(move p)
+  let r = p.add(t.fd(),READ)?
+  let events: Vec<Event> = []
+  t.arm(1000000,0)?
+  assert p.poll(1000,mut events)? == 1
+  assert events[0].registration == r
+  assert t.drain()? == 1
+  t.arm(0,0)?
+  assert p.poll(0,mut events)? == 0
+  p.remove(r)?
+ }
+}
+
+test "invalid capacities and flags rejected" {
+ provide { Native, std.Unsafe } {
+  let w = Wake.new()?
+  defer Wake.close(move w)
+  let p = Poller.new(1)?
+  defer Poller.close(move p)
+  assert (try p.add(-1,READ)).is_err()
+  assert (try p.add(w.fd(),0x10000000)).is_err()
+  let events: Vec<Event> = []
+  assert (try p.poll(-2,mut events)).is_err()
+ }
+}
+
+test "registrations cannot cross poller owners" {
+ provide { Native, std.Unsafe } {
+  let w = Wake.new()?
+  defer Wake.close(move w)
+  let a = Poller.new(1)?
+  defer Poller.close(move a)
+  let b = Poller.new(1)?
+  defer Poller.close(move b)
+  let ra = a.add(w.fd(),READ)?
+  let rb = b.add(w.fd(),READ)?
+  assert !b.current(ra) && !a.current(rb)
+  assert (try b.remove(ra)).is_err()
+  assert (try a.modify(rb,WRITE)).is_err()
+  a.remove(ra)?
+  b.remove(rb)?
+ }
+}
+
+test "oneshot requires rearm and pausing applies backpressure" {
+ provide { Native, std.Unsafe } {
+  let w = Wake.new()?
+  defer Wake.close(move w)
+  let p = Poller.new(1)?
+  defer Poller.close(move p)
+  let r = p.add(w.fd(),READ | ONESHOT)?
+  let events: Vec<Event> = []
+  w.signal()?
+  assert p.poll(1000,mut events)? == 1
+  assert p.poll(0,mut events)? == 0
+  p.modify(r,0)?
+  assert p.poll(0,mut events)? == 0
+  p.modify(r,READ | ONESHOT)?
+  assert p.poll(1000,mut events)? == 1
+  assert w.drain()? == 1
+  p.remove(r)?
+ }
+}
+
+test "worker cancellation wakes a blocked poller" {
+ provide { Native, std.Unsafe, std.tasks.PoolTasks } {
+  let w = Wake.new()?
+  defer Wake.close(move w)
+  let p = Poller.new(1)?
+  defer Poller.close(move p)
+  let r = p.add(w.fd(),READ)?
+  let stop = std.sync.Atomic.new<bool>(false)
+  let fd = w.fd()
+  if std.tasks.Tasks.width() < 2 {
+   // A blocking epoll_wait would occupy the only scheduler thread.
+   stop.store(true,.Release)
+   signal_fd(fd)?
+   let events: Vec<Event> = []
+   assert p.poll(1000,mut events)? == 1 && events[0].registration == r
+  } else { scope {
+   let worker = fork {
+    stop.store(true,.Release)
+    signal_fd(fd) catch { _ => assert false }
+   }
+   let events: Vec<Event> = []
+   let n = p.poll(1000,mut events) catch { _ => 0 }
+   std.tasks.Task.join_ok(move worker)
+   assert n == 1 && events[0].registration == r
+  } }
+  assert stop.load(.Acquire)
+  assert w.drain()? == 1
+  p.remove(r)?
+ }
+}

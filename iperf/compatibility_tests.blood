@@ -103,7 +103,7 @@ test "server JSON is one bounded object and text reports remain escaped" {
 }
 
 test "TCP JSON keeps connection identities and direction totals on both endpoints" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let config = parse_config(["--local","-4JP2","--json-extended","--bidir","-n2M","--get-server-output","--extra-data=a=b"])?
             assert run_iperf(config)? == 0
@@ -152,7 +152,7 @@ test "TCP JSON keeps connection identities and direction totals on both endpoint
 }
 
 test "reverse UDP events mark omitted data and precede the full JSON document" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local","-4uR","-l1000","-b2M","-O1","-t1","-i0.25","--get-server-output",
                 "--json-stream","--json-extended","--json-stream-full-output"])?
@@ -199,7 +199,7 @@ test "reverse UDP events mark omitted data and precede the full JSON document" {
 }
 
 test "PID file is exclusive, removed on exit and preserved after replacement" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         let dir = "/tmp/bloodyiperf-pid-${run_id()?}"
         std.sys.Fs.create_dir_mode(dir,448)?
         defer std.sys.Fs.remove_tree(dir)?
@@ -220,14 +220,8 @@ test "PID file is exclusive, removed on exit and preserved after replacement" {
 }
 
 test "SCTP multihoming uses local bind addresses only" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
-        let raw = std.os.Libc.socket(std.os.AF_INET, std.os.SOCK_STREAM, 132) catch {
-            e => {
-                if e.code == 93 || e.code == 92 || e.code == 22 { return }
-                fail e
-            }
-        }
-        std.os.close(std.os.from_raw(raw))?
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
+        require_transport(132, "SCTP")?
         let c = parse_config(["--local","--sctp","-X127.0.0.1","--xbind=127.0.0.2","-l4K","-n32K","-Ji0"])?
         assert !parameters_json(c).contains("127.0.0.2")
         let m = client_session(c, std.sys.SocketAddr.localhost(0))?

@@ -1,0 +1,44 @@
+namespace brt_workers
+
+test "fixed ownership refuses insufficient capacity" {
+    let c = Capacity { runnable: 8, carriers: 6, allowed_cpus: .None }
+    assert plan(c, 4, 2, 2, true).workers == 0
+    assert plan(c, 4, 2, 2, false).workers == 2
+    assert plan(c, 4, 2, 0, false).workers == 0
+    assert plan(c, 4, 7, 1, false).workers == 0
+}
+test "sparse cpu count caps work" {
+    let c = Capacity { runnable: 32, carriers: 32, allowed_cpus: .Some(3) }
+    assert plan(c, 12, 1, 1, false).workers == 2
+}
+test "partition indices cover each item once" {
+    let seen: [u64; 17] = [0; 17]
+    for slot in 0..4 {
+        if group(17, 4, slot) is .Some(g) {
+            let i = g.first
+            while i < g.end {
+                seen[i] += 1
+                i += g.stride
+            }
+        }
+    }
+    for n in seen { assert n == 1 }
+}
+
+test "two endpoints reserve four slots before allocating workers" {
+    let c = Capacity { runnable: 132, carriers: 200, allowed_cpus: .None }
+    assert plan(c, 64, 4, 2, true).workers == 64
+    assert plan(c, 65, 4, 2, true).workers == 0
+    let constrained = Capacity { runnable: 132, carriers: 200, allowed_cpus: .Some(64) }
+    assert plan(constrained, 64, 4, 2, false).workers == 30
+}
+
+test "large budgets and final indices do not overflow" {
+    let c = Capacity { runnable: std.u64.MAX, carriers: std.u64.MAX, allowed_cpus: .None }
+    assert plan(c, std.u64.MAX, 4, 2, false).workers == (std.u64.MAX - 4) / 2
+    assert plan(c, std.u64.MAX, std.u64.MAX, 1, true).workers == 0
+    let g = Group { first: 1, stride: 4, end: std.u64.MAX }
+    assert advance(g, std.u64.MAX - 2).is_none()
+    if advance(g, 1) is .Some(n) { assert n == 5 } else { assert false }
+    assert advance(Group { first: 0, stride: 0, end: 1 }, 0).is_none()
+}

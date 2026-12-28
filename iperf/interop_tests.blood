@@ -110,7 +110,7 @@ test "TCP diagnostics exclude warm-up without subtracting duplicate deliveries" 
 }
 
 test "parallel TCP workers handle receive discard and report TCP_INFO" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "--bidir", "-P", "2", "-t", "1", "--json-extended",
                 "--skip-rx-copy", "-M", "1440", "--cntl-ka", "--bind-dev", "lo", "-C", "reno"])?
@@ -217,7 +217,7 @@ test "automatic wide queues stay bounded with active counters in every group" {
 }
 
 test "four stream duplex reports the per-socket queue requests on both ends" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "-P", "4", "--bidir", "-t", "1", "--json-extended"])?
             assert run_iperf(c)? == 0
@@ -303,7 +303,7 @@ test "parallel payload preserves all bytes and ordinary sends need no descriptor
 }
 
 test "paced TCP drives both directions without continuous writable interest" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "--bidir", "-P", "2", "-l", "4K",
                 "-b", "2M/2", "-t", "1", "--json-extended"])?
@@ -319,7 +319,7 @@ test "paced TCP drives both directions without continuous writable interest" {
 }
 
 test "TCP sendfile with receive discard" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "-R", "--skip-rx-copy", "-Z", "-n", "1M", "--json-extended"])?
             assert run_iperf(c)? == 0
@@ -331,7 +331,7 @@ test "TCP sendfile with receive discard" {
 }
 
 test "iperf3 local TCP produces a single JSON document with both directions" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "--bidir", "-P", "2", "-n", "2M", "-J"])?
             assert run_iperf(c)? == 0
@@ -344,7 +344,7 @@ test "iperf3 local TCP produces a single JSON document with both directions" {
 }
 
 test "iperf3 UDP transfers in both directions on several sockets" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "-u", "--bidir", "-P", "3", "-b", "3M",
                 "--udp-counters-64bit", "-t", "1", "--json-stream", "-i", "0.5"])?

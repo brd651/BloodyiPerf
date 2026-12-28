@@ -1,0 +1,59 @@
+{
+  "version": "BloodyiPerf 2.1.0",
+  "feature": "Traceroute",
+  "axis": "Hop",
+  "target": "127.0.0.1",
+  "started": "2026-12-27T20:18:52.7519968Z",
+  "protocol": "ICMP",
+  "passed": true,
+  "recommendation": "",
+  "streams": 1,
+  "load_seconds": 0,
+  "mtu": [],
+  "notes": [
+    "One destination. 1 rounds, 1000 ms minimum between starts, 5000 ms timeout per attempt.",
+    "A router may forward traffic while limiting its own replies. Check the destination before attributing packet loss.",
+    "Destination reached in 1 of 1 rounds."
+  ],
+  "rows": [
+    {
+      "group": "Round 1",
+      "label": "1",
+      "status": "127.0.0.1 · Echo",
+      "metrics": [
+        {
+          "name": "Latest (ms)",
+          "value": 0.4096
+        },
+        {
+          "name": "No reply (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Sent",
+          "value": 1.0
+        },
+        {
+          "name": "Replies",
+          "value": 1.0
+        },
+        {
+          "name": "Mean (ms)",
+          "value": 0.4096
+        },
+        {
+          "name": "Best (ms)",
+          "value": 0.4096
+        },
+        {
+          "name": "Worst (ms)",
+          "value": 0.4096
+        },
+        {
+          "name": "Elapsed (ms)",
+          "value": 3.2909
+        }
+      ]
+    }
+  ]
+}

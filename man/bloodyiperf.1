@@ -1,4 +1,4 @@
-.TH BLOODYIPERF 1 "2026-12-27" "BloodyiPerf 2.0.2" "User Commands"
+.TH BLOODYIPERF 1 "2026-12-28" "BloodyiPerf 2.2.0" "User Commands"
 .SH NAME
 bloodyiperf \- measure network throughput, loss and latency
 .SH SYNOPSIS
@@ -42,6 +42,11 @@ Run one client and one server on authorized hosts, or use
 to run both endpoints in one process on loopback.
 The default client workload sends TCP payloads to the server for 10 seconds.
 A test measures delivered payload, excluding protocol headers.
+.PP
+The portable Windows x64 build shares the TCP and UDP test protocol.
+See WINDOWS.md for native diagnostics, resource monitoring and platform limits.
+Windows sender telemetry reports retransmitted bytes when available.
+The retransmitted segment count and live kernel allocation are unavailable.
 Loopback measures the host and its network stack.
 .PP
 The client and server implement a subset of the iperf3 protocol.
@@ -116,6 +121,10 @@ Bind to a local address or hostname.
 .TP
 .BI \-\-bind\-dev " interface"
 Bind sockets to a Linux network interface.
+On Windows, select the active adapter's IPv4 address by alias. If multiple
+addresses match, add
+.BR \-B .
+Use an explicit address alone for IPv6 on Windows.
 .TP
 .BI \-\-cport " port"
 Set the first client data port. Subsequent sockets increment it.
@@ -124,7 +133,9 @@ Set the first client data port. Subsequent sockets increment it.
 Use IPv4.
 .TP
 .BR \-6 ", " \-\-version6
-Use IPv6.
+Use IPv6 only. Exclude IPv4-mapped addresses and set
+.B IPV6_V6ONLY
+before binding control and data listeners.
 .SH AUTHENTICATION AND DAEMON MODE
 .TP
 .BR \-D ", " \-\-daemon
@@ -135,8 +146,10 @@ The working directory is unchanged. Use
 .B \-\-logfile
 for output and
 .B \-I
-to track the daemon. SIGTERM or SIGINT stops the daemon when idle
+to track the daemon. On Linux, SIGTERM or SIGINT stops the daemon when idle
 or after the active session. A one-off daemon exits after one session.
+On Windows the background process can end when its enclosing job or SSH
+session closes. It does not register a service.
 .TP
 .BI \-\-username " name"
 Client username. Use together with
@@ -276,7 +289,8 @@ This affects paced traffic only.
 .SH SOCKET OPTIONS
 .TP
 .BR \-A ", " \-\-affinity " " \fIcpu[,server_cpu]\fR
-Pin transfer tasks to an allowed logical CPU (0 to 1023).
+Pin transfer tasks to an allowed logical CPU (0 to 1023 on Linux,
+0 to 63 in one processor group on Windows).
 A client may specify a second index to request server affinity.
 An explicit server pin takes precedence and conflicting requests fail.
 The original thread masks are restored after the transfer.
@@ -383,6 +397,19 @@ UDP receiver samples include loss and jitter in milliseconds.
 Saved reports retain up to 32768 socket samples and 40000 intervals.
 The corresponding truncation flags are streams_truncated and intervals_truncated.
 .TP
+.BI \-\-json\-schema " kind"
+Print a JSON Schema document and exit. Use this option on its own.
+Choose
+.B diagnostic
+for a single diagnostic report,
+.B dashboard
+for one report or an array of 2 to 100 reports,
+.B capacity
+for a capacity discovery report, or
+.B latency
+for the latency_load object in extended output.
+Ordinary iperf3 throughput reports follow the iperf3 format.
+.TP
 .B \-\-json\-extended
 Include the BloodyiPerf control parameters, local and peer stream metrics
 and extra interval fields. Implies JSON and works with streaming.
@@ -435,6 +462,8 @@ to retain the measurement as JSON.
 .BR \-\-latency\-load ", " \-\-latency\-graph " " \fInew.svg\fR
 Probe idle, loaded and recovery RTT, jitter and loss.
 The SVG option enables the probes. Allow UDP on the server port.
+For UDP load on a Windows server use the updated BloodyiPerf build
+on both hosts. Probes use a separate negotiated UDP port.
 .TP
 .BR \-\-discover\-capacity ", " \-\-capacity\-graph " " \fInew.html\fR
 Search for sustainable throughput using probe and data limits.
@@ -555,6 +584,7 @@ Repeat TCP connection timing or ICMP echo against the external target.
 .BR \-\-traceroute " tcp|icmp"
 Measure successive hops to the external target. TCP traces beyond
 loopback require permission to receive raw ICMP errors on Linux.
+Use ICMP for traceroute and MTR on Windows.
 .TP
 .BR \-\-mtr " tcp|icmp"
 Repeat the route measurement and track each hop's replies and latency.
@@ -618,8 +648,9 @@ Check descriptor limits on both endpoints.
 .TP
 .B \-\-live
 Show client, aggregate, interface and host retransmission rates on stderr.
-Uses the concurrent server. SIGINT or SIGTERM ends admission and
-allows active sessions to finish. Use
+Uses the concurrent server. On Linux SIGINT or SIGTERM ends admission and
+allows active sessions to finish. On Windows use a session or idle
+limit for a clean exit. Use
 .B \-J
 for a final JSON report or
 .B \-\-graph
@@ -665,6 +696,7 @@ In iperf3 mode, invalid arguments, startup errors and failed clients
 return 1. Argument errors go to stderr. JSON runtime failures include
 an error field. Streaming errors are followed by an end event.
 A failed diagnostic returns 1 and can still write its report.
+An early close of the standard output pipe returns 1 after cleanup.
 The original protocol retains status 2 for incorrect arguments.
 .SH NOTES
 The default listener accepts unauthenticated clients. RSA login authenticates

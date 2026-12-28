@@ -44,7 +44,7 @@ priv fn observe_rate(mut s: RateSearch, passed: bool) {
     }
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct CapacitySide {
     offered_bps: u64 = 0,
     sent_bps: f64 = 0.0,
@@ -59,7 +59,7 @@ priv struct CapacitySide {
     reason: str = "",
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct CapacityTrial {
     number: u64,
     stage: str,
@@ -76,7 +76,7 @@ priv struct CapacityTrial {
     cpu_pressure: bool,
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct CapacityEstimate {
     enabled: bool = false,
     peak_bps: f64 = 0.0,
@@ -93,7 +93,7 @@ priv struct CapacityEstimate {
     sender_shortfall_bps: u64 = 0,
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct CapacityReport {
     version: str = PRODUCT_VERSION,
     protocol: str,

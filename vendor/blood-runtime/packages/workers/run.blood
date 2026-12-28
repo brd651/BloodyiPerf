@@ -1,0 +1,60 @@
+namespace brt_workers
+
+pub fn ordered<T: std.Portable>(items: u64, workers: u64, job: |u64| -> T from {}) -> Option<Vec<T>> needs { std.tasks.Tasks } {
+    if workers == 0 { return .None }
+    .Some(std.tasks.for_n_bounded<T>(items, workers, job))
+}
+
+pub struct Counts { pub completed: u64, pub failed: u64 }
+
+pub fn checked_run(items: u64, workers: u64, job: |u64| -> bool from {}) -> Option<Counts> needs { std.tasks.Tasks } {
+    if workers == 0 { return .None }
+    let results = std.tasks.for_n_bounded<bool>(items, workers, job)
+    let good = 0u64
+    let bad = 0u64
+    for result in results {
+        if result { good += 1 } else { bad += 1 }
+    }
+    .Some(Counts { completed: good, failed: bad })
+}
+
+pub struct Counter {
+    pub value: std.sync.CachePadded<std.sync.Atomic<u64>>,
+}
+pub fn counter() -> Counter {
+    Counter { value: std.sync.CachePadded.new<std.sync.Atomic<u64>>(std.sync.Atomic.new<u64>(0)) }
+}
+pub fn publish(c: Counter, n: u64) { c.value.value.store(n, .Release) }
+pub fn read(c: Counter) -> u64 { c.value.value.load(.Acquire) }
+
+pub struct Stop { pub flag: std.sync.Atomic<bool> }
+pub fn stop_flag() -> Stop { Stop { flag: std.sync.Atomic.new(false) } }
+pub fn stop(s: Stop) { s.flag.store(true, .Release) }
+pub fn stopping(s: Stop) -> bool { s.flag.load(.Acquire) }
+
+// Invoke the callback as each job completes. The callback owns publication.
+// The task combinator joins all started jobs before this function returns.
+pub fn unordered(items: u64, workers: u64, job: |u64| -> () from {}) -> bool needs { std.tasks.Tasks } {
+    if workers == 0 { return false }
+    std.tasks.for_n_unordered(items, workers, job)
+    true
+}
+
+@derive(Copy)
+pub struct Finished {
+    pub index: u64,
+    pub sequence: u64,
+    pub value: u64,
+}
+
+
+// Collect messages in publication order until count is reached or the
+// channel closes. The caller runs producers concurrently and owns closure.
+pub fn collect<T: std.Portable>(channel: std.sync.Channel<T>, count: u64) -> Vec<T> {
+    let values: Vec<T> = []
+    for _ in 0..count {
+        let value = channel.recv() catch { _ => return values }
+        values.push(move value)
+    }
+    values
+}

@@ -1,0 +1,317 @@
+{
+  "feature": "Windows loopback · TCP directions",
+  "axis": "Direction",
+  "target": "Both endpoints on Windows 11",
+  "protocol": "TCP",
+  "started": "2026-12-27T20:15:28.750Z",
+  "notes": [
+    "Duplex adds the two receiver rates in each trial. Reverse sends to the Windows client.",
+    "Each bar is the median of three two-second trials. Select Lowest or Highest to inspect the range.",
+    "CPU uses one logical processor as 100%. Disk and adapter counters cover the VM during the process run.",
+    "Loopback CPU and working set include both endpoints. No data crosses the Tailscale adapter."
+  ],
+  "rows": [
+    {
+      "group": "First build",
+      "label": "Forward",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 18.295689
+        },
+        {
+          "name": "Lowest (Gbit/s)",
+          "value": 17.336604
+        },
+        {
+          "name": "Highest (Gbit/s)",
+          "value": 18.570361
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 127.339007
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 105.464821
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 19.531063
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.929688
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 34.839355
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 44.529785
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.091404
+        }
+      ]
+    },
+    {
+      "group": "First build",
+      "label": "Reverse",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 22.689314
+        },
+        {
+          "name": "Lowest (Gbit/s)",
+          "value": 15.350536
+        },
+        {
+          "name": "Highest (Gbit/s)",
+          "value": 23.670343
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 114.055731
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 99.994065
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 14.061665
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.917969
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 59.408691
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 59.535156
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.090124
+        }
+      ]
+    },
+    {
+      "group": "First build",
+      "label": "Duplex",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 24.982191
+        },
+        {
+          "name": "Lowest (Gbit/s)",
+          "value": 20.90384
+        },
+        {
+          "name": "Highest (Gbit/s)",
+          "value": 26.431219
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 128.900733
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 111.713969
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 17.186764
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 8.175781
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 28.162109
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 49.453125
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.088848
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "Forward",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 15.835492
+        },
+        {
+          "name": "Lowest (Gbit/s)",
+          "value": 14.295767
+        },
+        {
+          "name": "Highest (Gbit/s)",
+          "value": 18.130074
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 142.966241
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 124.997806
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 20.312361
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.984375
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.050781
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.255192
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "Reverse",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 15.803036
+        },
+        {
+          "name": "Lowest (Gbit/s)",
+          "value": 14.252102
+        },
+        {
+          "name": "Highest (Gbit/s)",
+          "value": 16.02783
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 146.092121
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 124.21421
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 21.874781
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.988281
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.058594
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.283562
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "Duplex",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 23.497773
+        },
+        {
+          "name": "Lowest (Gbit/s)",
+          "value": 23.280663
+        },
+        {
+          "name": "Highest (Gbit/s)",
+          "value": 24.142332
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 152.335577
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 135.930207
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 16.40537
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 8.246094
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.007812
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.275973
+        }
+      ]
+    }
+  ],
+  "streams": 4,
+  "load_seconds": 2
+}

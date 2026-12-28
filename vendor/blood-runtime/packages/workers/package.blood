@@ -1,0 +1,1 @@
+Package { name: "brt_workers", version: "1.6.0", caps: [.Scheduler] }

@@ -1,0 +1,187 @@
+namespace brt_events
+
+shareable extern service Native {
+ fn epoll_create(flags: i32) -> i32 = "epoll_create1"
+ fn ctl(ep: i32, op: i32, fd: i32, p: u64) -> i32 = "epoll_ctl"
+ fn wait(ep: i32, p: u64, n: i32, ms: i32) -> i32 = "epoll_wait"
+ fn eventfd(value: u32, flags: i32) -> i32 = "eventfd"
+ fn timerfd(clock: i32, flags: i32) -> i32 = "timerfd_create"
+ fn timer_set(fd: i32, flags: i32, p: u64, old: u64) -> i32 = "timerfd_settime"
+ fn read(fd: i32, @ptr mut data: [u8], n: u64) -> i64 = "read"
+ fn write(fd: i32, @ptr data: [u8], n: u64) -> i64 = "write"
+ fn close(fd: i32) -> i32 = "close"
+ fn alloc(n: u64, size: u64) -> u64 = "calloc"
+ fn free(p: u64) = "free"
+ fn errno() -> u64 = "__errno_location"
+}
+pub enum Error { Os { code: i32 }, Invalid, Full, Stale }
+priv fn error() -> Error needs { Native, std.Unsafe } {
+ Error.Os { code: std.ffi.Ptr.from_raw<i32>(Native.errno()).read() }
+}
+pub const READ: u32 = 1
+pub const WRITE: u32 = 4
+pub const ERROR: u32 = 8
+pub const HANGUP: u32 = 16
+pub const EDGE: u32 = 0x80000000
+pub const ONESHOT: u32 = 0x40000000
+pub const INFINITE: i32 = -1
+
+@derive(Copy, std.Eq)
+pub struct Registration { priv owner: u64, priv slot: u64, priv generation: u32 }
+@derive(Copy)
+pub struct Event { pub registration: Registration, pub flags: u32 }
+priv struct Slot { fd: i32, generation: u32, active: bool, interests: u32 }
+
+pub linear struct Poller { priv id: u64, priv ep: i32, priv capacity: u64, priv slots: Vec<Slot>, priv free_slots: Vec<u64>, priv scratch: u64 }
+priv fn valid(p: Poller, r: Registration) -> bool {
+ r.owner == p.id && r.slot < p.slots.len() && p.slots[r.slot].active && p.slots[r.slot].generation == r.generation
+}
+priv fn record(p: u64, flags: u32, token: u64) needs { std.Unsafe } {
+ std.ffi.MutPtr.from_raw<u32>(p).write(flags)
+ // epoll_event is packed on Linux x86-64.
+ let bytes = std.ffi.MutPtr.from_raw<u8>(p+4)
+ for i in 0u64..8u64 { bytes.write_at(i,(token >> (i*8)).to_u8()) }
+}
+priv fn token_at(p: u64) -> u64 needs { std.Unsafe } {
+ let bytes = std.ffi.Ptr.from_raw<u8>(p)
+ let v = 0u64
+ for i in 0u64..8u64 { v |= bytes.read_at(i).to_u64() << (i*8) }
+ v
+}
+pub fn Poller.new(capacity: u64) -> Poller needs { Native, std.Unsafe } fails { Error } {
+ if capacity == 0 || capacity > 65535 { fail Error.Invalid }
+ let ep = Native.epoll_create(0x80000)
+ if ep < 0 { fail error() }
+ let scratch = Native.alloc(capacity,12)
+ if scratch == 0 { let _ = Native.close(ep); fail Error.Os { code: 12 } }
+ let slots: Vec<Slot> = []
+ slots.reserve(capacity)
+ for _ in 0..capacity { slots.push(Slot { fd: -1, generation: 0, active: false, interests: 0 }) }
+ let free_slots: Vec<u64> = []
+ free_slots.reserve(capacity)
+ for i in 0..capacity { free_slots.push(capacity - 1 - i) }
+ Poller { id: std.sync.next_unique_id(), ep, capacity, slots, free_slots, scratch }
+}
+pub fn Poller.close(move p: Poller) needs { Native } {
+ let Poller { ep, scratch, .. } = move p
+ let _ = Native.close(ep)
+ Native.free(scratch)
+}
+priv fn mask_ok(flags: u32) -> bool { (flags | READ | WRITE | EDGE | ONESHOT | 0x2000) == (READ | WRITE | EDGE | ONESHOT | 0x2000) }
+pub fn Poller.add(mut p: Poller, fd: i32, flags: u32) -> Registration
+ needs { Native, std.Unsafe } fails { Error } {
+ if fd < 0 || !mask_ok(flags) { fail Error.Invalid }
+ loop {
+  match p.free_slots.try_pop() {
+   .None => fail Error.Full,
+   .Some(i) => {
+    let s = p.slots[i]
+    if s.generation != 0xffffffff {
+     let gen = s.generation + 1
+     record(p.scratch,flags,(gen.to_u64()<<32) | i)
+     if Native.ctl(p.ep,1,fd,p.scratch) < 0 {
+      let e = error()
+      p.free_slots.push(i)
+      fail e
+     }
+     p.slots[i] = Slot { fd, generation: gen, active: true, interests: flags }
+     return Registration { owner: p.id, slot: i, generation: gen }
+    }
+   },
+  }
+ }
+}
+pub fn Poller.modify(mut p: Poller, r: Registration, flags: u32)
+ needs { Native, std.Unsafe } fails { Error } {
+ if !valid(p,r) { fail Error.Stale }
+ if !mask_ok(flags) { fail Error.Invalid }
+ record(p.scratch,flags,(r.generation.to_u64()<<32) | r.slot)
+ if Native.ctl(p.ep,3,p.slots[r.slot].fd,p.scratch) < 0 { fail error() }
+ p.slots[r.slot].interests = flags
+}
+pub fn Poller.remove(mut p: Poller, r: Registration)
+ needs { Native, std.Unsafe } fails { Error } {
+ if !valid(p,r) { fail Error.Stale }
+ if Native.ctl(p.ep,2,p.slots[r.slot].fd,0) < 0 { fail error() }
+ p.slots[r.slot].active = false
+ p.free_slots.push(r.slot)
+}
+pub fn Poller.current(p: Poller, r: Registration) -> bool { valid(p,r) }
+pub fn Poller.poll(mut p: Poller, timeout_ms: i32, mut events: Vec<Event>) -> u64
+ needs { Native, std.Unsafe } fails { Error } {
+ if timeout_ms < -1 { fail Error.Invalid }
+ events.clear()
+ let n = Native.wait(p.ep,p.scratch,p.capacity.to_i32(),timeout_ms)
+ if n < 0 { fail error() }
+ for i in 0u64..n.to_u64() {
+  let addr = p.scratch+i*12
+  let token = token_at(addr+4)
+  let r = Registration { owner: p.id, slot: token & 0xffffffff, generation: (token>>32).to_u32() }
+  if valid(p,r) {
+   events.push(Event { registration: r, flags: std.ffi.Ptr.from_raw<u32>(addr).read() })
+  }
+ }
+ events.len()
+}
+
+// Counter descriptors are nonblocking and close-on-exec. Wake handles may
+// be shared by borrowing the owner while it remains open.
+pub linear struct Wake { priv fd: i32 }
+pub linear struct Timer { priv fd: i32 }
+pub fn Wake.new() -> Wake needs { Native, std.Unsafe } fails { Error } {
+ let fd = Native.eventfd(0,0x80800)
+ if fd < 0 { fail error() }
+ Wake { fd }
+}
+pub fn Wake.fd(w: Wake) -> i32 { w.fd }
+pub fn Wake.signal(w: Wake) needs { Native, std.Unsafe } fails { Error } {
+ signal_fd(w.fd)?
+}
+// Borrowed descriptor must refer to a live Wake until this call returns.
+pub fn signal_fd(fd: i32) needs { Native, std.Unsafe } fails { Error } {
+ if fd < 0 { fail Error.Invalid }
+ let bytes = [1u8,0,0,0,0,0,0,0]
+ loop {
+  let n = Native.write(fd,bytes,8)
+  if n == 8 { return }
+  let e = error()
+  if e is .Os { code: 4 } { continue }
+  if e is .Os { code: 11 } { return }
+  fail e
+ }
+}
+priv fn drain(fd: i32) -> u64 needs { Native, std.Unsafe } fails { Error } {
+ let bytes = [0u8; 8]
+ loop {
+  let n = Native.read(fd,mut bytes,8)
+  if n == 8 { return std.bytes.load_u64_le(bytes,0) }
+  let e = error()
+  if e is .Os { code: 4 } { continue }
+  if e is .Os { code: 11 } { return 0 }
+  fail e
+ }
+ 0
+}
+pub fn Wake.drain(w: Wake) -> u64 needs { Native, std.Unsafe } fails { Error } { drain(w.fd)? }
+pub fn Wake.close(move w: Wake) needs { Native } { let Wake { fd } = move w; let _ = Native.close(fd) }
+pub fn Timer.new() -> Timer needs { Native, std.Unsafe } fails { Error } {
+ let fd = Native.timerfd(1,0x80800)
+ if fd < 0 { fail error() }
+ Timer { fd }
+}
+pub fn Timer.fd(t: Timer) -> i32 { t.fd }
+// Relative durations in nanoseconds. Zero disarms; interval zero is one-shot.
+pub fn Timer.arm(t: Timer, delay_ns: u64, interval_ns: u64)
+ needs { Native, std.Unsafe } fails { Error } {
+ let p = Native.alloc(1,32)
+ if p == 0 { fail Error.Os { code: 12 } }
+ defer Native.free(p)
+ let words = std.ffi.MutPtr.from_raw<u64>(p)
+ words.write_at(0,interval_ns / 1000000000)
+ words.write_at(1,interval_ns % 1000000000)
+ words.write_at(2,delay_ns / 1000000000)
+ words.write_at(3,delay_ns % 1000000000)
+ if Native.timer_set(t.fd,0,p,0) < 0 { fail error() }
+}
+pub fn Timer.drain(t: Timer) -> u64 needs { Native, std.Unsafe } fails { Error } { drain(t.fd)? }
+pub fn Timer.close(move t: Timer) needs { Native } { let Timer { fd } = move t; let _ = Native.close(fd) }

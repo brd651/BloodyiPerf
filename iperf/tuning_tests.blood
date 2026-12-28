@@ -120,7 +120,7 @@ test "SLA boundary is inclusive and missing measurements cannot pass" {
 }
 
 test "live duplex TCP telemetry exchanges samples over the control connection" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "--tcp-timeline", "-i", "0.2", "-t", "1", "--bidir", "-b", "5M"])?
             let m = client_session(lab_trial(c), std.sys.SocketAddr.localhost(0))?
@@ -132,7 +132,7 @@ test "live duplex TCP telemetry exchanges samples over the control connection" {
 }
 
 test "IPv6 sequence audit exchanges bounded summaries in both directions" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let c = parse_config(["--local","-6","--udp-sequence","--bidir","-b","2M"])?
         let r = sample_report()
         sequence_trials(c, std.sys.SocketAddr.localhost_v6(0), mut r)?

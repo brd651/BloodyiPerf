@@ -1,0 +1,398 @@
+{
+  "version": "BloodyiPerf 2.1.0",
+  "feature": "Live server",
+  "axis": "Elapsed seconds",
+  "target": "Windows server over Tailscale",
+  "started": "2026-12-27T20:12:44.506374Z",
+  "protocol": "TCP / UDP",
+  "passed": true,
+  "recommendation": "",
+  "streams": 1,
+  "load_seconds": 0,
+  "mtu": [],
+  "notes": [
+    "Up to 1 simultaneous clients. Each completed session has its own ID. Server CPU and NIC statistics include concurrent traffic.",
+    "Interface and TCP retransmission rates cover the host. Application rates are the latest per-client intervals. Session totals use receiver measurements."
+  ],
+  "rows": [
+    {
+      "group": "All clients",
+      "label": "0.505",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "TX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Active clients",
+          "value": 0.0
+        },
+        {
+          "name": "Host retransmits/s",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "NIC Tailscale",
+      "label": "0.505",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "NIC RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "NIC TX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "NIC RX (packets/s)",
+          "value": 0.0
+        },
+        {
+          "name": "NIC TX (packets/s)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Client 1",
+      "label": "1.011",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "TX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Data sockets",
+          "value": 4.0
+        }
+      ]
+    },
+    {
+      "group": "All clients",
+      "label": "1.011",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "TX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Active clients",
+          "value": 1.0
+        },
+        {
+          "name": "Host retransmits/s",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "NIC Tailscale",
+      "label": "1.011",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "NIC RX (Mbit/s)",
+          "value": 1.806515796811654
+        },
+        {
+          "name": "NIC TX (Mbit/s)",
+          "value": 4.370067017974925
+        },
+        {
+          "name": "NIC RX (packets/s)",
+          "value": 452.7440043052198
+        },
+        {
+          "name": "NIC TX (packets/s)",
+          "value": 527.871830347134
+        }
+      ]
+    },
+    {
+      "group": "Client 1",
+      "label": "1.517",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "RX (Mbit/s)",
+          "value": 8.159689
+        },
+        {
+          "name": "TX (Mbit/s)",
+          "value": 8.159689
+        },
+        {
+          "name": "Data sockets",
+          "value": 4.0
+        }
+      ]
+    },
+    {
+      "group": "All clients",
+      "label": "1.517",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "RX (Mbit/s)",
+          "value": 8.159689
+        },
+        {
+          "name": "TX (Mbit/s)",
+          "value": 8.159689
+        },
+        {
+          "name": "Active clients",
+          "value": 1.0
+        },
+        {
+          "name": "Host retransmits/s",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "NIC Tailscale",
+      "label": "1.517",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "NIC RX (Mbit/s)",
+          "value": 11.555214433420584
+        },
+        {
+          "name": "NIC TX (Mbit/s)",
+          "value": 8.881997905420462
+        },
+        {
+          "name": "NIC RX (packets/s)",
+          "value": 1726.0410963860495
+        },
+        {
+          "name": "NIC TX (packets/s)",
+          "value": 1405.7448104587413
+        }
+      ]
+    },
+    {
+      "group": "Client 1",
+      "label": "2.023",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "RX (Mbit/s)",
+          "value": 8.138353
+        },
+        {
+          "name": "TX (Mbit/s)",
+          "value": 8.138353
+        },
+        {
+          "name": "Data sockets",
+          "value": 4.0
+        }
+      ]
+    },
+    {
+      "group": "All clients",
+      "label": "2.023",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "RX (Mbit/s)",
+          "value": 8.138353
+        },
+        {
+          "name": "TX (Mbit/s)",
+          "value": 8.138353
+        },
+        {
+          "name": "Active clients",
+          "value": 1.0
+        },
+        {
+          "name": "Host retransmits/s",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "NIC Tailscale",
+      "label": "2.023",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "NIC RX (Mbit/s)",
+          "value": 8.862443133231395
+        },
+        {
+          "name": "NIC TX (Mbit/s)",
+          "value": 8.832383147739291
+        },
+        {
+          "name": "NIC RX (packets/s)",
+          "value": 1364.5651308914605
+        },
+        {
+          "name": "NIC TX (packets/s)",
+          "value": 1281.5046446632848
+        }
+      ]
+    },
+    {
+      "group": "Client 1",
+      "label": "2.529",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "RX (Mbit/s)",
+          "value": 8.195396
+        },
+        {
+          "name": "TX (Mbit/s)",
+          "value": 8.195396
+        },
+        {
+          "name": "Data sockets",
+          "value": 4.0
+        }
+      ]
+    },
+    {
+      "group": "All clients",
+      "label": "2.529",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "RX (Mbit/s)",
+          "value": 8.195396
+        },
+        {
+          "name": "TX (Mbit/s)",
+          "value": 8.195396
+        },
+        {
+          "name": "Active clients",
+          "value": 1.0
+        },
+        {
+          "name": "Host retransmits/s",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "NIC Tailscale",
+      "label": "2.529",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "NIC RX (Mbit/s)",
+          "value": 8.817166095526652
+        },
+        {
+          "name": "NIC TX (Mbit/s)",
+          "value": 8.823300062228935
+        },
+        {
+          "name": "NIC RX (packets/s)",
+          "value": 1270.6638497320441
+        },
+        {
+          "name": "NIC TX (packets/s)",
+          "value": 1274.6161478649587
+        }
+      ]
+    },
+    {
+      "group": "All clients",
+      "label": "3.035",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "TX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Active clients",
+          "value": 0.0
+        },
+        {
+          "name": "Host retransmits/s",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "NIC Tailscale",
+      "label": "3.035",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "NIC RX (Mbit/s)",
+          "value": 4.4663317487855245
+        },
+        {
+          "name": "NIC TX (Mbit/s)",
+          "value": 4.463251378367032
+        },
+        {
+          "name": "NIC RX (packets/s)",
+          "value": 687.159554894373
+        },
+        {
+          "name": "NIC TX (packets/s)",
+          "value": 671.3627835174908
+        }
+      ]
+    },
+    {
+      "group": "Completed sessions",
+      "label": "1",
+      "status": "Client 1 · Linux peer · TCP",
+      "metrics": [
+        {
+          "name": "Upload (Mbit/s)",
+          "value": 8.366328578402126
+        },
+        {
+          "name": "Download (Mbit/s)",
+          "value": 8.375325684064538
+        },
+        {
+          "name": "Throughput (Mbit/s)",
+          "value": 16.741654262466664
+        },
+        {
+          "name": "Data sockets",
+          "value": 4.0
+        },
+        {
+          "name": "Elapsed (s)",
+          "value": 2.0092468
+        }
+      ]
+    }
+  ]
+}

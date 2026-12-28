@@ -5,8 +5,11 @@ namespace bloodyiperf
 // directory so relative key, PID and log paths retain their meaning.
 priv const DAEMON_CHILD: str = "--internal-daemon-child"
 
-priv fn launch_daemon(args: [str]) needs { std.sys.Process } fails { std.sys.IoError } {
-    let cmd = std.sys.command("/proc/self/exe")
+priv fn launch_daemon(args: [str]) needs { std.sys.Process, std.os.Libc } fails { std.sys.IoError } {
+    let path = if std.os.target() is .Windows {
+        std.os.self_path() catch { e => fail std.sys.io_of(e.code, "locate Windows executable") }
+    } else { "/proc/self/exe" }
+    let cmd = std.sys.command(path)
     cmd.args.push(DAEMON_CHILD.clone())
     for arg in args { cmd.args.push(arg.clone()) }
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
@@ -34,7 +37,10 @@ priv fn launch_daemon(args: [str]) needs { std.sys.Process } fails { std.sys.IoE
 // The parent only observes success after credentials, PID file, log file,
 // and the listening socket have all been opened by the actual server.
 priv fn daemon_ready() needs { SocketFlags, std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out("1")?
+    std.sys.Stdio.write_out_no_sigpipe("1")?
+    // The parent closes the readiness pipe after this byte. On Windows
+    // output() suppresses later console writes from the detached child.
+    if std.os.target() is .Windows { return }
     let _ = SocketFlags.redirect(2, 1) catch { err => fail std.sys.io_of(err.code, "daemon stdout") }
 }
 
@@ -44,7 +50,7 @@ priv fn debug_event(c: Config, level: u64, event: str)
     needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
     if c.debug < level { return }
     let line = "[debug $level] $event"
-    if !c.daemon_child { std.sys.Stdio.eprintln(line) }
+    if !c.daemon_child { error_line(line) }
     // Only use a daemon log after with_log has checked aliases and pinned
     // its identity. Errors from startup must not write to an unverified path.
     else if c.log_id.is_some() && !c.logfile.is_empty() && !c.json && !c.lines {

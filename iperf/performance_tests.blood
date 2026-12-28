@@ -99,7 +99,7 @@ test "flow labels encode the IPv6 destination and network order label" {
 }
 
 test "loopback GSRO preserves 64-bit per-datagram counts in both directions" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let c = parse_config(["--local","-u","--gsro","--bidir","--udp-counters-64bit",
             "-l","512","-b","32M","--pacing-timer","1000","-t","1","-i","0"])?
         let m = client_session(c,std.sys.SocketAddr.localhost(0))?
@@ -115,18 +115,15 @@ test "loopback GSRO preserves 64-bit per-datagram counts in both directions" {
 }
 
 test "affinity pins only an allowed CPU and restores the complete mask" {
-    provide { SocketFlags } {
-        let old = std.os.SockValue { bytes: [0u8; 128] }
-        let _ = SocketFlags.affinity_get(0,128,mut old)?
+    provide { SocketFlags, brt_system.Affinity } {
+        let old = brt_system.allowed()?
         let cpu = 0u64
         while cpu < 1024 && (old.bytes[cpu/8] & (1u8 << (cpu%8).to_u8())) == 0 { cpu += 1 }
         assert cpu < 1024
         let saved = pin_cpu(cpu.to_i64())?
-        let current = std.os.SockValue { bytes: [0u8; 128] }
-        let _ = SocketFlags.affinity_get(0,128,mut current)?
+        let current = brt_system.allowed()?
         unpin_cpu(cpu.to_i64(),saved)?
-        let restored = std.os.SockValue { bytes: [0u8; 128] }
-        let _ = SocketFlags.affinity_get(0,128,mut restored)?
+        let restored = brt_system.allowed()?
         assert std.bytes.eq(old.bytes,restored.bytes)
         for i in 0..128 {
             assert current.bytes[i] == (if i == cpu/8 { 1u8 << (cpu%8).to_u8() } else { 0u8 })
@@ -134,24 +131,52 @@ test "affinity pins only an allowed CPU and restores the complete mask" {
     }
 }
 
-test "available Linux SCTP and MPTCP sockets transfer payload in both directions" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
-        for flag in ["--sctp","--mptcp"] {
-            let c = parse_config(["--local",flag.clone(),"--bidir","-l","4K","-t","1","-i","0"])?
-            // Probe independently. Skip only a kernel reporting no protocol.
-            let proto: i32 = if c.params.sctp { 132 } else { 262 }
-            let fd = std.os.Libc.socket(std.os.AF_INET,std.os.SOCK_STREAM,proto) catch {
-                err => {
-                    if err.code == 93 || err.code == 92 || err.code == 22 { continue }
-                    fail err
-                }
-            }
-            std.os.close(std.os.from_raw(fd))?
-            let m = client_session(c,std.sys.SocketAddr.localhost(0))?
-            assert transport_name(m.start) == transport_name(c.params)
-            for s in m.peer.streams { assert s.bytes > 0 }
-            for s in m.local.streams { assert s.bytes > 0 }
+priv fn unavailable_protocol(code: i32) -> bool {
+    code == std.os.EPROTONOSUPPORT || code == std.os.ENOPROTOOPT
+}
+
+// Probe before creating any fixtures. skip terminates the test without
+// running defers. After this probe all setup and transfer errors must fail.
+priv fn require_transport(proto: i32, name: str)
+    needs { std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let raw = std.os.Libc.socket(std.os.AF_INET, std.os.SOCK_STREAM, proto) catch {
+        err => {
+            if unavailable_protocol(err.code) { std.test.skip("$name is unavailable on this kernel") }
+            fail err
         }
+    }
+    std.os.close(std.os.from_raw(raw))?
+}
+
+test "only unavailable protocols skip the Linux transport probes" {
+    assert unavailable_protocol(std.os.EPROTONOSUPPORT) && unavailable_protocol(std.os.ENOPROTOOPT)
+    for code in [std.os.EINVAL, std.os.EPERM, std.os.EACCES, std.os.EMFILE] {
+        assert !unavailable_protocol(code)
+    }
+}
+
+priv fn exercise_transport(flag: str)
+    needs { std.test.Asserts, std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll,
+        std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+    fails { std.os.Errno, Usage, std.sys.IoError } {
+    let c = parse_config(["--local",flag.clone(),"--bidir","-l","4K","-t","1","-b8M","-i","0"])?
+    require_transport(if c.params.sctp { 132 } else { 262 }, transport_name(c.params))?
+    let m = client_session(c,std.sys.SocketAddr.localhost(0))?
+    assert transport_name(m.start) == transport_name(c.params)
+    assert m.peer.streams.len() == 2 && m.local.streams.len() == 2
+    for s in m.peer.streams { assert s.bytes > 0 }
+    for s in m.local.streams { assert s.bytes > 0 }
+}
+
+test "Linux SCTP sockets transfer payload in both directions" {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
+        exercise_transport("--sctp")?
+    }
+}
+
+test "Linux MPTCP sockets transfer payload in both directions" {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
+        exercise_transport("--mptcp")?
     }
 }
 
@@ -180,7 +205,7 @@ test "worker groups cover every socket exactly once and keep the directions sepa
 }
 
 test "wide loopback services uneven groups in both directions and keeps explicit windows" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let automatic = parse_config(["--local","--max-streams","129","-P","129","--bidir","-t","1","-i","0"])?
         let manual = parse_config(["--local","--max-streams","129","-P","129","-w","128K","-R","-t","1","-i","0"])?
         for c in [automatic, manual] {
@@ -204,7 +229,7 @@ test "wide loopback services uneven groups in both directions and keeps explicit
 }
 
 test "uneven duplex groups keep both ends active and report the loopback queue settings" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let c = parse_config(["--local","--bidir","-P","65","-t","1","-i","0"])?
         let m = client_session(c,std.sys.SocketAddr.localhost(0))?
         for side in [m.local,m.peer] {
@@ -222,7 +247,7 @@ test "uneven duplex groups keep both ends active and report the loopback queue s
 }
 
 test "128 bidirectional TCP streams make progress across all worker groups" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let c = parse_config(["--local","--bidir","-P","128","-l","16K","-t","2","-i","0"])?
         let m = client_session(c,std.sys.SocketAddr.localhost(0))?
         for result in [m.local,m.peer] {

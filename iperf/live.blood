@@ -1,6 +1,7 @@
 namespace bloodyiperf
 
 priv struct Adapter {
+    index: u32 = 0,
     name: str,
     tx: u64, rx: u64, tx_packets: u64, rx_packets: u64,
 }
@@ -40,13 +41,14 @@ priv fn retrans_counter(snmp: str) -> Option<u64> {
     .None
 }
 
-priv fn host_sample(device: str) -> HostSample needs { std.sys.Clock, std.sys.Fs } {
+priv fn host_sample(device: str) -> HostSample needs { SocketFlags, std.sys.Clock, std.sys.Fs } {
     let nics: Vec<Adapter> = []
-    for nic in adapter_counts(std.sys.Fs.read_text("/proc/net/dev") ?? "") {
+    let all = if std.os.target() is .Windows { windows_adapters() } else { adapter_counts(std.sys.Fs.read_text("/proc/net/dev") ?? "") }
+    for nic in all {
         if device.is_empty() || nic.name == device { nics.push(nic.clone()) }
     }
     HostSample { time: std.sys.Clock.now(), nics,
-        retrans: retrans_counter(std.sys.Fs.read_text("/proc/net/snmp") ?? "") }
+        retrans: if std.os.target() is .Windows { windows_host_retransmits() } else { retrans_counter(std.sys.Fs.read_text("/proc/net/snmp") ?? "") } }
 }
 
 priv fn live_frame(mut rows: Vec<LabRow>, slots: [std.sync.Atomic<u64>], before: HostSample, now: HostSample, start: u64, tty: bool) -> str {
@@ -107,16 +109,17 @@ priv fn live_frame(mut rows: Vec<LabRow>, slots: [std.sync.Atomic<u64>], before:
 }
 
 priv fn watch_server(c: Config, slots: [std.sync.Atomic<u64>], done: std.sync.Atomic<u64>) -> Vec<LabRow>
-    needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    needs { SocketFlags, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
     let rows: Vec<LabRow> = []
     if !c.live { return rows }
-    let before = host_sample(c.device)
+    let adapter = if std.os.target() is .Windows { c.live_adapter } else { c.device }
+    let before = host_sample(adapter)
     let start = before.time
     loop {
         std.sys.Clock.sleep(std.time.millis(500))
-        let now = host_sample(c.device)
+        let now = host_sample(adapter)
         let frame: Vec<LabRow> = []
-        std.sys.Stdio.eprintln(live_frame(mut frame, slots, before, now, start, std.sys.Stdio.is_tty(2)))
+        error_line(live_frame(mut frame, slots, before, now, start, std.sys.Stdio.is_tty(2)))
         if rows.len() + frame.len() <= 30000 { for row in frame { rows.push(row.clone()) } }
         if done.load(.Acquire) >= c.clients { break }
         before = now

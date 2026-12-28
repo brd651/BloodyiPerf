@@ -72,7 +72,7 @@ test "latency includes the warm-up in the timeline only and confirms sustained r
 }
 
 test "latency probes run through a bidirectional test with reporting intervals disabled" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "-P", "2", "--bidir", "--latency-load", "-J", "-i", "0", "-t", "1"])?
             assert run_iperf(c)? == 0

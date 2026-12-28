@@ -5,7 +5,7 @@ priv const MAX_WIDE: u64 = 1024
 priv const WIDE_WINDOW: u64 = 128 * 1024
 
 // JSON names here are part of the iperf3 control protocol.
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct Parameters {
     tcp: bool = true,
     udp: bool = false,
@@ -121,7 +121,7 @@ priv fn valid_parameters(p: Parameters) -> bool {
         p.num <= 1000000000000000 && p.blockcount <= 1000000000000
 }
 
-@derive(std.Json, Copy)
+@derive(std.Json, std.JsonSchema, Copy)
 priv struct CapacityOptions {
     start_bps: u64 = 10000000,
     max_bps: u64 = 100000000000,
@@ -148,6 +148,7 @@ priv struct Config {
     host: str = "",
     bind_ip: str = "",
     device: str = "",
+    live_adapter: str = "",
     xbind: Vec<str> = [],
     keepalive: bool = false,
     keepalive_values: [u64; 3] = [0u64; 3],
@@ -157,6 +158,7 @@ priv struct Config {
     cport: u64 = 0,
     family: u64 = 0,
     params: Parameters = Parameters {},
+    udp_peers: Vec<std.sys.SocketAddr> = [],
     lab: LabOptions = LabOptions {},
     json: bool = false,
     extended: bool = false,
@@ -359,6 +361,12 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
         }
         if flag.starts_with("--capacity-") { tuning = true }
         match flag {
+            "--json-schema" => {
+                if i != args.len() || i != (if attached.is_some() { 1 } else { 2 }) {
+                    fail Usage { message: "use --json-schema KIND on its own" }
+                }
+                return Config { info: report_schema(value)? }
+            }
             "-c" | "--client" => { c.host = endpoint_name(mut c, value)?; roles += 1 }
             "--max-streams" => {
                 stream_limit_set = true
@@ -718,6 +726,10 @@ priv fn parse_config(args: Vec<str>) -> Config fails { Usage } {
     }
     p.udp_count_end = p.udp && (p.reverse || p.bidirectional) && (p.num > 0 || p.blockcount > 0)
     if p.latency_load { c.extended = true }
+    if std.os.target() is .Windows {
+        let message = windows_limitation(c, p, c.server)
+        if !message.is_empty() { fail Usage { message } }
+    }
     c.params = p
     c
 }

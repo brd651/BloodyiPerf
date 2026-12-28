@@ -55,6 +55,20 @@ for suffix in "" "-$version"; do
         grep -Fq "BloodyiPerf $version" "$tmp/man"
     done
 done
+# Open a write-only descriptor and remove the sole reader before launching
+# either program. A race with head(1) could let a small write succeed.
+mkfifo "$tmp/closed"
+exec 9<>"$tmp/closed"
+exec 8>"$tmp/closed"
+exec 9>&-
+for name in "${programs[@]}"; do
+    status=0
+    "$prefix/bin/$name" --help >&8 2>"$tmp/diagnostic" || status=$?
+    [[ $status == 1 ]]
+    grep -Fq 'Broken pipe' "$tmp/diagnostic"
+done
+exec 8>&-
+
 ./uninstall.sh --user --dry-run
 [[ -x $prefix/bin/bloodyiperf ]]
 

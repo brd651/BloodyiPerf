@@ -1,0 +1,6 @@
+Package {
+ name: "brt_net"
+ version: "1.6.0"
+ ffi: Ffi { symbols: ["syscall", "calloc", "free", "__errno_location", "sendto", "recvfrom"] }
+ deps: [Dep { name: "brt_io", source: .Path { path: "../io" }, allow_ffi: true }]
+}

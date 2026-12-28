@@ -1,7 +1,9 @@
 # BloodyiPerf benchmarks
 
-These measurements cover the Linux network tester written in Blood.
-The throughput benchmarks use IPv4 loopback. The HV01 comparison repeats
+These measurements cover BloodyiPerf on Linux and Windows.
+The Windows reports separate native loopback from transfers to a WSL2
+peer over Tailscale. Earlier throughput benchmarks use IPv4 loopback.
+The HV01 comparison repeats
 the WSL2 workloads inside an Ubuntu VM on KVM. The diagnostic examples
 since 1.0.0 also use IPv6 loopback.
 Run new benchmarks only on the latest BloodyiPerf build. For version
@@ -14,6 +16,11 @@ published reports, apart from the [disk activity example](2026-12-24/raw/bloodyi
 
 | Report | Coverage | Data |
 | --- | --- | --- |
+| [2.2.0 repeat with lower background CPU use](2026-12-28-runtime-repeat/REPORT.md) | Same Linux binaries, 52 WSL2 trials, CPU activity outside the tester and [both 2.2.0 sessions](2026-12-28-runtime-repeat/repeat.svg) | [Dashboard](2026-12-28-runtime-repeat/dashboard.html) · [Trials](2026-12-28-runtime-repeat/trials.csv) · [Medians](2026-12-28-runtime-repeat/medians.csv) |
+| [2.2.0 Blood-runtime integration](2026-12-28-runtime/REPORT.md) | WSL2 TCP through 1,024 streams each way, UDP offload, resource usage, Windows smoke tests and live iperf3 interoperability | [Dashboard](2026-12-28-runtime/dashboard.html) · [Trials](2026-12-28-runtime/trials.csv) · [Medians](2026-12-28-runtime/medians.csv) |
+| [2.1.0 Windows diagnostics and monitor](2026-12-27-windows-features/REPORT.md) | Repeat of the Windows tests with native resource counters and a comparison with the first build | [Dashboard](2026-12-27-windows-features/dashboard.html) · [Trials](2026-12-27-windows-features/trials.csv) · [Compatibility](2026-12-27-windows-features/interop.csv) |
+| [2.1.0 first Windows build](2026-12-27-windows/REPORT.md) | Native Windows TCP and UDP, Tailscale to Linux, both roles with Linux BloodyiPerf and iperf3 | [Dashboard](2026-12-27-windows/dashboard.html) · [Trials](2026-12-27-windows/trials.csv) · [Compatibility](2026-12-27-windows/interop.csv) |
+| [2.1.0 Blood upgrade](2026-12-27-blood-upgrade/REPORT.md) | Blood 0.0.25, IPv4 and IPv6 interoperability with iperf3 3.22.2, output pipes, report schemas and packaging | [Regression tests](../iperf/upgrade_tests.blood) · [Live suite](../iperf/live_tests.blood) |
 | [2.0.2 on HV01 and WSL2](2026-12-27-hv01/REPORT.md) | Same binaries on two 24-CPU Ubuntu guests, 120 completed HV01 trials and 133 saved WSL2 trials through 1,024 streams per direction | [Comparison](2026-12-27-hv01/comparison.html) · [HV01 dashboard](2026-12-27-hv01/dashboard.html) · [Differences](2026-12-27-hv01/comparison.csv) |
 | [2.0.2 TCP efficiency](2026-12-27-tcp-efficiency/REPORT.md) | 94 resource trials and a separate 39-run TCP repeat through 1,024 streams per direction | [Dashboard](2026-12-27-tcp-efficiency/dashboard.html) · [TCP repeat](2026-12-27-tcp-efficiency/dashboard/tcp-repeat.html) · [Six-trial medians](2026-12-27-tcp-efficiency/tcp-medians.csv) |
 | [2.0.1 TCP tuning](2026-12-26-tcp-tuning/REPORT.md) | 94 resource trials, 16-stream recovery and a 2.0.0 comparison through 1,024 streams | [Dashboard](2026-12-26-tcp-tuning/dashboard.html) · [Performance](2026-12-26-tcp-tuning/performance.html) · [Trials](2026-12-26-tcp-tuning/trials.csv) · [Medians](2026-12-26-tcp-tuning/medians.csv) |

@@ -22,7 +22,7 @@ test "external endpoint resolution keeps only authority and service port" {
 }
 
 test "TCP external probes close after connect and send no application bytes" {
-    provide { std.sys.Host, std.os.Libc, SocketFlags } {
+    provide { std.sys.Host, std.os.Libc, SocketFlags, ProbeIO, std.Unsafe } {
         let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
         defer std.sys.Net.close_quiet(move listener)
         let addr = std.sys.SocketAddr.localhost(std.sys.Net.local_port(listener)?)
@@ -127,7 +127,7 @@ test "echo percentiles use nearest rank and reject unsafe negotiations" {
 }
 
 test "established TCP echo handles partial payloads and multiple batches" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let c = parse_config(["--local","--tcp-latency","--iterations","24","--rounds","2","-l","64K"])?
         let m = client_session(c,std.sys.SocketAddr.localhost(0))?
         assert m.diagnostic.len() == 2
@@ -139,7 +139,7 @@ test "established TCP echo handles partial payloads and multiple batches" {
 }
 
 test "one byte datagrams have independent TX and RX counts" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let c = parse_config(["--local","--udp-pps","-t","1","-b","8K"])?
         assert c.params.len == 1 && c.params.tiny_udp
         let m = client_session(c,std.sys.SocketAddr.localhost(0))?

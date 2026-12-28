@@ -20,7 +20,7 @@ test "MTU discovery bounds the search and sends only negotiated options" {
 }
 
 test "IPv6 MTU scans both paths using 16 payload bytes at the lower limit" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let c = parse_config(["--local", "-6", "--bidir", "--discover-mtu"])?
         c.params.mtu_limit = 1500
         let m = client_session(c, std.sys.SocketAddr.localhost_v6(0))?
@@ -69,7 +69,7 @@ test "DSCP classes survive negotiation, duplication is rejected and profile over
 }
 
 test "DSCP marking is observed by both UDP receivers" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let c = parse_config(["--local", "--bidir", "--qos", "CS0,EF", "-b", "1M"])?
         let m = client_session(lab_trial(c), std.sys.SocketAddr.localhost(0))?
         assert m.local.streams[2].observed_dscp == 0 && m.local.streams[3].observed_dscp == 46

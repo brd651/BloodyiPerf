@@ -9,8 +9,16 @@ priv struct PathReply {
 
 priv fn path_socket(c: Config, addr: std.sys.SocketAddr, ttl: u64) -> std.os.Fd from {}
     needs { std.sys.Net, std.sys.Dns, std.os.Libc, SocketFlags } fails { std.sys.IoError } {
+    if std.os.target() is .Windows {
+        if c.path.icmp || ttl != 0 { fail std.sys.io(.Invalid, "Linux path probes unavailable on Windows") }
+        let stream = std.sys.Net.socket(addr.family(), .Stream)?
+        errdefer std.sys.Net.close_quiet(move stream)
+        std.sys.Net.set_nonblocking(stream, true)?
+        if !c.bind_ip.is_empty() { std.sys.Net.bind(stream, resolve_ip(c.bind_ip, 0, if addr.is_v6() { 6 } else { 4 })?)? }
+        return stream
+    }
     let v6 = addr.is_v6()
-    let proto: i32 = if !c.path.icmp { 6 } else if v6 { 58 } else { 1 }
+    let proto: i32 = if !c.path.icmp { std.os.IPPROTO_TCP } else if v6 { 58 } else { 1 }
     let kind = if c.path.icmp { std.os.SOCK_DGRAM } else { std.os.SOCK_STREAM }
     let raw = std.os.Libc.socket(if v6 { std.os.AF_INET6 } else { std.os.AF_INET }, kind | std.os.SOCK_CLOEXEC, proto) catch {
         e => fail std.sys.io_of(e.code, if c.path.icmp { "ICMP echo socket, check Linux ping_group_range" } else { "TCP socket" })
@@ -20,7 +28,7 @@ priv fn path_socket(c: Config, addr: std.sys.SocketAddr, ttl: u64) -> std.os.Fd 
     std.sys.Net.set_nonblocking(fd, true)?
     bind_device(fd, c.device)?
     if !c.bind_ip.is_empty() { std.sys.Net.bind(fd, resolve_ip(c.bind_ip, 0, if v6 { 6 } else { 4 })?)? }
-    let level: i32 = if v6 { 41 } else { 0 }
+    let level: i32 = if v6 { std.os.IPPROTO_IPV6 } else { 0 }
     if c.params.TOS > 0 { option(fd, level, if v6 { 67 } else { 1 }, c.params.TOS)? }
     if ttl > 0 {
         option(fd, level, if v6 { 16 } else { 2 }, ttl)?
@@ -32,6 +40,7 @@ priv fn path_socket(c: Config, addr: std.sys.SocketAddr, ttl: u64) -> std.os.Fd 
 priv fn ping_echo(c: Config, addr: std.sys.SocketAddr, ttl: u64, seq: u64) -> PathReply
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Dns, std.os.Libc, SocketFlags }
     fails { std.sys.IoError } {
+    if std.os.target() is .Windows { return windows_ping(c, addr, ttl, seq)? }
     let fd = path_socket(c, addr, ttl)?
     defer std.sys.Net.close_quiet(move fd)
     let input = reader(fd)?
@@ -75,7 +84,7 @@ priv fn tcp_probe(c: Config, addr: std.sys.SocketAddr, ttl: u64, observer: [std.
     let end = start + c.connect_ms * 1000000
     let error = 0i32
     start_connect(fd, addr, 0) catch { e => error = e.code }
-    if error == std.os.EINPROGRESS {
+    if connect_pending(error) {
         let events: Vec<std.sys.PollEvent> = []
         loop {
             let now = std.sys.Clock.now()
@@ -97,7 +106,7 @@ priv fn tcp_probe(c: Config, addr: std.sys.SocketAddr, ttl: u64, observer: [std.
     }
     let ns = std.sys.Clock.now() - start
     if error == 0 { return PathReply { reached: true, ns, address: addr.ip().text(), status: "Connected" } }
-    if error == 111 {
+    if error == std.os.ECONNREFUSED {
         return PathReply { reached: ttl > 0, ns, address: addr.ip().text(), status: "Refused" }
     }
     PathReply { status: std.sys.io_of(error, "connect").kind.message() }

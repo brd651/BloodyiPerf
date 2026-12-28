@@ -1,0 +1,90 @@
+namespace bloodyiperf
+
+test "fixed worker teams require both carrier and runnable slots on each endpoint" {
+    let p = Parameters { parallel: 1024, bidirectional: true }
+    let local = Config { local_run: true }
+    let capacity = brt_workers.Capacity { runnable: 132, carriers: 132, allowed_cpus: .None }
+    assert worker_slots(local, p) == 132 && worker_capacity(local, p, capacity)
+    assert wide_width(24) == 11
+    capacity.carriers = 131
+    assert !worker_capacity(local, p, capacity)
+    capacity.carriers = 132
+    capacity.runnable = 131
+    assert !worker_capacity(local, p, capacity)
+    capacity.runnable = 66
+    assert worker_capacity(Config {}, p, capacity)
+    capacity.runnable = 65
+    assert !worker_capacity(Config {}, p, capacity)
+    assert worker_slots(local, Parameters { bandwidth: 1000000 }) == 0
+}
+
+test "runtime partitions preserve direction and ownership at maximum duplex width" {
+    let p = Parameters { parallel: MAX_WIDE, bidirectional: true }
+    let seen = Vec.filled<bool>(stream_count(p), false)
+    for slot in 0..worker_count(p) {
+        let group = worker_group(p, slot)
+        let i = group.first
+        assert group.stride == MAX_WORKERS / 2
+        while i < group.end {
+            assert !seen[i] && (i < p.parallel) == (slot < MAX_WORKERS / 2)
+            seen[i] = true
+            i += group.stride
+        }
+    }
+    for covered in seen { assert covered }
+    assert worker_group(p, worker_count(p)).end == 0
+}
+
+test "GRO requires one unambiguous marker and a well formed ancillary chain" {
+    let control = [0u8; 48]
+    for i in [0u64, 24u64] {
+        control[i] = 20
+        control[i + 8] = 17
+        control[i + 12] = 104
+        std.bytes.store_u16_le_slice(mut control, i + 16, 1200)
+    }
+    assert gro_segments(control[0..20], 0, 2400, 1200) == 2
+    assert gro_segments(control[0..25], 0, 2400, 1200) == 0
+    assert gro_segments(control, 0, 2400, 1200) == 0
+    control[12] = 99
+    assert gro_segments(control, 0, 2400, 1200) == 2
+    assert gro_segments(control, 40, 2400, 1200) == 0
+}
+
+test "runtime probes preserve specialized socket paths" {
+    let c = Config {}
+    assert !runtime_probe_enabled(c, 1)
+    assert !runtime_probe_enabled(Config { bind_ip: "127.0.0.1" }, 0)
+    assert !runtime_probe_enabled(Config { device: "lo" }, 0)
+    c.params.TOS = 16
+    assert !runtime_probe_enabled(c, 0)
+    c.params.TOS = 0
+    c.path.icmp = true
+    assert !runtime_probe_enabled(c, 0)
+}
+
+test "Linux reactor probes recover from refusal and deadline on both address families" {
+    if !std.os.linux() || !(std.os.host_arch_raw() is .Some(.X86_64)) { return }
+    assert runtime_probe_enabled(Config {}, 0)
+    provide { std.sys.Host, ProbeIO, std.Unsafe } {
+        for addr in [std.sys.SocketAddr.localhost(0), std.sys.SocketAddr.localhost_v6(0)] {
+            let reserved = std.sys.Net.socket(addr.family(), .Stream)?
+            defer std.sys.Net.close_quiet(move reserved)
+            std.sys.Net.bind(reserved, addr)?
+            let closed = addr.with_port(std.sys.Net.local_port(reserved)?)
+            let listener = std.sys.Net.listen(addr, std.sys.ListenOptions {})?
+            defer std.sys.Net.close_quiet(move listener)
+            let open = addr.with_port(std.sys.Net.local_port(listener)?)
+            for _ in 0..3 {
+                let refusal = runtime_tcp_probe(closed, 1000)?
+                assert !refusal.reached && refusal.status == "Refused"
+                let expired = runtime_tcp_probe(open, 0)?
+                assert !expired.reached && expired.status == "Timeout"
+                let connected = runtime_tcp_probe(open, 1000)?
+                assert connected.reached && connected.status == "Connected" && connected.address == addr.ip().text()
+                let peer = accept_control(listener, std.sys.Clock.now() + SECOND)?
+                std.sys.Net.close_quiet(move peer)
+            }
+        }
+    }
+}

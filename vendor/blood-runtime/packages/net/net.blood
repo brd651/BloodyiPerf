@@ -1,0 +1,321 @@
+namespace brt_net
+
+/// Linux x86-64 socket operations. No background polling is performed.
+pub extern service Linux {
+    fn call(n: i64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> i64 = "syscall"
+    fn alloc(n: u64, size: u64) -> u64 = "calloc"
+    fn free(p: u64) = "free"
+    fn errno() -> u64 = "__errno_location"
+    fn sendto(fd: i32, @ptr data: [u8], n: u64, flags: i32, addr: u64, size: u32) -> i64 = "sendto"
+    fn recvfrom(fd: i32, @ptr mut data: [u8], n: u64, flags: i32, addr: u64, size: u64) -> i64 = "recvfrom"
+}
+
+pub enum Error { Invalid, Protocol, Os { code: i32 } }
+
+priv fn errno() -> i32 needs { Linux, std.Unsafe } {
+    std.ffi.Ptr.from_raw<i32>(Linux.errno()).read()
+}
+priv fn os_error() -> Error needs { Linux, std.Unsafe } { Error.Os { code: errno() } }
+priv fn scratch() -> u64 needs { Linux } fails { Error } {
+    let p = Linux.alloc(1, 40)
+    if p == 0 { fail Error.Os { code: 12 } }
+    p
+}
+
+@derive(Copy)
+pub enum Family { V4, V6 }
+
+/// IPv4 ip and IPv6 hi/lo are numeric network-order octets.
+/// Port is in host order. IPv6 scope is the Linux interface index.
+@derive(Copy)
+pub enum Address {
+    V4 { ip: u32, port: u16 },
+    V6 { hi: u64, lo: u64, port: u16, scope: u32 },
+}
+
+priv fn put_be(p: u64, value: u64, count: u64) needs { std.Unsafe } {
+    for i in 0..count {
+        std.ffi.MutPtr.from_raw<u8>(p+i).write((value >> ((count-1-i)*8)).to_u8())
+    }
+}
+priv fn get_be(p: u64, count: u64) -> u64 needs { std.Unsafe } {
+    let value = 0u64
+    for i in 0..count {
+        value = (value << 8) | std.ffi.Ptr.from_raw<u8>(p+i).read().to_u64()
+    }
+    value
+}
+// p must refer to zeroed, aligned storage of at least 28 bytes.
+priv fn encode(p: u64, addr: Address) -> u32 needs { std.Unsafe } {
+    match addr {
+        .V4 { ip, port } => {
+            std.ffi.MutPtr.from_raw<u16>(p).write(2)
+            put_be(p+2, port.to_u64(), 2)
+            put_be(p+4, ip.to_u64(), 4)
+            16
+        },
+        .V6 { hi, lo, port, scope } => {
+            std.ffi.MutPtr.from_raw<u16>(p).write(10)
+            put_be(p+2, port.to_u64(), 2)
+            put_be(p+8, hi, 8)
+            put_be(p+16, lo, 8)
+            std.ffi.MutPtr.from_raw<u32>(p+24).write(scope)
+            28
+        },
+    }
+}
+priv fn decode(p: u64, size: u32) -> Address needs { std.Unsafe } fails { Error } {
+    if size < 2 { fail Error.Protocol }
+    let family = std.ffi.Ptr.from_raw<u16>(p).read()
+    if family == 2 && size >= 16 {
+        return Address.V4 { ip: get_be(p+4,4).to_u32(), port: get_be(p+2,2).to_u16() }
+    }
+    if family == 10 && size >= 28 {
+        // Address does not carry IPv6 flowinfo. Reject it rather than
+        // silently changing the destination when converting addresses.
+        if get_be(p+4,4) != 0 { fail Error.Protocol }
+        return Address.V6 { hi: get_be(p+8,8), lo: get_be(p+16,8),
+            port: get_be(p+2,2).to_u16(), scope: std.ffi.Ptr.from_raw<u32>(p+24).read() }
+    }
+    fail Error.Protocol
+}
+priv fn handle(fd: i64) -> brt_io.Handle needs { Linux, std.Unsafe } fails { Error } {
+    if fd < 0 { fail os_error() }
+    let h = try brt_io.adopt(fd.to_i32())
+    match h {
+        .Ok(value) => move value,
+        .Err(_) => { let _ = Linux.call(3,fd.to_u64(),0,0,0,0,0); fail Error.Protocol },
+    }
+}
+priv fn create(family: Family, kind: u64) -> brt_io.Handle needs { Linux, std.Unsafe } fails { Error } {
+    let domain = match family { .V4 => 2u64, .V6 => 10u64 }
+    handle(Linux.call(41,domain,kind | 0x80800,0,0,0,0))?
+}
+/// Sockets are nonblocking and close-on-exec. Close with brt_io.close.
+pub fn tcp(family: Family) -> brt_io.Handle needs { Linux, std.Unsafe } fails { Error } {
+    create(family,1)?
+}
+pub fn udp(family: Family) -> brt_io.Handle needs { Linux, std.Unsafe } fails { Error } {
+    create(family,2)?
+}
+pub fn bind(h: brt_io.Handle, addr: Address) needs { Linux, std.Unsafe } fails { Error } {
+    let p = scratch()?
+    defer Linux.free(p)
+    let size = encode(p,addr)
+    if Linux.call(49,brt_io.raw(h).to_u64(),p,size.to_u64(),0,0,0) < 0 { fail os_error() }
+}
+pub fn listen(h: brt_io.Handle, backlog: u32) needs { Linux, std.Unsafe } fails { Error } {
+    if backlog > 0x7fffffff { fail Error.Invalid }
+    if Linux.call(50,brt_io.raw(h).to_u64(),backlog.to_u64(),0,0,0,0) < 0 { fail os_error() }
+}
+/// True means connected. False means pending; wait for writability then call finish_connect.
+pub fn connect(h: brt_io.Handle, addr: Address) -> bool needs { Linux, std.Unsafe } fails { Error } {
+    let p = scratch()?
+    defer Linux.free(p)
+    let size = encode(p,addr)
+    let rc = Linux.call(42,brt_io.raw(h).to_u64(),p,size.to_u64(),0,0,0)
+    if rc == 0 { return true }
+    let e = errno()
+    if e == 115 || e == 114 || e == 4 { return false }
+    fail Error.Os { code: e }
+}
+/// Call after the socket becomes writable. False indicates still in progress.
+pub fn finish_connect(h: brt_io.Handle) -> bool needs { Linux, std.Unsafe } fails { Error } {
+    let p = scratch()?
+    defer Linux.free(p)
+    std.ffi.MutPtr.from_raw<u32>(p+4).write(4)
+    if Linux.call(55,brt_io.raw(h).to_u64(),1,4,p,p+4,0) < 0 { fail os_error() }
+    if std.ffi.Ptr.from_raw<u32>(p+4).read() != 4 { fail Error.Protocol }
+    let code = std.ffi.Ptr.from_raw<i32>(p).read()
+    if code == 0 { return true }
+    if code == 115 || code == 114 { return false }
+    fail Error.Os { code }
+}
+pub fn accept(h: brt_io.Handle) -> (brt_io.Handle, Address) needs { Linux, std.Unsafe } fails { Error } {
+    let p = scratch()?
+    defer Linux.free(p)
+    let size = std.ffi.MutPtr.from_raw<u32>(p+32)
+    size.write(32)
+    let fd = Linux.call(288,brt_io.raw(h).to_u64(),p,p+32,0x80800,0,0)
+    if fd < 0 { fail os_error() }
+    let addr = try decode(p,std.ffi.Ptr.from_raw<u32>(p+32).read())
+    match addr {
+        .Ok(a) => (handle(fd)?, a),
+        .Err(e) => { let _ = Linux.call(3,fd.to_u64(),0,0,0,0,0); fail e },
+    }
+}
+priv fn address_of(h: brt_io.Handle, peer: bool) -> Address needs { Linux, std.Unsafe } fails { Error } {
+    let p = scratch()?
+    defer Linux.free(p)
+    std.ffi.MutPtr.from_raw<u32>(p+32).write(32)
+    let call = if peer { 52i64 } else { 51i64 }
+    if Linux.call(call,brt_io.raw(h).to_u64(),p,p+32,0,0,0) < 0 { fail os_error() }
+    decode(p,std.ffi.Ptr.from_raw<u32>(p+32).read())?
+}
+pub fn local_addr(h: brt_io.Handle) -> Address needs { Linux, std.Unsafe } fails { Error } {
+    address_of(h,false)?
+}
+pub fn peer_addr(h: brt_io.Handle) -> Address needs { Linux, std.Unsafe } fails { Error } {
+    address_of(h,true)?
+}
+/// Nonblocking I/O. Would-block is Os { code: 11 }; zero on stream receive is EOF.
+pub fn send(h: brt_io.Handle, data: [u8]) -> u64 needs { Linux, std.Unsafe } fails { Error } {
+    let n = Linux.sendto(brt_io.raw(h),data,data.len(),0x4000,0,0)
+    if n < 0 { fail os_error() }
+    n.to_u64()
+}
+pub fn recv(h: brt_io.Handle, mut data: [u8]) -> u64 needs { Linux, std.Unsafe } fails { Error } {
+    let n = Linux.recvfrom(brt_io.raw(h),mut data,data.len(),0,0,0)
+    if n < 0 { fail os_error() }
+    n.to_u64()
+}
+pub fn send_to(h: brt_io.Handle, data: [u8], addr: Address) -> u64 needs { Linux, std.Unsafe } fails { Error } {
+    let p = scratch()?
+    defer Linux.free(p)
+    let size = encode(p,addr)
+    let n = Linux.sendto(brt_io.raw(h),data,data.len(),0x4000,p,size)
+    if n < 0 { fail os_error() }
+    n.to_u64()
+}
+pub fn recv_from(h: brt_io.Handle, mut data: [u8]) -> (u64, Address) needs { Linux, std.Unsafe } fails { Error } {
+    let p = scratch()?
+    defer Linux.free(p)
+    std.ffi.MutPtr.from_raw<u32>(p+32).write(32)
+    let n = Linux.recvfrom(brt_io.raw(h),mut data,data.len(),0,p,p+32)
+    if n < 0 { fail os_error() }
+    let addr = decode(p,std.ffi.Ptr.from_raw<u32>(p+32).read())?
+    (n.to_u64(),addr)
+}
+
+priv fn set_int(h: brt_io.Handle, level: u64, option: u64, value: u32)
+    needs { Linux, std.Unsafe } fails { Error } {
+    let p = scratch()?
+    defer Linux.free(p)
+    std.ffi.MutPtr.from_raw<u32>(p).write(value)
+    if Linux.call(54,brt_io.raw(h).to_u64(),level,option,p,4,0) < 0 { fail os_error() }
+}
+priv fn flag(value: bool) -> u32 { if value { 1 } else { 0 } }
+
+pub fn reuse_address(h: brt_io.Handle, enabled: bool) needs { Linux, std.Unsafe } fails { Error } {
+    set_int(h,1,2,flag(enabled))?
+}
+pub fn reuse_port(h: brt_io.Handle, enabled: bool) needs { Linux, std.Unsafe } fails { Error } {
+    set_int(h,1,15,flag(enabled))?
+}
+pub fn no_delay(h: brt_io.Handle, enabled: bool) needs { Linux, std.Unsafe } fails { Error } {
+    set_int(h,6,1,flag(enabled))?
+}
+pub fn keepalive(h: brt_io.Handle, enabled: bool) needs { Linux, std.Unsafe } fails { Error } {
+    set_int(h,1,9,flag(enabled))?
+}
+pub fn send_buffer(h: brt_io.Handle, bytes: u32) needs { Linux, std.Unsafe } fails { Error } {
+    if bytes == 0 || bytes > 0x7fffffff { fail Error.Invalid }
+    set_int(h,1,7,bytes)?
+}
+pub fn recv_buffer(h: brt_io.Handle, bytes: u32) needs { Linux, std.Unsafe } fails { Error } {
+    if bytes == 0 || bytes > 0x7fffffff { fail Error.Invalid }
+    set_int(h,1,8,bytes)?
+}
+pub fn ipv6_only(h: brt_io.Handle, enabled: bool) needs { Linux, std.Unsafe } fails { Error } {
+    set_int(h,41,26,flag(enabled))?
+}
+
+/// For IPv4 interface is the local interface address in network-order octets.
+/// For IPv6 it is the Linux interface index. Zero asks Linux to choose.
+/// The group port is ignored.
+priv fn multicast_membership(h: brt_io.Handle, group: Address, interface: u32, join: bool)
+    needs { Linux, std.Unsafe } fails { Error } {
+    let p = scratch()?
+    defer Linux.free(p)
+    let level = 0u64
+    let option = 0u64
+    let size = 0u64
+    match group {
+        .V4 { ip, port: _ } => {
+            if (ip >> 28) != 14 { fail Error.Invalid }
+            put_be(p,ip.to_u64(),4)
+            put_be(p+4,interface.to_u64(),4)
+            level = 0
+            option = if join { 35 } else { 36 }
+            size = 8
+        },
+        .V6 { hi, lo, port: _, scope } => {
+            if (hi >> 56) != 255 { fail Error.Invalid }
+            if scope != 0 && scope != interface { fail Error.Invalid }
+            put_be(p,hi,8)
+            put_be(p+8,lo,8)
+            std.ffi.MutPtr.from_raw<u32>(p+16).write(interface)
+            level = 41
+            option = if join { 20 } else { 21 }
+            size = 20
+        },
+    }
+    if Linux.call(54,brt_io.raw(h).to_u64(),level,option,p,size,0) < 0 { fail os_error() }
+}
+pub fn join_multicast(h: brt_io.Handle, group: Address, interface: u32)
+    needs { Linux, std.Unsafe } fails { Error } {
+    multicast_membership(h,group,interface,true)?
+}
+pub fn leave_multicast(h: brt_io.Handle, group: Address, interface: u32)
+    needs { Linux, std.Unsafe } fails { Error } {
+    multicast_membership(h,group,interface,false)?
+}
+pub fn multicast_hops(h: brt_io.Handle, family: Family, hops: u8)
+    needs { Linux, std.Unsafe } fails { Error } {
+    match family {
+        .V4 => set_int(h,0,33,hops.to_u32())?,
+        .V6 => set_int(h,41,18,hops.to_u32())?,
+    }
+}
+pub fn multicast_loop(h: brt_io.Handle, family: Family, enabled: bool)
+    needs { Linux, std.Unsafe } fails { Error } {
+    match family {
+        .V4 => set_int(h,0,34,flag(enabled))?,
+        .V6 => set_int(h,41,19,flag(enabled))?,
+    }
+}
+
+@derive(Copy)
+pub enum Shutdown { Read, Write, Both }
+pub fn shutdown(h: brt_io.Handle, how: Shutdown) needs { Linux, std.Unsafe } fails { Error } {
+    let mode = match how { .Read => 0u64, .Write => 1u64, .Both => 2u64 }
+    if Linux.call(48,brt_io.raw(h).to_u64(),mode,0,0,0,0) < 0 { fail os_error() }
+}
+
+/// Select the outgoing multicast interface using the same representation as
+/// join_multicast: IPv4 local address or IPv6 interface index.
+pub fn multicast_interface(h: brt_io.Handle, family: Family, interface: u32)
+    needs { Linux, std.Unsafe } fails { Error } {
+    let p = scratch()?
+    defer Linux.free(p)
+    let level = 0u64
+    let option = 0u64
+    match family {
+        .V4 => { put_be(p,interface.to_u64(),4); level = 0; option = 32 },
+        .V6 => { std.ffi.MutPtr.from_raw<u32>(p).write(interface); level = 41; option = 17 },
+    }
+    if Linux.call(54,brt_io.raw(h).to_u64(),level,option,p,4,0) < 0 { fail os_error() }
+}
+
+/// Convert to the address representation used by brt_io.MessageBatch.
+pub fn to_socket_addr(addr: Address) -> std.sys.SocketAddr needs { Linux, std.Unsafe } fails { Error } {
+    // SockAddrIn is the compiler's storage type for both address families.
+    let p = Linux.alloc(1,128)
+    if p == 0 { fail Error.Os { code: 12 } }
+    defer Linux.free(p)
+    let size = encode(p,addr)
+    let raw = std.ffi.Ptr.from_raw<std.os.SockAddrIn>(p).read()
+    match try std.os.sockaddr_decode(raw,size) {
+        .Ok(value) => value,
+        .Err(_) => fail Error.Protocol,
+    }
+}
+/// Convert an Internet address received through brt_io or std.
+pub fn from_socket_addr(addr: std.sys.SocketAddr) -> Address needs { Linux, std.Unsafe } fails { Error } {
+    let (raw,size) = std.os.sockaddr_encode(addr)
+    let p = Linux.alloc(1,128)
+    if p == 0 { fail Error.Os { code: 12 } }
+    defer Linux.free(p)
+    std.ffi.MutPtr.from_raw<std.os.SockAddrIn>(p).write(raw)
+    decode(p,size)?
+}

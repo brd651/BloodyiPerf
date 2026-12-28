@@ -1,0 +1,198 @@
+namespace brt_io
+
+test "memory files support positioned transfers and EOF" {
+    provide { Native, std.Unsafe } {
+        let h = memory_file()?
+        defer { let _ = try close(move h) }
+        resize(h, 32)?
+        write_all_at(h, 7, [1u8, 2, 3, 4])?
+        let dst = [0u8; 4]
+        read_exact_at(h, 7, mut dst)?
+        assert dst == [1u8, 2, 3, 4]
+        assert (try read_exact_at(h, 31, mut dst)).is_err()
+        let other = memory_file()?
+        defer { let _ = try close(move other) }
+        assert copy_at(other, 3, h, 7, 4)? == 4
+        read_exact_at(other, 3, mut dst)?
+        assert dst == [1u8, 2, 3, 4]
+    }
+}
+
+test "pipe and descriptor passing preserve ownership" {
+    provide { Native, std.Unsafe } {
+        let (r, w) = pipe()?
+        defer { let _ = try close(move r) }
+        defer { let _ = try close(move w) }
+        write_all(w, [7u8, 8])?
+        let buf = [0u8; 2]
+        read_exact(r, mut buf)?
+        assert buf == [7u8, 8]
+        let (a, b) = socket_pair()?
+        defer { let _ = try close(move a) }
+        defer { let _ = try close(move b) }
+        let f = memory_file()?
+        defer { let _ = try close(move f) }
+        write_all_at(f, 0, [42u8])?
+        send_handle(a, f)?
+        let received = receive_handle(b)?
+        defer { let _ = try close(move received) }
+        let byte = [0u8]
+        read_exact_at(received, 0, mut byte)?
+        assert byte[0] == 42
+    }
+}
+
+test "poll observes cancellation deadline and readiness" {
+    provide { Native, std.Unsafe } {
+        let (r, w) = pipe()?
+        defer { let _ = try close(move r) }
+        defer { let _ = try close(move w) }
+        let stop = std.sync.Atomic.new<bool>(true)
+        assert (try wait_ready(r, 1, 0, stop)).is_err()
+        stop.store(false, .Release)
+        assert (try wait_ready(r, 1, std.perf.now_ns(), stop)).is_err()
+        write_all(w, [1u8])?
+        assert (wait_ready(r, 1, 0, stop)? & 1) == 1
+    }
+}
+
+test "positioned sendfile and stream fallback report progress" {
+    provide { Native, std.Unsafe } {
+        let file = memory_file()?
+        defer { let _ = try close(move file) }
+        write_all_at(file, 0, [10u8, 11, 12, 13])?
+        let (a, b) = socket_pair()?
+        defer { let _ = try close(move a) }
+        defer { let _ = try close(move b) }
+        let sent = transfer_step(a, file, 1, 2)?
+        assert sent > 0 && sent <= 2
+        let result = [0u8; 2]
+        read_exact(b, mut result[0..sent])?
+        assert result[0] == 11
+        let (r, w) = pipe()?
+        defer { let _ = try close(move r) }
+        defer { let _ = try close(move w) }
+        // Linux supports file-to-pipe sendfile as well.
+        let n = transfer_step(w, file, 2, 2)?
+        assert n > 0 && n <= 2
+        read_exact(r, mut result[0..n])?
+        assert result[0] == 12
+    }
+}
+
+test "guarded writes report broken pipes" {
+    provide { Native, std.Unsafe, std.sys.SystemProcess } {
+        let (r, w) = pipe()?
+        defer { let _ = try close(move w) }
+        close(move r)?
+        assert (try write_all_guarded(w, [1u8])).is_err()
+    }
+}
+
+test "multiple received descriptors are rejected and closed" {
+    provide { Native, std.Unsafe } {
+        let (a, b) = socket_pair()?
+        defer { let _ = try close(move a) }
+        defer { let _ = try close(move b) }
+        let file = memory_file()?
+        defer { let _ = try close(move file) }
+        let probe = memory_file()?
+        let free_number = raw(probe)
+        close(move probe)?
+        let p = Native.alloc(1, 104)
+        if p == 0 { fail Error.Os { code: 12 } }
+        defer Native.free(p)
+        let words = std.ffi.MutPtr.from_raw<u64>(p)
+        words.write_at(2, p + 56)
+        words.write_at(3, 1)
+        words.write_at(4, p + 72)
+        words.write_at(5, 24)
+        words.write_at(7, p + 96)
+        words.write_at(8, 1)
+        words.write_at(9, 24)
+        words.write_at(10, 0x100000001)
+        let fds = std.ffi.MutPtr.from_raw<i32>(p + 88)
+        fds.write_at(0, raw(file))
+        fds.write_at(1, raw(file))
+        assert Native.sendmsg(raw(a), p, 0x4000) == 1
+        match try receive_handle(b) {
+            .Ok(unexpected) => { let _ = try close(move unexpected); assert false },
+            .Err(_) => (),
+        }
+        let after = memory_file()?
+        defer { let _ = try close(move after) }
+        assert raw(after) == free_number
+    }
+}
+
+test "poll times out on an idle descriptor and rejects invalid events" {
+    provide { Native, std.Unsafe } {
+        let (r, w) = pipe()?
+        defer { let _ = try close(move r) }
+        defer { let _ = try close(move w) }
+        let stop = std.sync.Atomic.new<bool>(false)
+        assert (try wait_ready(r, 0, 0, stop)).is_err()
+        let deadline = std.perf.now_ns() + 2000000
+        match try wait_ready(r, 1, deadline, stop) {
+            .Err(.Timeout) => (),
+            _ => assert false,
+        }
+    }
+}
+
+test "nonblocking exact reads preserve partial progress on timeout and EOF" {
+    provide { Native, std.Unsafe } {
+        let (r, w) = nonblocking_pipe()?
+        defer { let _ = try close(move r) }
+        defer { let _ = try close(move w) }
+        write_all(w, [1u8, 2])?
+        let stop = std.sync.Atomic.new<bool>(false)
+        let data = [0u8; 4]
+        let result = read_exact_until(r, mut data, std.perf.now_ns() + 3000000, stop)
+        assert result.bytes == 2
+        assert result.status is .Failed { error: .Timeout }
+        assert data[0] == 1 && data[1] == 2
+    }
+}
+
+test "nonblocking exact transfers report cancellation and peer closure" {
+    provide { Native, std.Unsafe, std.sys.SystemProcess } {
+        let (r, w) = nonblocking_pipe()?
+        defer { let _ = try close(move r) }
+        defer { let _ = try close(move w) }
+        let stop = std.sync.Atomic.new<bool>(true)
+        let result = write_all_until(w, [1u8], 0, stop)
+        assert result.bytes == 0 && result.status is .Failed { error: .Cancelled }
+        stop.store(false, .Release)
+        write_all_until(w, [4u8, 5], 0, stop)
+        let data = [0u8; 2]
+        let read = read_exact_until(r, mut data, 0, stop)
+        assert read.bytes == 2 && read.status is .Complete
+        assert data == [4u8, 5]
+    }
+}
+
+test "nonblocking exact read returns EOF after a partial transfer" {
+    provide { Native, std.Unsafe } {
+        let (r, w) = nonblocking_pipe()?
+        defer { let _ = try close(move r) }
+        let wrote = try write_all(w, [7u8])
+        close(move w)?
+        wrote?
+        let data = [0u8; 2]
+        let stop = std.sync.Atomic.new<bool>(false)
+        let result = read_exact_until(r, mut data, 0, stop)
+        assert result.bytes == 1 && result.status is .End
+    }
+}
+
+test "nonblocking write reports a closed peer without SIGPIPE" {
+    provide { Native, std.Unsafe, std.sys.SystemProcess } {
+        let (r, w) = nonblocking_pipe()?
+        defer { let _ = try close(move w) }
+        close(move r)?
+        let stop = std.sync.Atomic.new<bool>(false)
+        let result = write_all_until(w, [1u8], 0, stop)
+        assert result.bytes == 0 && result.status is .Failed { error: .Os { code: 32 } }
+    }
+}

@@ -1,0 +1,52 @@
+namespace brt_system
+
+@derive(Copy)
+pub struct CpuMask { pub bytes: [u8; 128] }
+
+shareable extern service Affinity {
+    fn get(pid: i32, size: u64, mut mask: std.os.SockValue) -> i32 fails { std.os.Errno } = "sched_getaffinity";
+    fn set(pid: i32, size: u64, mask: std.os.SockValue) -> i32 fails { std.os.Errno } = "sched_setaffinity";
+}
+
+pub fn allowed() -> CpuMask needs { Affinity } fails { std.sys.IoError } {
+    let mask = std.os.SockValue { bytes: [0u8; 128] }
+    let _ = Affinity.get(0, 128, mut mask) catch { e => fail std.sys.io_of(e.code, "sched_getaffinity") }
+    CpuMask { bytes: mask.bytes }
+}
+
+pub fn CpuMask.count(m: CpuMask) -> u64 {
+    let n = 0u64
+    for byte in m.bytes { n += std.u8.popcount(byte).to_u64() }
+    n
+}
+
+pub fn CpuMask.contains(m: CpuMask, cpu: u64) -> bool {
+    cpu < 1024 && (m.bytes[cpu / 8] & (1u8 << (cpu % 8).to_u8())) != 0
+}
+
+// The returned mask must be restored on this same OS thread.
+pub fn pin(cpu: u64) -> CpuMask needs { Affinity } fails { std.sys.IoError } {
+    let old = allowed()?
+    if !old.contains(cpu) { fail std.sys.io(.Denied, "CPU outside current affinity") }
+    let mask = std.os.SockValue { bytes: [0u8; 128] }
+    mask.bytes[cpu / 8] = 1u8 << (cpu % 8).to_u8()
+    let _ = Affinity.set(0, 128, mask) catch { e => fail std.sys.io_of(e.code, "sched_setaffinity") }
+    old
+}
+
+pub fn restore(old: CpuMask) needs { Affinity } fails { std.sys.IoError } {
+    let mask = std.os.SockValue { bytes: old.bytes }
+    let _ = Affinity.set(0, 128, mask) catch { e => fail std.sys.io_of(e.code, "restore affinity") }
+}
+
+// Run a synchronous, non-yielding callback while pinned. The callback must
+// not suspend or transfer execution to another OS thread.
+pub fn with_pin<T>(cpu: u64, body: || -> T from {}) -> T needs { Affinity } fails { std.sys.IoError } {
+    let old = pin(cpu)?
+    let active = true
+    defer { if active { let _ = (try restore(old)).ok() } }
+    let value = body()
+    restore(old)?
+    active = false
+    value
+}

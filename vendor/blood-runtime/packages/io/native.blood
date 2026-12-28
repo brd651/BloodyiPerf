@@ -1,0 +1,389 @@
+namespace brt_io
+
+extern service Native {
+    fn errno_ptr() -> u64 = "__errno_location"
+    fn read(fd: i32, @ptr mut data: [u8], n: u64) -> i64 = "read"
+    fn write(fd: i32, @ptr data: [u8], n: u64) -> i64 = "write"
+    fn pread(fd: i32, @ptr mut data: [u8], n: u64, offset: i64) -> i64 = "pread"
+    fn pwrite(fd: i32, @ptr data: [u8], n: u64, offset: i64) -> i64 = "pwrite"
+    fn close(fd: i32) -> i32 = "close"
+    fn poll(p: u64, count: u64, ms: i32) -> i32 = "poll"
+    fn memfd(name: std.ffi.CStr, flags: u32) -> i32 = "memfd_create"
+    fn pipe(p: u64, flags: i32) -> i32 = "pipe2"
+    fn pair(family: i32, kind: i32, proto: i32, p: u64) -> i32 = "socketpair"
+    fn sendmsg(fd: i32, p: u64, flags: i32) -> i64 = "sendmsg"
+    fn recvmsg(fd: i32, p: u64, flags: i32) -> i64 = "recvmsg"
+    fn sendmmsg(fd: i32, @ptr mut messages: [u8], count: u32, flags: i32) -> i32 = "sendmmsg"
+    fn recvmmsg(fd: i32, @ptr mut messages: [u8], count: u32, flags: i32, timeout: u64) -> i32 = "recvmmsg"
+    fn clear_headers(@ptr mut data: [u8], value: i32, size: u64) -> u64 = "memset"
+    fn setsockopt(fd: i32, level: i32, name: i32, @ptr value: [u32], size: u32) -> i32 = "setsockopt"
+    fn sendfile(dst: i32, src: i32, offset: u64, n: u64) -> i64 = "sendfile"
+    fn truncate(fd: i32, n: i64) -> i32 = "ftruncate"
+    fn alloc(n: u64, size: u64) -> u64 = "calloc"
+    fn free(p: u64) = "free"
+}
+pub enum Error {
+    Os { code: i32 },
+    Invalid,
+    End,
+    Timeout,
+    Cancelled,
+    Protocol,
+}
+priv fn error() -> Error needs { Native, std.Unsafe } {
+    Error.Os { code: std.ffi.Ptr.from_raw<i32>(Native.errno_ptr()).read() }
+}
+pub linear struct Handle { priv fd: i32 }
+pub fn adopt(fd: i32) -> Handle fails { Error } {
+    if fd < 0 { fail Error.Invalid }
+    Handle { fd }
+}
+pub fn raw(h: Handle) -> i32 { h.fd }
+pub fn close(move h: Handle) needs { Native, std.Unsafe } fails { Error } {
+    let Handle { fd } = move h
+    if Native.close(fd) < 0 { fail error() }
+}
+pub fn memory_file() -> Handle needs { Native, std.Unsafe } fails { Error } {
+    let fd = Native.memfd(c"brt-io", 1)
+    if fd < 0 { fail error() }
+    Handle { fd }
+}
+pub fn resize(h: Handle, size: u64) needs { Native, std.Unsafe } fails { Error } {
+    if size > 0x7fffffffffffffff { fail Error.Invalid }
+    if Native.truncate(h.fd, size.to_i64()) < 0 { fail error() }
+}
+pub fn read_at(h: Handle, offset: u64, mut data: [u8]) -> u64 needs { Native, std.Unsafe } fails { Error } {
+    if offset > 0x7fffffffffffffff { fail Error.Invalid }
+    loop {
+        let n = Native.pread(h.fd, mut data, data.len(), offset.to_i64())
+        if n >= 0 { return n.to_u64() }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    0
+}
+pub fn write_at(h: Handle, offset: u64, data: [u8]) -> u64 needs { Native, std.Unsafe } fails { Error } {
+    if offset > 0x7fffffffffffffff { fail Error.Invalid }
+    loop {
+        let n = Native.pwrite(h.fd, data, data.len(), offset.to_i64())
+        if n >= 0 { return n.to_u64() }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    0
+}
+pub fn read_exact_at(h: Handle, offset: u64, mut data: [u8]) needs { Native, std.Unsafe } fails { Error } {
+    if offset > 0x7fffffffffffffff || data.len() > 0x7fffffffffffffff - offset { fail Error.Invalid }
+    let done = 0u64
+    let size = data.len()
+    while done < size {
+        let n = read_at(h, offset + done, mut data[done..size])?
+        if n == 0 { fail Error.End }
+        done += n
+    }
+}
+pub fn write_all_at(h: Handle, offset: u64, data: [u8]) needs { Native, std.Unsafe } fails { Error } {
+    if offset > 0x7fffffffffffffff || data.len() > 0x7fffffffffffffff - offset { fail Error.Invalid }
+    let done = 0u64
+    let size = data.len()
+    while done < size {
+        let n = write_at(h, offset + done, data[done..data.len()])?
+        if n == 0 { fail Error.End }
+        done += n
+    }
+}
+pub fn pipe() -> (Handle, Handle) needs { Native, std.Unsafe } fails { Error } {
+    let p = Native.alloc(1, 8)
+    if p == 0 { fail Error.Os { code: 12 } }
+    defer Native.free(p)
+    if Native.pipe(p, 0x80000) < 0 { fail error() }
+    let words = std.ffi.Ptr.from_raw<i32>(p)
+    (Handle { fd: words.read_at(0) }, Handle { fd: words.read_at(1) })
+}
+pub fn socket_pair() -> (Handle, Handle) needs { Native, std.Unsafe } fails { Error } {
+    unix_pair(1)?
+}
+pub fn datagram_pair() -> (Handle, Handle) needs { Native, std.Unsafe } fails { Error } {
+    unix_pair(2)?
+}
+priv fn unix_pair(kind: i32) -> (Handle, Handle) needs { Native, std.Unsafe } fails { Error } {
+    let p = Native.alloc(1, 8)
+    if p == 0 { fail Error.Os { code: 12 } }
+    defer Native.free(p)
+    if Native.pair(1, kind | 0x80000, 0, p) < 0 { fail error() }
+    let words = std.ffi.Ptr.from_raw<i32>(p)
+    (Handle { fd: words.read_at(0) }, Handle { fd: words.read_at(1) })
+}
+
+pub fn read_some(h: Handle, mut data: [u8]) -> u64 needs { Native, std.Unsafe } fails { Error } {
+    loop {
+        let n = Native.read(h.fd, mut data, data.len())
+        if n >= 0 { return n.to_u64() }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    0
+}
+pub fn write_some(h: Handle, data: [u8]) -> u64 needs { Native, std.Unsafe } fails { Error } {
+    loop {
+        let n = Native.write(h.fd, data, data.len())
+        if n >= 0 { return n.to_u64() }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    0
+}
+pub fn write_all(h: Handle, data: [u8]) needs { Native, std.Unsafe } fails { Error } {
+    let done = 0u64
+    let size = data.len()
+    while done < size {
+        let n = write_some(h, data[done..size])?
+        if n == 0 { fail Error.End }
+        done += n
+    }
+}
+pub fn read_exact(h: Handle, mut data: [u8]) needs { Native, std.Unsafe } fails { Error } {
+    let done = 0u64
+    let size = data.len()
+    while done < size {
+        let n = read_some(h, mut data[done..size])?
+        if n == 0 { fail Error.End }
+        done += n
+    }
+}
+
+// Send one marker byte and one descriptor over a connected Unix stream.
+// Ownership of the sending descriptor remains with the caller.
+pub fn send_handle(socket: Handle, handle: Handle) needs { Native, std.Unsafe } fails { Error } {
+    let p = Native.alloc(1, 104)
+    if p == 0 { fail Error.Os { code: 12 } }
+    defer Native.free(p)
+    let w = std.ffi.MutPtr.from_raw<u64>(p)
+    w.write_at(2, p + 56)
+    w.write_at(3, 1)
+    w.write_at(4, p + 72)
+    w.write_at(5, 24)
+    w.write_at(7, p + 96)
+    w.write_at(8, 1)
+    w.write_at(9, 20)
+    w.write_at(10, 0x100000001)
+    std.ffi.MutPtr.from_raw<i32>(p + 88).write(handle.fd)
+    loop {
+        let n = Native.sendmsg(socket.fd, p, 0x4000)
+        if n == 1 { return }
+        if n >= 0 { fail Error.Protocol }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+}
+
+// Receives exactly one descriptor with close-on-exec. Reject and close
+// delivered descriptors on malformed or truncated messages.
+pub fn receive_handle(socket: Handle) -> Handle needs { Native, std.Unsafe } fails { Error } {
+    let p = Native.alloc(1, 104)
+    if p == 0 { fail Error.Os { code: 12 } }
+    defer Native.free(p)
+    let w = std.ffi.MutPtr.from_raw<u64>(p)
+    w.write_at(2, p + 56)
+    w.write_at(3, 1)
+    w.write_at(4, p + 72)
+    w.write_at(5, 24)
+    w.write_at(7, p + 96)
+    w.write_at(8, 1)
+    let n = 0i64
+    loop {
+        n = Native.recvmsg(socket.fd, p, 0x40000000)
+        if n >= 0 { break }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    let size = w.read_at(5)
+    let len = w.read_at(9)
+    let rights = w.read_at(10) == 0x100000001
+    let fds = std.ffi.Ptr.from_raw<i32>(p + 88)
+    if size < 20 || len < 20 || !rights { if n == 0 { fail Error.End }; fail Error.Protocol }
+    let first = fds.read()
+    if len >= 24 && size >= 24 { let _ = Native.close(fds.read_at(1)) }
+    if n != 1 || len != 20 || (w.read_at(6) & 0x28) != 0 {
+        let _ = Native.close(first)
+        fail Error.Protocol
+    }
+    Handle { fd: first }
+}
+
+// Deadline uses std.perf.now_ns(); zero means no deadline. Poll in bounded
+// intervals so a caller can request cancellation without owning a wake fd.
+pub fn wait_ready(h: Handle, events: i32, deadline: u64, cancelled: std.sync.Atomic<bool>) -> i32
+    needs { Native, std.Unsafe } fails { Error } {
+    if events <= 0 || events > 0x7fff { fail Error.Invalid }
+    let p = Native.alloc(1, 8)
+    if p == 0 { fail Error.Os { code: 12 } }
+    defer Native.free(p)
+    let fd = std.ffi.MutPtr.from_raw<i32>(p)
+    fd.write(h.fd)
+    let flags = std.ffi.MutPtr.from_raw<i16>(p + 4)
+    flags.write((events & 0x7fff).to_i16())
+    loop {
+        if cancelled.load(.Acquire) { fail Error.Cancelled }
+        let now = std.perf.now_ns()
+        if deadline != 0 && now >= deadline { fail Error.Timeout }
+        let ms = 50u64
+        if deadline != 0 && deadline - now < 50000000 {
+            ms = (deadline - now + 999999) / 1000000
+        }
+        let n = Native.poll(p, 1, ms.to_i32())
+        if n > 0 { return std.ffi.Ptr.from_raw<u16>(p + 6).read().to_i32() }
+        if n < 0 {
+            let e = error()
+            if e is .Os { code: 4 } { continue }
+            fail e
+        }
+    }
+    0
+}
+
+// One Linux sendfile operation. The offset is explicit and the source file's
+// position is unchanged. A short result is normal.
+pub fn send_file_some(dst: Handle, src: Handle, offset: u64, count: u64) -> u64
+    needs { Native, std.Unsafe } fails { Error } {
+    if offset > 0x7fffffffffffffff || count > 0x7fffffffffffffff - offset { fail Error.Invalid }
+    let p = Native.alloc(1, 8)
+    if p == 0 { fail Error.Os { code: 12 } }
+    defer Native.free(p)
+    let pos = std.ffi.MutPtr.from_raw<u64>(p)
+    pos.write(offset)
+    loop {
+        let n = Native.sendfile(dst.fd, src.fd, p, count)
+        if n >= 0 { return n.to_u64() }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    0
+}
+
+// Copy to a regular file at an explicit destination offset. This also
+// provides a portable fallback for unsupported sendfile destinations.
+pub fn copy_at(dst: Handle, dst_offset: u64, src: Handle, src_offset: u64, count: u64) -> u64
+    needs { Native, std.Unsafe } fails { Error } {
+    if src_offset > 0x7fffffffffffffff || dst_offset > 0x7fffffffffffffff ||
+       count > 0x7fffffffffffffff - src_offset || count > 0x7fffffffffffffff - dst_offset { fail Error.Invalid }
+    let done = 0u64
+    let buf = [0u8; 65536]
+    while done < count {
+        let size = std.num.min(count - done, 65536)
+        let n = read_at(src, src_offset + done, mut buf[0..size])?
+        if n == 0 { return done }
+        write_all_at(dst, dst_offset + done, buf[0..n])?
+        done += n
+    }
+    done
+}
+
+// A single progress step to a stream. Unsupported sendfile destinations
+// fall back to a positioned read and a single write. The caller advances
+// offset by the returned count and controls SIGPIPE disposition.
+pub fn transfer_step(dst: Handle, src: Handle, offset: u64, count: u64) -> u64
+    needs { Native, std.Unsafe } fails { Error } {
+    if count == 0 { return 0 }
+    let n = try send_file_some(dst, src, offset, count)
+    match n {
+        .Ok(amount) => amount,
+        .Err(e) => {
+            if e is .Os { code: 22 } || e is .Os { code: 38 } || e is .Os { code: 95 } {
+                let buf = [0u8; 65536]
+                let size = std.num.min(count, 65536)
+                let got = read_at(src, offset, mut buf[0..size])?
+                if got == 0 { return 0 }
+                return write_some(dst, buf[0..got])?
+            }
+            fail e
+        },
+    }
+}
+
+
+// Explicit process-wide SIGPIPE guard around a batch of writes. Concurrent
+// guards are coordinated by Blood. Keep the guard lifetime short.
+pub fn write_all_guarded(h: Handle, data: [u8]) needs { Native, std.Unsafe, std.sys.Process } fails { Error } {
+    let guard = std.sys.ignore_sigpipe_scoped() catch { e => fail Error.Os { code: e.code } }
+    defer std.sys.SigpipeGuard.restore(move guard)
+    write_all(h, data)?
+}
+
+pub fn transfer_step_guarded(dst: Handle, src: Handle, offset: u64, count: u64) -> u64
+    needs { Native, std.Unsafe, std.sys.Process } fails { Error } {
+    let guard = std.sys.ignore_sigpipe_scoped() catch { e => fail Error.Os { code: e.code } }
+    defer std.sys.SigpipeGuard.restore(move guard)
+    transfer_step(dst, src, offset, count)?
+}
+
+// Results retain progress even when the next operation fails.
+pub enum TransferStatus {
+    Complete,
+    End,
+    Failed { error: Error },
+}
+pub struct Transfer {
+    pub bytes: u64,
+    pub status: TransferStatus,
+}
+
+// Creates a nonblocking pipe for deadline-aware transfers.
+pub fn nonblocking_pipe() -> (Handle, Handle) needs { Native, std.Unsafe } fails { Error } {
+    let p = Native.alloc(1, 8)
+    if p == 0 { fail Error.Os { code: 12 } }
+    defer Native.free(p)
+    if Native.pipe(p, 0x80800) < 0 { fail error() }
+    let words = std.ffi.Ptr.from_raw<i32>(p)
+    (Handle { fd: words.read_at(0) }, Handle { fd: words.read_at(1) })
+}
+
+pub fn read_exact_until(h: Handle, mut data: [u8], deadline: u64, cancelled: std.sync.Atomic<bool>) -> Transfer
+    needs { Native, std.Unsafe } {
+    let done = 0u64
+    let size = data.len()
+    while done < size {
+        match try wait_ready(h, 1, deadline, cancelled) {
+            .Err(e) => return Transfer { bytes: done, status: .Failed { error: e } },
+            .Ok(_) => (),
+        }
+        match try read_some(h, mut data[done..size]) {
+            .Ok(0) => return Transfer { bytes: done, status: .End },
+            .Ok(n) => { done += n },
+            .Err(.Os { code: 11 }) => (),
+            .Err(e) => return Transfer { bytes: done, status: .Failed { error: e } },
+        }
+    }
+    Transfer { bytes: done, status: .Complete }
+}
+
+pub fn write_all_until(h: Handle, data: [u8], deadline: u64, cancelled: std.sync.Atomic<bool>) -> Transfer
+    needs { Native, std.Unsafe, std.sys.Process } {
+    let size = data.len()
+    if size == 0 { return Transfer { bytes: 0, status: .Complete } }
+    let guard = std.sys.ignore_sigpipe_scoped() catch { e =>
+        return Transfer { bytes: 0, status: .Failed { error: Error.Os { code: e.code } } }
+    }
+    defer std.sys.SigpipeGuard.restore(move guard)
+    let done = 0u64
+    while done < size {
+        match try wait_ready(h, 4, deadline, cancelled) {
+            .Err(e) => return Transfer { bytes: done, status: .Failed { error: e } },
+            .Ok(_) => (),
+        }
+        match try write_some(h, data[done..size]) {
+            .Ok(0) => return Transfer { bytes: done, status: .End },
+            .Ok(n) => { done += n },
+            .Err(.Os { code: 11 }) => (),
+            .Err(e) => return Transfer { bytes: done, status: .Failed { error: e } },
+        }
+    }
+    Transfer { bytes: done, status: .Complete }
+}

@@ -1,0 +1,96 @@
+namespace brt_io
+
+priv fn keep_bytes(b: std.bytes.Bytes) {}
+
+// Owned contiguous storage keeps iovec targets stable through each syscall.
+pub struct Segments {
+    priv data: std.bytes.Bytes,
+    priv lengths: Vec<u64>,
+    priv width: u64,
+    priv headers: std.bytes.Bytes,
+}
+
+pub fn Segments.new(slots: u64, width: u64) -> Segments fails { Error } {
+    if slots == 0 || slots > 1024 || width == 0 || width > 65535 { fail Error.Invalid }
+    let lengths: Vec<u64> = []
+    lengths.reserve(slots)
+    Segments { data: std.bytes.Bytes.zeroed(slots * width), lengths, width, headers: std.bytes.Bytes.zeroed(56 + slots * 16) }
+}
+pub fn Segments.clear(mut s: Segments) { s.lengths.clear() }
+pub fn Segments.push(mut s: Segments, data: [u8]) fails { Error } {
+    let i = s.lengths.len()
+    if i >= s.data.len() / s.width || data.len() > s.width { fail Error.Invalid }
+    s.data.copy_from_slice(i * s.width, data, 0, data.len())
+    s.lengths.push(data.len())
+}
+pub fn Segments.len(s: Segments) -> u64 { s.lengths.len() }
+pub fn Segments.part(s: Segments, index: u64) -> [u8] from { s } fails { Error } {
+    if index >= s.len() { fail Error.Invalid }
+    let start = index * s.width
+    s.data.view_of()[start..start + s.lengths[index]]
+}
+
+/// Send the segments as one datagram on a connected socket.
+pub fn send_segments(socket: Handle, mut s: Segments) -> u64 needs { Native, std.Unsafe } fails { Error } {
+    if s.len() == 0 { fail Error.Invalid }
+    defer keep_bytes(s.data)
+    defer keep_bytes(s.headers)
+    let headers = s.headers.slice_mut(0, s.headers.len())
+    let p = Native.clear_headers(mut headers, 0, 56)
+    let w = std.ffi.MutPtr.from_raw<u64>(p)
+    let buf = s.data.slice_mut(0, s.data.len())
+    let addr = Native.clear_headers(mut buf, 0, 0)
+    w.write_at(2, p+56)
+    w.write_at(3, s.len())
+    let iov = std.ffi.MutPtr.from_raw<u64>(p+56)
+    for i in 0..s.len() {
+        iov.write_at(i*2, addr+i*s.width)
+        iov.write_at(i*2+1, s.lengths[i])
+    }
+    loop {
+        let n = Native.sendmsg(socket.fd,p,0x4000)
+        if n >= 0 { return n.to_u64() }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    0
+}
+
+/// Receive one connected datagram into fixed segment slots. Returns the
+/// copied length and Linux msg_flags, including MSG_TRUNC.
+pub fn receive_segments(socket: Handle, mut s: Segments) -> (u64, i32)
+    needs { Native, std.Unsafe } fails { Error } {
+    let count = s.data.len() / s.width
+    defer keep_bytes(s.data)
+    defer keep_bytes(s.headers)
+    let headers = s.headers.slice_mut(0, s.headers.len())
+    let p = Native.clear_headers(mut headers, 0, 56)
+    let buf = s.data.slice_mut(0,s.data.len())
+    let addr = Native.clear_headers(mut buf,0,0)
+    let w = std.ffi.MutPtr.from_raw<u64>(p)
+    w.write_at(2,p+56)
+    w.write_at(3,count)
+    let iov = std.ffi.MutPtr.from_raw<u64>(p+56)
+    for i in 0..count {
+        iov.write_at(i*2,addr+i*s.width)
+        iov.write_at(i*2+1,s.width)
+    }
+    s.clear()
+    loop {
+        let n = Native.recvmsg(socket.fd,p,0x40)
+        if n >= 0 {
+            let size = n.to_u64()
+            for i in 0..count {
+                if i*s.width >= size { break }
+                s.lengths.push(std.num.min(s.width,size-i*s.width))
+            }
+            let flags = std.ffi.Ptr.from_raw<i32>(p+48).read()
+            return (size, flags)
+        }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    (0,0)
+}

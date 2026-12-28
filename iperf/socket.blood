@@ -6,12 +6,31 @@ priv struct TcpInfoBuffer {
     bytes: [u8; 232],
 }
 
-// Linux socket operations that need a string option or flags. The standard
-// library's integer option and buffered receive interfaces cover other cases.
+// Platform calls outside the portable integer options and buffered I/O APIs.
 shareable extern service SocketFlags {
+    // Winsock uses pointer-sized SOCKET values.
+    fn local(sock: u64, mut addr: std.os.SockAddrIn, mut len: std.os.SockLen) -> i32 = "getsockname";
+    fn peer(sock: u64, mut addr: std.os.SockAddrIn, mut len: std.os.SockLen) -> i32 = "getpeername";
+    fn win_tcp_info(sock: u64, code: u32, mut version: u32, input: u32, mut out: std.os.SockValue,
+        size: u32, mut returned: u32, overlapped: u64, callback: u64) -> i32 = "WSAIoctl";
+    fn process() -> u64 = "GetCurrentProcess";
+    fn times(process: u64, mut created: u64, mut exited: u64, mut kernel: u64, mut user: u64) -> i32 = "GetProcessTimes";
+    fn win_current_thread() -> u64 = "GetCurrentThread";
+    fn win_process_mask(process: u64, mut process_mask: u64, mut system_mask: u64) -> i32 = "GetProcessAffinityMask";
+    fn win_thread_mask(thread: u64, mask: u64) -> u64 = "SetThreadAffinityMask";
+    fn win_tcp_stats(@ptr mut data: [u8], family: u32) -> u32 = "GetTcpStatisticsEx";
+    fn ip_table(@ptr mut data: [u8], mut size: u32, order: i32) -> u32 = "GetIpAddrTable";
+    fn if_table(@ptr mut data: [u8], mut size: u32, order: i32) -> u32 = "GetIfTable";
+    fn if_entry(@ptr mut row: [u8]) -> u32 = "GetIfEntry2";
+    fn icmp_open() -> u64 = "IcmpCreateFile";
+    fn icmp6_open() -> u64 = "Icmp6CreateFile";
+    fn icmp_close(handle: u64) -> i32 = "IcmpCloseHandle";
+    fn icmp4_send(handle: u64, event: u64, apc: u64, context: u64, source: u32, dest: u32,
+        @ptr request: [u8], size: u16, mut options: WinIpOptions, @ptr mut reply: [u8], capacity: u32, timeout: u32) -> u32 = "IcmpSendEcho2Ex";
+    fn icmp6_send(handle: u64, event: u64, apc: u64, context: u64, mut source: WinSock6, mut dest: WinSock6,
+        @ptr request: [u8], size: u16, mut options: WinIpOptions, @ptr mut reply: [u8], capacity: u32, timeout: u32) -> u32 = "Icmp6SendEcho2";
+    // Linux uses integer file descriptors.
     fn redirect(source: i32, target: i32) -> i32 fails { std.os.Errno } = "dup2";
-    fn affinity_get(pid: i32, bytes: u64, mut mask: std.os.SockValue) -> i32 fails { std.os.Errno } = "sched_getaffinity";
-    fn affinity_set(pid: i32, bytes: u64, mask: std.os.SockValue) -> i32 fails { std.os.Errno } = "sched_setaffinity";
     fn send_file_part(socket: i32, file: i32, mut offset: i64, count: u64) -> i64 fails { std.os.Errno } = "sendfile";
     fn tcp_stats(fd: i32, level: i32, name: i32, mut info: TcpInfoBuffer, mut len: std.os.SockLen) -> i32 fails { std.os.Errno } = "getsockopt";
     fn memory_file(name: std.ffi.CStr, flags: u32) -> i32 fails { std.os.Errno } = "memfd_create";
@@ -23,6 +42,7 @@ shareable extern service SocketFlags {
 }
 
 priv fn text_option(fd: std.os.Fd, level: i32, name: i32, value: str) needs { SocketFlags } fails { std.sys.IoError } {
+    if std.os.target() is .Windows { fail std.sys.io(.Invalid, "Linux socket option unavailable on Windows") }
     if value.len() > 15 { fail std.sys.io(.Invalid, "socket option") }
     let data = std.os.SockValue { bytes: [0u8; 128] }
     for i in 0..value.len() {
@@ -35,6 +55,7 @@ priv fn text_option(fd: std.os.Fd, level: i32, name: i32, value: str) needs { So
 }
 
 priv fn congestion_used(fd: std.os.Fd) -> str needs { std.os.Libc } {
+    if std.os.target() is .Windows { return "" }
     let value = std.os.SockValue { bytes: [0u8; 128] }
     let len = std.os.SockLen { len: 16 }
     let rc = std.os.Libc.getsockopt(fd.borrow().raw_fd(), std.os.IPPROTO_TCP, 13, mut value, mut len) ?? -1
@@ -54,6 +75,7 @@ priv fn discard_tcp(fd: std.os.Fd, buf: std.bytes.Bytes) -> u64 needs { SocketFl
 }
 
 priv fn discard_bytes(fd: std.os.Fd, buf: [u8]) -> u64 needs { SocketFlags } fails { std.sys.IoError } {
+    if std.os.target() is .Windows { fail std.sys.io(.Invalid, "TCP MSG_TRUNC unavailable on Windows") }
     // Linux TCP MSG_TRUNC consumes bytes without copying the payload.
     let n = SocketFlags.discard(fd.borrow().raw_fd(), buf, 32) catch {
         e => fail std.sys.io_of(e.code, "TCP MSG_TRUNC")
@@ -61,12 +83,21 @@ priv fn discard_bytes(fd: std.os.Fd, buf: [u8]) -> u64 needs { SocketFlags } fai
     n.to_u64()
 }
 
+// A mapped address would still send IPv4 packets despite an explicit -6.
+priv fn matches_family(addr: std.sys.SocketAddr, family: u64) -> bool {
+    if family == 0 { return true }
+    match addr.ip() {
+        .V4(_) => family == 4,
+        .V6(ip) => family == 6 && !(ip.hi == 0 && (ip.lo >> 32) == 0xffff),
+    }
+}
+
 priv fn resolve_ip(host: str, port: u64, family: u64) -> std.sys.SocketAddr
     needs { std.sys.Dns } fails { std.sys.IoError } {
     let hosts = std.sys.Dns.resolve(host) catch { _ => fail std.sys.io(.NotFound, host) }
     for ip in hosts {
         let addr = std.sys.SocketAddr.parse_ip(ip, port.to_u16()) catch { std.Malformed { .. } => continue }
-        if family == 0 || (family == 4 && addr.is_v4()) || (family == 6 && addr.is_v6()) { return addr }
+        if matches_family(addr, family) { return addr }
     }
     fail std.sys.io(.Invalid, "address family for $host")
 }
@@ -78,11 +109,23 @@ priv fn server_address(c: Config) -> std.sys.SocketAddr
     else { std.sys.SocketAddr.unspecified(c.port.to_u16()) }
 }
 
-priv fn peer_ip(fd: std.os.Fd) -> std.sys.IpAddr needs { std.os.Libc } fails { std.sys.IoError } {
+// Only an explicit IPv6 selection overrides the host's dual-stack policy.
+priv fn listen_options(c: Config, addr: std.sys.SocketAddr, backlog: i32) -> std.sys.ListenOptions {
+    std.sys.ListenOptions { backlog, v6_only: if c.family == 6 && addr.is_v6() { .Some(true) } else { .None } }
+}
+
+// UDP and special transports bind their own sockets outside Net.listen.
+priv fn restrict_listener(fd: std.os.Fd, addr: std.sys.SocketAddr, family: u64)
+    needs { std.os.Libc } fails { std.sys.IoError } {
+    if family == 6 && addr.is_v6() { option(fd, std.os.IPPROTO_IPV6, std.os.IPV6_V6ONLY, 1)? }
+}
+
+priv fn peer_ip(fd: std.os.Fd) -> std.sys.IpAddr needs { SocketFlags, std.os.Libc } fails { std.sys.IoError } {
     socket_address(fd, true)?.ip()
 }
 
-priv fn socket_address(fd: std.os.Fd, remote: bool) -> std.sys.SocketAddr needs { std.os.Libc } fails { std.sys.IoError } {
+priv fn socket_address(fd: std.os.Fd, remote: bool) -> std.sys.SocketAddr needs { SocketFlags, std.os.Libc } fails { std.sys.IoError } {
+    if std.os.target() is .Windows { return windows_address(fd, remote)? }
     let addr = std.os.sockaddr_in(0, 0)
     let len = std.os.SockLen { len: 128 }
     try {
@@ -116,21 +159,26 @@ priv fn configure_socket(fd: std.os.Fd, p: Parameters, v6: bool)
         if p.MSS > 0 { option(fd, 132, 13, p.MSS)? }
     }
     if !p.classes.is_empty() {
-        if v6 { option(fd, 41, 66, 1)? } else { option(fd, 0, 13, 1)? }
+        if v6 { option(fd, std.os.IPPROTO_IPV6, 66, 1)? } else { option(fd, 0, 13, 1)? }
     }
     if p.TOS > 0 {
-        if v6 { option(fd, 41, 67, p.TOS)? } else { option(fd, 0, 1, p.TOS)? }
+        if v6 { option(fd, std.os.IPPROTO_IPV6, 67, p.TOS)? } else { option(fd, 0, 1, p.TOS)? }
     }
     if p.fqrate > 0 { option(fd, std.os.SOL_SOCKET, 47, p.fqrate / 8)? }
     if p.dont_fragment == 1 {
         if p.tcp { fail std.sys.io(.Invalid, "--dont-fragment requires UDP") }
-        if v6 { option(fd, 41, 23, 2)? } else { option(fd, 0, 10, 2)? }
+        if std.os.target() is .Windows { option(fd, if v6 { std.os.IPPROTO_IPV6 } else { 0 }, 14, 1)? }
+        else if v6 { option(fd, std.os.IPPROTO_IPV6, 23, 2)? } else { option(fd, 0, 10, 2)? }
     }
 }
 
 // Linux appends fields to struct tcp_info. Use only the returned prefix,
 // leaving unavailable counters at -1, even on kernels without DSACK stats.
 priv fn tcp_info(fd: std.os.Fd, sender: bool, mut sample: Sample) needs { SocketFlags } {
+    if std.os.target() is .Windows {
+        if sender { windows_tcp_info(fd, mut sample) }
+        return
+    }
     if !std.os.linux() { return }
     let info = TcpInfoBuffer { bytes: [0u8; 232] }
     let len = std.os.SockLen { len: 232 }
@@ -178,12 +226,21 @@ priv fn local_bulk(p: Parameters) -> bool {
 // TCP_MAXSEG is negotiated at connect time. Allow for the padded TCP
 // timestamp option if it was negotiated on the control connection.
 priv fn local_maxseg(ctrl: std.os.Fd) -> u64 needs { std.os.Libc } {
+    if std.os.target() is .Windows { return 0 }
     let info = std.os.SockValue { bytes: [0u8; 128] }
     let len = std.os.SockLen { len: 128 }
     let rc = std.os.Libc.getsockopt(ctrl.borrow().raw_fd(), std.os.IPPROTO_TCP, std.os.TCP_INFO,
         mut info, mut len) ?? -1
     if rc < 0 || len.len < 6 { return 0 }
     if (info.bytes[5] & 1) != 0 { LOCAL_SEGMENT + 12 } else { LOCAL_SEGMENT }
+}
+
+priv fn connect_pending(code: i32) -> bool {
+    code == std.os.EINPROGRESS || (std.os.target() is .Windows && code == std.os.EAGAIN)
+}
+
+priv fn tcp_mss(ctrl: std.os.Fd) -> i32 needs { std.os.Libc } {
+    std.os.get_option(ctrl, std.os.IPPROTO_TCP, if std.os.target() is .Windows { 4 } else { 2 }) ?? 0
 }
 
 priv fn open_connection(c: Config, addr: std.sys.SocketAddr, udp: bool, port: u64, data: bool, maxseg: u64) -> std.os.Fd from {}
@@ -218,7 +275,7 @@ priv fn open_connection(c: Config, addr: std.sys.SocketAddr, udp: bool, port: u6
         std.sys.Net.set_nonblocking(fd, true)?
         start_connect(fd, addr, label) catch {
             e => {
-                if e.code != std.os.EINPROGRESS { fail std.sys.io_of(e.code, "stream connect or flow label") }
+                if !connect_pending(e.code) { fail std.sys.io_of(e.code, "stream connect or flow label") }
                 let poll = std.sys.Poll.open()?
                 defer std.sys.Poll.close(mut poll)?
                 register(fd, mut poll, 1, true)?
@@ -237,11 +294,12 @@ priv fn open_connection(c: Config, addr: std.sys.SocketAddr, udp: bool, port: u6
     fd
 }
 
-priv fn udp_listen(addr: std.sys.SocketAddr) -> std.os.Fd from {}
+priv fn udp_listen(addr: std.sys.SocketAddr, family: u64) -> std.os.Fd from {}
     needs { std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
     let fd = std.sys.Net.socket(addr.family(), .Datagram)?
     errdefer std.sys.Net.close_quiet(move fd)
-    option(fd, std.os.SOL_SOCKET, std.os.SO_REUSEADDR, 1)?
+    restrict_listener(fd, addr, family)?
+    if !(std.os.target() is .Windows) { option(fd, std.os.SOL_SOCKET, std.os.SO_REUSEADDR, 1)? }
     std.sys.Net.bind(fd, addr)?
     fd
 }

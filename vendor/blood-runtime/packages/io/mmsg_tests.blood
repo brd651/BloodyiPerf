@@ -1,0 +1,156 @@
+namespace brt_io
+
+test "mmsg sends one ordered batch including an empty datagram" {
+    provide { Native, std.Unsafe } {
+        let (a, b) = datagram_pair()?
+        defer { let _ = try close(move a) }
+        defer { let _ = try close(move b) }
+        let tx = MessageBatch.new(3, 16)?
+        let rx = MessageBatch.new(5, 16)?
+        tx.push(b"first", .None)?
+        tx.push(b"", .None)?
+        tx.push(b"end", .None)?
+        assert sendmmsg(a, mut tx, 0, 0)? == 3
+        assert tx.info(0)?.len == 5 && tx.info(1)?.len == 0 && tx.info(2)?.len == 3
+        assert recvmmsg(b, mut rx, MSG_WAITFORONE)? == 3
+        assert rx.capacity() == 5 && rx.len() == 3
+        assert std.bytes.eq(rx.payload(0)?, b"first")
+        assert rx.payload(1)?.len() == 0 && rx.info(1)?.flags == 0
+        assert std.bytes.eq(rx.payload(2)?, b"end")
+        assert rx.info(0)?.peer.is_none()
+        assert (try rx.info(3)).is_err() && (try rx.payload(3)).is_err()
+        match try recvmmsg(b, mut rx, MSG_DONTWAIT) {
+            .Err(.Os { code: 11 }) => (),
+            _ => assert false,
+        }
+        assert rx.len() == 0 && (try rx.payload(0)).is_err()
+    }
+}
+
+test "mmsg returns a completed prefix when a later destination is invalid" {
+    provide { Native, std.Unsafe } {
+        let (a, b) = datagram_pair()?
+        defer { let _ = try close(move a) }
+        defer { let _ = try close(move b) }
+        let tx = MessageBatch.new(3, 8)?
+        let rx = MessageBatch.new(3, 8)?
+        tx.push(b"one", .None)?
+        // A Unix socket cannot use an Internet address for its destination.
+        tx.push(b"bad", .Some(std.sys.SocketAddr.localhost(1)))?
+        tx.push(b"three", .None)?
+        let done = sendmmsg(a, mut tx, 0, MSG_DONTWAIT)?
+        assert done == 1
+        assert (try sendmmsg(a, mut tx, done, MSG_DONTWAIT)).is_err()
+        assert sendmmsg(a, mut tx, done + 1, MSG_DONTWAIT)? == 1
+        assert sendmmsg(a, mut tx, 3, 0)? == 0
+        assert recvmmsg(b, mut rx, MSG_DONTWAIT)? == 2
+        assert std.bytes.eq(rx.payload(0)?, b"one")
+        assert std.bytes.eq(rx.payload(1)?, b"three")
+    }
+}
+
+test "mmsg reports truncation without exposing adjacent or stale bytes" {
+    provide { Native, std.Unsafe } {
+        let (a, b) = datagram_pair()?
+        defer { let _ = try close(move a) }
+        defer { let _ = try close(move b) }
+        let tx = MessageBatch.new(2, 8)?
+        let rx = MessageBatch.new(2, 3)?
+        tx.push(b"abcdef", .None)?
+        tx.push(b"xyz", .None)?
+        assert sendmmsg(a, mut tx, 0, 0)? == 2
+        assert recvmmsg(b, mut rx, MSG_DONTWAIT | MSG_TRUNC)? == 2
+        assert (rx.info(0)?.flags & MSG_TRUNC) != 0 && rx.info(0)?.len == 6
+        assert std.bytes.eq(rx.payload(0)?, b"abc")
+        assert rx.info(1)?.flags == 0 && std.bytes.eq(rx.payload(1)?, b"xyz")
+        assert (try sendmmsg(b, mut rx, 0, 0)).is_err()
+        assert sendmmsg(a, mut tx, 0, 0)? == 2
+        assert recvmmsg(b, mut rx, MSG_DONTWAIT)? == 2
+        assert (rx.info(0)?.flags & MSG_TRUNC) != 0 && rx.info(0)?.len == 3
+        tx.clear()
+        tx.push(b"z", .None)?
+        assert sendmmsg(a, mut tx, 0, 0)? == 1
+        assert recvmmsg(b, mut rx, MSG_DONTWAIT)? == 1
+        assert rx.info(0)?.flags == 0 && std.bytes.eq(rx.payload(0)?, b"z")
+        assert (try rx.payload(1)).is_err()
+    }
+}
+
+test "mmsg validates bounds flags and empty sends before calling the kernel" {
+    provide { Native, std.Unsafe } {
+        assert (try MessageBatch.new(0, 1)).is_err()
+        assert (try MessageBatch.new(1025, 1)).is_err()
+        assert (try MessageBatch.new(1, 0)).is_err()
+        assert (try MessageBatch.new(1, std.u64.MAX)).is_err()
+        let largest = MessageBatch.new(1024, 1)?
+        assert largest.capacity() == 1024
+        let file = memory_file()?
+        defer { let _ = try close(move file) }
+        let tx = MessageBatch.new(1, 2)?
+        assert sendmmsg(file, mut tx, 0, 0)? == 0
+        assert (try sendmmsg(file, mut tx, 1, 0)).is_err()
+        assert (try tx.push(b"abc", .None)).is_err()
+        tx.push(b"ok", .None)?
+        assert (try tx.push(b"", .None)).is_err()
+        assert (try sendmmsg(file, mut tx, 0, 0x4000000)).is_err()
+        assert (try recvmmsg(file, mut tx, -1)).is_err()
+        match try sendmmsg(file, mut tx, 0, MSG_DONTWAIT) {
+            .Err(.Os { code: 88 }) => (),
+            _ => assert false,
+        }
+        match try recvmmsg(file, mut tx, MSG_DONTWAIT) {
+            .Err(.Os { code: 88 }) => (),
+            _ => assert false,
+        }
+        assert tx.len() == 0
+    }
+}
+
+test "mmsg deadline cancellation and short drain on a blocking socket" {
+    provide { Native, std.Unsafe } {
+        let (a, b) = datagram_pair()?
+        defer { let _ = try close(move a) }
+        defer { let _ = try close(move b) }
+        let rx = MessageBatch.new(4, 8)?
+        let stop = std.sync.Atomic.new<bool>(true)
+        match try recvmmsg_until(b, mut rx, 0, stop) {
+            .Err(.Cancelled) => (),
+            _ => assert false,
+        }
+        stop.store(false, .Release)
+        match try recvmmsg_until(b, mut rx, std.perf.now_ns() + 2000000, stop) {
+            .Err(.Timeout) => (),
+            _ => assert false,
+        }
+        assert write_some(a, b"ready")? == 5
+        assert recvmmsg_until(b, mut rx, std.perf.now_ns() + 1000000000, stop)? == 1
+        assert std.bytes.eq(rx.payload(0)?, b"ready")
+    }
+}
+
+test "mmsg drains 1024 slots in order across nonblocking short sends" {
+    provide { Native, std.Unsafe } {
+        let (a, b) = datagram_pair()?
+        defer { let _ = try close(move a) }
+        defer { let _ = try close(move b) }
+        let tx = MessageBatch.new(1024, 2)?
+        let rx = MessageBatch.new(1024, 2)?
+        for i in 0u64..1024u64 {
+            tx.push([(i >> 8).to_u8(), (i & 255).to_u8()], .None)?
+        }
+        let first = 0u64
+        while first < tx.len() {
+            let sent = sendmmsg(a, mut tx, first, MSG_DONTWAIT)?
+            assert sent > 0 && sent <= tx.len() - first
+            let received = recvmmsg(b, mut rx, MSG_DONTWAIT)?
+            assert received == sent
+            for i in 0..received {
+                let data = rx.payload(i)?
+                assert data.len() == 2
+                assert data[0].to_u64() * 256 + data[1].to_u64() == first + i
+            }
+            first += sent
+        }
+        assert first == 1024
+    }
+}

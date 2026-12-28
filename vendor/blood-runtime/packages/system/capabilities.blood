@@ -1,0 +1,23 @@
+namespace brt_system
+
+@derive(Copy, std.Eq)
+pub enum Availability { Available, Unavailable, Denied, Unknown }
+
+pub fn Availability.label(s: Availability) -> str {
+    match s {
+        .Available => "available", .Unavailable => "unavailable",
+        .Denied => "denied", .Unknown => "unknown",
+    }
+}
+
+// Skip the live provider entirely where startup probes are inappropriate.
+pub fn availability(snapshot: Option<std.sys.CapSnapshot>, feature: std.sys.Cap) -> Availability {
+    let observed = snapshot ?? return .Unknown
+    match observed.get(feature) {
+        .Yes => .Available, .No => .Unavailable, .Denied => .Denied,
+    }
+}
+
+pub fn probe() -> std.sys.CapSnapshot needs { std.sys.Caps } {
+    std.sys.caps_snapshot()
+}

@@ -1,0 +1,886 @@
+{
+ "feature": "Worker activity",
+ "version": "BloodyiPerf 2.2.0",
+ "axis": "TCP workload",
+ "protocol": "TCP",
+ "target": "WSL2 · IPv4 loopback · 24 logical CPUs",
+ "started": "2026-12-28",
+ "notes": [
+  "Each TCP socket must carry bytes at both endpoints. Each duplex stream count opens twice as many data sockets.",
+  "Pool slots are capacity. Active workers own the data sockets. Above 128 streams both directions share a team sized from the allowed CPU mask.",
+  "Both 2.2.0 sessions used the same binaries. The first shared WSL2 with other builds. Only 2.2.0 was rerun. Earlier versions are archived."
+ ],
+ "rows": [
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 1",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 1.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 24.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 1.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 38.591317
+    },
+    {
+     "name": "CPU cores",
+     "value": 1.543601
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.824219
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 24.96864
+    },
+    {
+     "name": "Retransmits",
+     "value": 11.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 42.289874
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 38.442134
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 34.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 38.591317
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 11.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 4",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 4.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 24.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 4.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 144.108377
+    },
+    {
+     "name": "CPU cores",
+     "value": 5.832254
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 9.410156
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 25.01645
+    },
+    {
+     "name": "Retransmits",
+     "value": 32.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 151.557687
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 2.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 141.098411
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 32.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 144.108377
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 62.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 8",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 8.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 24.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 8.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 244.489284
+    },
+    {
+     "name": "CPU cores",
+     "value": 11.59511
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 10.113281
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 21.08555
+    },
+    {
+     "name": "Retransmits",
+     "value": 95.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 257.964427
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 33.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 241.647413
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 95.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 244.489284
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 97.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 16",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 16.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 24.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 16.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 396.007909
+    },
+    {
+     "name": "CPU cores",
+     "value": 20.182246
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 11.53125
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 19.530722
+    },
+    {
+     "name": "Retransmits",
+     "value": 2.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 396.007909
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 34.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 369.071739
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 2.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 407.123745
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 4",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 8.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 24.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 8.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 244.473497
+    },
+    {
+     "name": "CPU cores",
+     "value": 11.624603
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 10.113281
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 20.873044
+    },
+    {
+     "name": "Retransmits",
+     "value": 72.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 272.747399
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 242.27628
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 102.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 244.473497
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 72.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 8",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 16.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 24.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 16.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 381.60409
+    },
+    {
+     "name": "CPU cores",
+     "value": 20.151367
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 11.511719
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 18.936884
+    },
+    {
+     "name": "Retransmits",
+     "value": 96.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 413.691083
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 1.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 378.410114
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 157.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 381.60409
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 96.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 16",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 32.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 34.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 32.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 425.571867
+    },
+    {
+     "name": "CPU cores",
+     "value": 23.904519
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 14.421875
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 17.777584
+    },
+    {
+     "name": "Retransmits",
+     "value": 87.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 425.571867
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 87.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 383.091943
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 116.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 443.380931
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 17.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 32",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 64.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 64.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 409.240342
+    },
+    {
+     "name": "CPU cores",
+     "value": 23.848967
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 20.183594
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 17.159667
+    },
+    {
+     "name": "Retransmits",
+     "value": 380.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 440.302583
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 171.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 397.906222
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 499.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 409.240342
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 380.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 64",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 64.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 128.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 435.082924
+    },
+    {
+     "name": "CPU cores",
+     "value": 23.885379
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 20.324219
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 18.41753
+    },
+    {
+     "name": "Retransmits",
+     "value": 609.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 445.932659
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 532.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 397.048711
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 1149.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 435.082924
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 609.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 128",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 64.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 256.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 440.088056
+    },
+    {
+     "name": "CPU cores",
+     "value": 23.916801
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 20.585938
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 18.400791
+    },
+    {
+     "name": "Retransmits",
+     "value": 1391.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 442.657315
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 1391.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 398.564369
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 2279.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 440.088056
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 1328.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 256",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 11.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 512.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 372.93064
+    },
+    {
+     "name": "CPU cores",
+     "value": 21.76104
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 12.402344
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 17.186095
+    },
+    {
+     "name": "Retransmits",
+     "value": 291.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 370.993335
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 434.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 372.93064
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 291.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 421.186774
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 117.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 512",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 11.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 1024.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 340.478661
+    },
+    {
+     "name": "CPU cores",
+     "value": 21.889083
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 12.652344
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 15.554725
+    },
+    {
+     "name": "Retransmits",
+     "value": 526.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 340.478661
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 526.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 324.716584
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 749.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 377.230407
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 109.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 1024",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Workers per endpoint",
+     "value": 11.0
+    },
+    {
+     "name": "Client pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Server pool slots",
+     "value": 66.0
+    },
+    {
+     "name": "Active sockets",
+     "value": 2048.0
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 340.33146
+    },
+    {
+     "name": "CPU cores",
+     "value": 21.938276
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 13.671875
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 15.513136
+    },
+    {
+     "name": "Retransmits",
+     "value": 1756.0
+    },
+    {
+     "name": "Trial 1 (Gbit/s)",
+     "value": 340.33146
+    },
+    {
+     "name": "Trial 1 retransmits",
+     "value": 1756.0
+    },
+    {
+     "name": "Trial 2 (Gbit/s)",
+     "value": 319.371387
+    },
+    {
+     "name": "Trial 2 retransmits",
+     "value": 3580.0
+    },
+    {
+     "name": "Trial 3 (Gbit/s)",
+     "value": 379.821604
+    },
+    {
+     "name": "Trial 3 retransmits",
+     "value": 689.0
+    }
+   ]
+  }
+ ]
+}

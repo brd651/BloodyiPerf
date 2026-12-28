@@ -92,7 +92,7 @@ priv fn compare_tcp(dirs: [str], extended: bool) needs { std.sys.Fs, std.sys.Std
     report.notes.push("Counts are streams per direction. Each workload ran three times for five seconds after one warm-up second.")
     report.notes.push("Metrics show medians unless labeled as a total or individual run. DSACK counts duplicate segments reported by the receiver. They are never subtracted from retransmits.")
     report.notes.push("Earlier versions use saved results. These loopback runs were recorded at different times and can vary with host load.")
-    std.sys.Stdio.write_out("${std.json.encode(report)}\n")?
+    std.sys.Stdio.write_out_no_sigpipe("${std.json.encode(report)}\n")?
 }
 
 test "compare medians and totals separately even when one run dominates" {

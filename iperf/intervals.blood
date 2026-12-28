@@ -69,14 +69,14 @@ priv fn stream_intervals(mut frame: Interval, mut m: Measurement, fds: [std.os.F
     let p = m.start
     let seconds = frame.end - frame.start
     let group = IntervalRate { start: frame.start, end: frame.end, seconds, sender: false }
-    for i in 0..fds.len() {
+    for i in 0..m.local.streams.len() {
         let up = upload(p, i)
         let sender = up == client
         if i % p.parallel == 0 { group = IntervalRate { start: frame.start, end: frame.end, seconds, sender, omitted: warm } }
         let s = m.local.streams[i]
         let prev = previous[i]
         let row = IntervalRate { start: frame.start, end: frame.end, seconds, sender, omitted: warm,
-            socket: .Some(fds[i].borrow().raw_fd()), bytes: s.bytes - prev.bytes }
+            socket: .Some(fds[if fds.len() == 1 { 0 } else { i }].borrow().raw_fd()), bytes: s.bytes - prev.bytes }
         row.bits_per_second = row.bytes.to_f64() * 8.0 / seconds
         group.bytes += row.bytes
         previous[i].bytes = s.bytes

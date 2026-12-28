@@ -1,0 +1,58 @@
+namespace brt_metrics
+
+// Logarithmic histogram. Bucket 0 contains 0 and 1, bucket n
+// contains [2^n, 2^(n+1)-1]. All counts saturate at u64::MAX.
+pub struct Histogram {
+    priv bins: [u64; 64],
+    priv count: u64,
+    priv total: u64,
+    priv maximum: u64,
+}
+
+pub fn Histogram.new() -> Histogram {
+    Histogram { bins: [0u64; 64], count: 0, total: 0, maximum: 0 }
+}
+
+pub fn Histogram.record(mut h: Histogram, value: u64) {
+    let bucket = 0u64
+    let v = value
+    while v > 1 { v >>= 1; bucket += 1 }
+    if h.bins[bucket] < std.u64.MAX { h.bins[bucket] += 1 }
+    if h.count < std.u64.MAX { h.count += 1 }
+    h.total = if value > std.u64.MAX - h.total { std.u64.MAX } else { h.total + value }
+    if value > h.maximum { h.maximum = value }
+}
+
+pub fn Histogram.count(h: Histogram) -> u64 { h.count }
+pub fn Histogram.total(h: Histogram) -> u64 { h.total }
+pub fn Histogram.max(h: Histogram) -> u64 { h.maximum }
+
+/// Upper bound of the bucket containing the nearest-rank percentile.
+/// None indicates an empty histogram or a percentile outside 1..100.
+pub fn Histogram.percentile(h: Histogram, percent: u64) -> Option<u64> {
+    if h.count == 0 || percent == 0 || percent > 100 { return .None }
+    let rank = (h.count / 100) * percent + ((h.count % 100) * percent + 99) / 100
+    let seen = 0u64
+    for i in 0u64..64u64 {
+        seen = if h.bins[i] > std.u64.MAX - seen { std.u64.MAX } else { seen + h.bins[i] }
+        if seen >= rank {
+            let upper = if i == 63 { std.u64.MAX } else { (1u64 << (i + 1)) - 1 }
+            return .Some(std.num.min(upper, h.maximum))
+        }
+    }
+    .None
+}
+
+pub fn Histogram.merge(mut h: Histogram, other: Histogram) {
+    for i in 0u64..64u64 {
+        h.bins[i] = if other.bins[i] > std.u64.MAX - h.bins[i] { std.u64.MAX } else { h.bins[i] + other.bins[i] }
+    }
+    h.count = if other.count > std.u64.MAX - h.count { std.u64.MAX } else { h.count + other.count }
+    h.total = if other.total > std.u64.MAX - h.total { std.u64.MAX } else { h.total + other.total }
+    if other.maximum > h.maximum { h.maximum = other.maximum }
+}
+
+pub fn per_second(count: u64, elapsed_ns: u64) -> Option<f64> {
+    if elapsed_ns == 0 { return .None }
+    .Some(count.to_f64() * 1000000000.0 / elapsed_ns.to_f64())
+}

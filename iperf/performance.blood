@@ -14,29 +14,48 @@ priv fn endpoint_cpu(c: Config, p: Parameters, client: bool) -> i64 {
     if !client && p.server_affinity >= 0 { p.server_affinity } else { c.affinity }
 }
 
-// Affinity is a Linux thread property. Save and restore the mask on every
+// Save and restore the native thread mask on every
 // carrier doing transfer work so a persistent server cannot leak a pin into
 // another test. A peer request can only narrow the current allowed set.
-priv fn pin_cpu(cpu: i64) -> std.os.SockValue needs { SocketFlags } fails { std.sys.IoError } {
+priv fn pin_cpu(cpu: i64) -> std.os.SockValue needs { TransferSockets } fails { std.sys.IoError } {
     let old = std.os.SockValue { bytes: [0u8; 128] }
     if cpu < 0 { return old }
-    let _ = SocketFlags.affinity_get(0, 128, mut old) catch {
-        e => fail std.sys.io_of(e.code, "sched_getaffinity")
+    if std.os.target() is .Windows {
+        let allowed = 0u64
+        let system = 0u64
+        if SocketFlags.win_process_mask(SocketFlags.process(), mut allowed, mut system) == 0 {
+            fail std.sys.io(.Denied, "GetProcessAffinityMask")
+        }
+        if cpu >= 64 { fail std.sys.io(.Denied, "CPU outside Windows processor group") }
+        let bit = 1u64 << cpu.to_u64()
+        if (allowed & bit) == 0 { fail std.sys.io(.Denied, "CPU outside process affinity") }
+        let previous = SocketFlags.win_thread_mask(SocketFlags.win_current_thread(), bit)
+        if previous == 0 { fail std.sys.io(.Denied, "SetThreadAffinityMask") }
+        if (previous & bit) == 0 {
+            if SocketFlags.win_thread_mask(SocketFlags.win_current_thread(), previous) == 0 {
+                fail std.sys.io(.Denied, "restore Windows thread affinity")
+            }
+            fail std.sys.io(.Denied, "CPU outside current thread affinity")
+        }
+        for i in 0..8 { old.bytes[i] = ((previous >> (i * 8)) & 255).to_u8() }
+        return old
     }
-    let i = cpu.to_u64() / 8
-    let bit = 1u8 << (cpu.to_u64() % 8).to_u8()
-    if i >= 128 || (old.bytes[i] & bit) == 0 { fail std.sys.io(.Denied, "CPU $cpu outside allowed affinity") }
-    let one = std.os.SockValue { bytes: [0u8; 128] }
-    one.bytes[i] = bit
-    set_cpu_mask(one)?
-    old
+    let saved = brt_system.pin(cpu.to_u64())?
+    std.os.SockValue { bytes: saved.bytes }
 }
 
-priv fn set_cpu_mask(mask: std.os.SockValue) needs { SocketFlags } fails { std.sys.IoError } {
-    let _ = SocketFlags.affinity_set(0, 128, mask) catch { e => fail std.sys.io_of(e.code, "sched_setaffinity") }
+priv fn set_cpu_mask(mask: std.os.SockValue) needs { TransferSockets } fails { std.sys.IoError } {
+    if std.os.target() is .Windows {
+        let previous = std.bytes.load_u64_le(mask.bytes, 0)
+        if previous == 0 || SocketFlags.win_thread_mask(SocketFlags.win_current_thread(), previous) == 0 {
+            fail std.sys.io(.Denied, "restore Windows thread affinity")
+        }
+        return
+    }
+    brt_system.restore(brt_system.CpuMask { bytes: mask.bytes })?
 }
 
-priv fn unpin_cpu(cpu: i64, old: std.os.SockValue) needs { SocketFlags } fails { std.sys.IoError } {
+priv fn unpin_cpu(cpu: i64, old: std.os.SockValue) needs { TransferSockets } fails { std.sys.IoError } {
     if cpu >= 0 { set_cpu_mask(old)? }
 }
 

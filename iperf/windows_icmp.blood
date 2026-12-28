@@ -1,0 +1,83 @@
+namespace bloodyiperf
+
+@repr(C)
+@derive(Copy)
+priv struct WinIpOptions {
+    ttl: u8 = 64,
+    tos: u8 = 0,
+    flags: u8 = 0,
+    size: u8 = 0,
+    data: u64 = 0,
+}
+
+@repr(C)
+@derive(Copy)
+priv struct WinSock6 {
+    family: u16 = 23,
+    port: u16 = 0,
+    flow: u32 = 0,
+    address: [u8; 16] = [0u8; 16],
+    scope: u32 = 0,
+}
+
+priv fn windows_icmp_reply(buf: [u8], dest: std.sys.SocketAddr, v6: bool, ns: u64) -> PathReply {
+    if v6 {
+        if buf.len() < 36 { return PathReply {} }
+        let status = std.bytes.load_u32_le(buf, 28)
+        if status == 0 { return PathReply { address: dest.ip().text(), status: "Echo", reached: true, ns } }
+        if status == 11013 {
+            return PathReply { address: path_ip(buf, 8, true).text(), status: "Hop", ns }
+        }
+        return PathReply { status: "ICMP error $status" }
+    }
+    if buf.len() < 12 { return PathReply {} }
+    let status = std.bytes.load_u32_le(buf, 4)
+    if status == 0 { return PathReply { address: dest.ip().text(), status: "Echo", reached: true, ns } }
+    if status == 11013 {
+        return PathReply { address: path_ip(buf, 0, false).text(), status: "Hop", ns }
+    }
+    PathReply { status: "ICMP error $status" }
+}
+
+priv fn windows_ping(c: Config, addr: std.sys.SocketAddr, ttl: u64, seq: u64) -> PathReply
+    needs { SocketFlags, std.sys.Clock, std.sys.Dns } fails { std.sys.IoError } {
+    let v6 = addr.is_v6()
+    let source = if c.bind_ip.is_empty() {
+        if v6 { std.sys.SocketAddr.unspecified_v6(0) } else { std.sys.SocketAddr.unspecified(0) }
+    } else { resolve_ip(c.bind_ip, 0, if v6 { 6 } else { 4 })? }
+    let handle = if v6 { SocketFlags.icmp6_open() } else { SocketFlags.icmp_open() }
+    if handle == std.u64.MAX || handle == 0 { fail std.sys.io(.Denied, "open Windows ICMP handle") }
+    defer { let _ = SocketFlags.icmp_close(handle) }
+    let options = WinIpOptions { ttl: if ttl == 0 { 64 } else { ttl.to_u8() } }
+    let request = std.bytes.Bytes.zeroed(16)
+    request.put_u64_be(0, seq)
+    let reply = std.os.SockValue { bytes: [0u8; 128] }
+    let start = std.sys.Clock.now()
+    let count = if v6 {
+        let src = WinSock6 {}
+        let dst = WinSock6 {}
+        let sip = source.ip()
+        let dip = addr.ip()
+        if sip is .V6(ip) {
+            for i in 0..8 {
+                src.address[i] = ((ip.hi >> ((7-i)*8)) & 255).to_u8()
+                src.address[i+8] = ((ip.lo >> ((7-i)*8)) & 255).to_u8()
+            }
+        }
+        if dip is .V6(ip) {
+            for i in 0..8 {
+                dst.address[i] = ((ip.hi >> ((7-i)*8)) & 255).to_u8()
+                dst.address[i+8] = ((ip.lo >> ((7-i)*8)) & 255).to_u8()
+            }
+        }
+        SocketFlags.icmp6_send(handle, 0, 0, 0, mut src, mut dst, request.view_of(), 16, mut options,
+            mut reply.bytes, 128, c.connect_ms.to_u32())
+    } else {
+        let sip = if source.ip() is .V4(ip) { std.os.htonl(ip.addr) } else { 0u32 }
+        let dip = if addr.ip() is .V4(ip) { std.os.htonl(ip.addr) } else { 0u32 }
+        SocketFlags.icmp4_send(handle, 0, 0, 0, sip, dip, request.view_of(), 16, mut options,
+            mut reply.bytes, 128, c.connect_ms.to_u32())
+    }
+    if count == 0 { return PathReply {} }
+    windows_icmp_reply(reply.bytes, addr, v6, std.sys.Clock.now() - start)
+}

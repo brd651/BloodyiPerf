@@ -123,7 +123,7 @@ test "TCP retransmission share sums sender bytes in the correct direction" {
 }
 
 test "independent UDP targets drive different rates on live duplex sockets" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let c = parse_config(["--local", "-u", "--bidir", "-P", "2", "-t", "1", "--discover-capacity"])?
         let config = trial_config(c, 2000000, 5000000)
         let m = client_session(config, std.sys.SocketAddr.localhost(0))?
@@ -135,7 +135,7 @@ test "independent UDP targets drive different rates on live duplex sockets" {
 }
 
 test "bidirectional discovery confirms a real pair and emits an offline graph" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local", "--discover-capacity", "--bidir", "-P", "2", "-t", "1",
                 "--capacity-start", "10M", "--capacity-max", "10M", "--capacity-steps", "1", "-J"])?

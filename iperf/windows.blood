@@ -1,0 +1,108 @@
+namespace bloodyiperf
+
+// Blood's raw_fd is a slot number on Windows, not a Winsock SOCKET.
+// Keep each handle inside with_win32_socket, which pins that slot.
+priv fn windows_address(fd: std.os.Fd, remote: bool) -> std.sys.SocketAddr needs { SocketFlags } fails { std.sys.IoError } {
+    let addr = std.os.sockaddr_in(0, 0)
+    let len = std.os.SockLen { len: 128 }
+    let rc = std.os.with_win32_socket<i32>(fd.borrow(), |sock: u64| -> i32 {
+        if remote { SocketFlags.peer(sock, mut addr, mut len) }
+        else { SocketFlags.local(sock, mut addr, mut len) }
+    })
+    if rc != .Some(0) { fail std.sys.io(.Invalid, "Winsock endpoint") }
+    std.os.sockaddr_decode(addr, len.len) catch { e => fail std.sys.io_of(e.code, "Winsock address") }
+}
+
+// TCP_INFO_v0 from mstcpip.h. BytesRetrans is a byte count, not a segment
+// count. Keep iperf3's retransmits unavailable instead of reporting a guess.
+priv fn decode_windows_tcp(data: [u8], mut sample: Sample) {
+    if data.len() < 88 { return }
+    sample.snd_mss = std.bytes.load_u32_le(data, 4).to_u64()
+    sample.rtt_us = std.bytes.load_u32_le(data, 20).to_u64()
+    sample.snd_cwnd = std.bytes.load_u32_le(data, 32).to_u64()
+    sample.snd_wnd = std.bytes.load_u32_le(data, 36).to_u64()
+    sample.retransmitted_bytes = std.bytes.load_u32_le(data, 68).to_i64()
+}
+
+priv fn windows_tcp_info(fd: std.os.Fd, mut sample: Sample) needs { SocketFlags } {
+    let version = 0u32
+    let returned = 0u32
+    let buf = std.os.SockValue { bytes: [0u8; 128] }
+    let rc = std.os.with_win32_socket<i32>(fd.borrow(), |sock: u64| -> i32 {
+        SocketFlags.win_tcp_info(sock, 0xd8000027, mut version, 4, mut buf, 128, mut returned, 0, 0)
+    })
+    if rc == .Some(0) && returned <= 128 { decode_windows_tcp(buf.bytes[0..returned.to_u64()], mut sample) }
+}
+
+// FILETIME is a pair of 32-bit words in 100 ns units. Keep zero reserved
+// for a failed sample even for a process younger than the first CPU tick.
+priv fn windows_times() -> (u64, u64, u64) needs { SocketFlags } {
+    let created = 0u64
+    let exited = 0u64
+    let kernel = 0u64
+    let user = 0u64
+    let ok = SocketFlags.times(SocketFlags.process(), mut created, mut exited, mut kernel, mut user)
+    if ok == 0 { return (0, 0, 0) }
+    ((user + kernel) * 100 + 1, user, kernel)
+}
+
+// Winsock does not reliably route separate connected UDP sockets bound to
+// one port. Keep the exclusive bind and map each distinct validated endpoint
+// to its iperf3 stream in handshake order. Never accept a new peer mid-test.
+priv fn windows_udp_join(ctrl: std.os.Fd, fd: std.os.Fd, expected: std.sys.IpAddr, count: u64,
+    mut peers: Vec<std.sys.SocketAddr>) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    let r = reader(fd)?
+    defer std.sys.Poll.close(mut r.poll)?
+    state(ctrl, CREATE_STREAMS)?
+    let deadline = std.sys.Clock.now() + IDLE_NS
+    while receive(fd, mut r, deadline)? is .Some(peer) {
+        if peer.ip() != expected || !std.bytes.eq(r.buf, "9876") { continue }
+        if !peers.contains(peer) { peers.push(peer) }
+        let _ = std.sys.Net.send_to(fd, peer, "6789")?
+        if peers.len() == count { return }
+    }
+    fail std.sys.io(.TimedOut, "UDP stream handshake")
+}
+
+priv fn udp_input_index(peers: [std.sys.SocketAddr], addr: std.sys.SocketAddr, p: Parameters) -> u64 {
+    for i in 0..peers.len() {
+        if upload(p, i) && peers[i] == addr { return i }
+    }
+    peers.len()
+}
+
+priv fn shared_udp_read(fd: std.os.Fd, peers: [std.sys.SocketAddr], p: Parameters, mut buf: std.bytes.Bytes) -> u64
+    needs { std.sys.Net } fails { std.sys.IoError } {
+    buf.clear()
+    let info = std.sys.Net.recv_from(fd, mut buf, 65535) catch {
+        std.sys.IoError { kind, .. } if kind == .WouldBlock || kind.is_interrupted() => return peers.len(),
+        err => fail err,
+    }
+    udp_input_index(peers, info.addr, p)
+}
+
+// Validate both command-line requests and the independent settings received
+// from a peer. Linux option numbers can mean entirely different things on Winsock.
+priv fn windows_limitation(c: Config, p: Parameters, serving: bool) -> str {
+    if !c.xbind.is_empty() { return "SCTP multihoming is unavailable on Windows" }
+    if !c.device.is_empty() && (c.family == 6 || c.lab.mode == "Dual stack") {
+        return "use -B with an IPv6 address on Windows"
+    }
+    if c.send_ms > 0 { return "TCP_USER_TIMEOUT is unavailable on Windows" }
+    if p.sctp || p.mptcp { return "Windows supports TCP and UDP" }
+    if p.gso > 0 || p.gro > 0 { return "Linux UDP offload is unavailable on Windows" }
+    if p.flowlabel > 0 || p.fqrate > 0 || p.MSS > 0 || !p.congestion.is_empty() || c.lab.mode == "Congestion control" {
+        return "Windows does not support setting flow labels, kernel pacing, MSS or TCP congestion control"
+    }
+    if p.TOS > 0 || !p.classes.is_empty() || c.lab.mode == "QoS" { return "DSCP marking and observation are unavailable on Windows" }
+    if p.zerocopy > 0 && (c.local_run || p.bidirectional || p.reverse == serving) {
+        return "sendfile is unavailable on Windows"
+    }
+    if p.skip_rx_copy > 0 && (c.local_run || p.bidirectional || p.reverse != serving) {
+        return "TCP MSG_TRUNC is unavailable on Windows"
+    }
+    if !c.path.icmp && (c.lab.mode == "Traceroute" || c.lab.mode == "MTR") {
+        return "use ICMP for traceroute and MTR on Windows"
+    }
+    ""
+}

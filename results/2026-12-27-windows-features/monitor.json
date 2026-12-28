@@ -1,0 +1,321 @@
+{
+  "feature": "Windows resource monitor",
+  "axis": "Elapsed seconds",
+  "target": "Separate server and client on Windows loopback",
+  "protocol": "TCP",
+  "started": "Separate monitor check",
+  "notes": [
+    "A separate 2-second functional check with two paced streams. Use the metric menu for guest CPU, available memory and disk activity.",
+    "Rates use consecutive samples. The monitor summary omits the last sample. CPU tick granularity can hide process usage during this light transfer."
+  ],
+  "rows": [
+    {
+      "group": "Windows VM",
+      "label": "0.194",
+      "metrics": [
+        {
+          "name": "Combined working set (MiB)",
+          "value": 14.761719
+        },
+        {
+          "name": "Guest CPU (%)",
+          "value": 22.0
+        },
+        {
+          "name": "Available (MiB)",
+          "value": 4298.078125
+        },
+        {
+          "name": "Disk read (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter TX (Mbit/s)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows VM",
+      "label": "0.401",
+      "metrics": [
+        {
+          "name": "Combined working set (MiB)",
+          "value": 14.761719
+        },
+        {
+          "name": "Guest CPU (%)",
+          "value": 5.769231
+        },
+        {
+          "name": "Available (MiB)",
+          "value": 4300.230469
+        },
+        {
+          "name": "Disk read (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter TX (Mbit/s)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows VM",
+      "label": "0.595",
+      "metrics": [
+        {
+          "name": "Combined working set (MiB)",
+          "value": 14.761719
+        },
+        {
+          "name": "Guest CPU (%)",
+          "value": 3.846154
+        },
+        {
+          "name": "Available (MiB)",
+          "value": 4300.402344
+        },
+        {
+          "name": "Disk read (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter TX (Mbit/s)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows VM",
+      "label": "0.804",
+      "metrics": [
+        {
+          "name": "Combined working set (MiB)",
+          "value": 14.761719
+        },
+        {
+          "name": "Guest CPU (%)",
+          "value": 1.923077
+        },
+        {
+          "name": "Available (MiB)",
+          "value": 4297.597656
+        },
+        {
+          "name": "Disk read (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter TX (Mbit/s)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows VM",
+      "label": "0.998",
+      "metrics": [
+        {
+          "name": "Combined working set (MiB)",
+          "value": 14.773438
+        },
+        {
+          "name": "Guest CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Available (MiB)",
+          "value": 4298.820312
+        },
+        {
+          "name": "Disk read (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB/s)",
+          "value": 0.040232
+        },
+        {
+          "name": "Adapter RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter TX (Mbit/s)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows VM",
+      "label": "1.193",
+      "metrics": [
+        {
+          "name": "Combined working set (MiB)",
+          "value": 14.773438
+        },
+        {
+          "name": "Guest CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Available (MiB)",
+          "value": 4298.945312
+        },
+        {
+          "name": "Disk read (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB/s)",
+          "value": 0.200771
+        },
+        {
+          "name": "Adapter RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter TX (Mbit/s)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows VM",
+      "label": "1.402",
+      "metrics": [
+        {
+          "name": "Combined working set (MiB)",
+          "value": 14.773438
+        },
+        {
+          "name": "Guest CPU (%)",
+          "value": 1.923077
+        },
+        {
+          "name": "Available (MiB)",
+          "value": 4300.167969
+        },
+        {
+          "name": "Disk read (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter TX (Mbit/s)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows VM",
+      "label": "1.596",
+      "metrics": [
+        {
+          "name": "Combined working set (MiB)",
+          "value": 14.773438
+        },
+        {
+          "name": "Guest CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Available (MiB)",
+          "value": 4300.339844
+        },
+        {
+          "name": "Disk read (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter TX (Mbit/s)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows VM",
+      "label": "1.804",
+      "metrics": [
+        {
+          "name": "Combined working set (MiB)",
+          "value": 14.773438
+        },
+        {
+          "name": "Guest CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Available (MiB)",
+          "value": 4299.085938
+        },
+        {
+          "name": "Disk read (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter RX (Mbit/s)",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter TX (Mbit/s)",
+          "value": 0.0
+        }
+      ]
+    }
+  ],
+  "streams": 2,
+  "load_seconds": 2
+}

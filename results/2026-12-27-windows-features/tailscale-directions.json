@@ -1,0 +1,396 @@
+{
+  "feature": "Tailscale · TCP directions",
+  "axis": "Direction",
+  "target": "Windows 11 to Linux on WSL2",
+  "protocol": "TCP",
+  "started": "2026-12-27T20:15:28.750Z",
+  "notes": [
+    "Duplex adds the two receiver rates in each trial. Reverse sends to the Windows client.",
+    "Each bar is the median of three two-second trials. Select Lowest or Highest to inspect the range.",
+    "CPU uses one logical processor as 100%. Disk and adapter counters cover the VM during the process run."
+  ],
+  "rows": [
+    {
+      "group": "First build",
+      "label": "Forward",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 111.49559
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 102.13266
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 131.318225
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.560985
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 0.778764
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.460938
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 4.567532
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 28.393373
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.451494
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.665527
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 33.289062
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.16081
+        }
+      ]
+    },
+    {
+      "group": "First build",
+      "label": "Reverse",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 178.389895
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 155.479862
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 244.469899
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 13.271861
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 8.59283
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 5.464884
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.429688
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 5.749876
+        },
+        {
+          "name": "Linux retransmitted segments",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 0.712148
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 45.077078
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 1.011719
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 55.46582
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.182918
+        }
+      ]
+    },
+    {
+      "group": "First build",
+      "label": "Duplex",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 117.105444
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 90.971515
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 137.699438
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 4.678795
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 2.339397
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.781201
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.585938
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 9.31619
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Linux retransmitted segments",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 20.298983
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 10.664865
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 7.10498
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 43.980957
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.280217
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "Forward",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 116.412019
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 114.935362
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 119.268752
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.562431
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 1.562431
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.519531
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 4.625628
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 29.554713
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.467019
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.066406
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.318459
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "Reverse",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 233.76676
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 226.255112
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 234.667182
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 10.931278
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 8.588862
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 2.342417
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.507812
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 5.966886
+        },
+        {
+          "name": "Linux retransmitted segments",
+          "value": 2.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 0.921632
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 58.422496
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.085938
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.270575
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "Duplex",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 134.318971
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 131.370619
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 138.164146
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 3.124755
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 2.343073
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.781189
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.671875
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 9.572244
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Linux retransmitted segments",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 24.810623
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 10.317441
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.042969
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.381798
+        }
+      ]
+    }
+  ],
+  "streams": 4,
+  "load_seconds": 2
+}

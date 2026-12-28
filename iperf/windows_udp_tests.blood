@@ -1,0 +1,11 @@
+namespace bloodyiperf
+
+test "UDP probe readiness accepts both original and alternate-port states" {
+    assert probe_ready_matches(PROBE_READY, false)
+    assert probe_ready_matches(PROBE_PORT_READY, false)
+    assert probe_ready_matches(ASYMMETRIC_READY, true)
+    assert probe_ready_matches(ASYMMETRIC_PORT_READY, true)
+    assert !probe_ready_matches(PROBE_PORT_READY, true)
+    assert !probe_ready_matches(ASYMMETRIC_PORT_READY, false)
+    assert !probe_ready_matches(0, false)
+}

@@ -86,7 +86,7 @@ priv fn missing_argument(flag: str) -> str {
     }
     if !client_only(flag) {
         match flag {
-            "--iterations" | "--max-streams" | "--scale-streams" | "--clients" | "--sessions" |
+            "--json-schema" | "--iterations" | "--max-streams" | "--scale-streams" | "--clients" | "--sessions" |
             "--external" | "--ping" | "--traceroute" | "--mtr" | "--gap-ms" | "--max-hops" | "--rounds" | "--warmup-count" |
             "--client" | "--port" | "--format" | "--interval" | "--file" | "--affinity" | "--bind" | "--bind-dev" |
             "--xbind" | "--cport" | "--pidfile" | "--logfile" | "--server-bitrate-limit" | "--server-max-duration" |
@@ -99,9 +99,10 @@ priv fn missing_argument(flag: str) -> str {
 }
 
 priv fn select_device(mut c: Config, name: str) fails { Usage } {
-    if name.is_empty() || name.len() > 15 || name.contains("%") ||
+    let limit = if std.os.target() is .Windows { 256u64 } else { 15u64 }
+    if name.is_empty() || name.len() > limit || name.contains("%") ||
         (!c.device.is_empty() && name != c.device) {
-        fail Usage { message: "specify one interface name (1..15 bytes)" }
+        fail Usage { message: "specify one interface name (1..$limit bytes)" }
     }
     c.device = name.clone()
 }

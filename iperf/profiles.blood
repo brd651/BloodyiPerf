@@ -27,7 +27,7 @@ priv fn profile_params(p: Parameters, lab: LabOptions, name: str) -> Parameters 
 }
 
 priv fn profile_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let t = lab_trial(c)

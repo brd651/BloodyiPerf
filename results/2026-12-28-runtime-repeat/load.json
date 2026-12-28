@@ -1,0 +1,924 @@
+{
+ "feature": "Background CPU",
+ "version": "BloodyiPerf 2.2.0",
+ "axis": "TCP workload",
+ "protocol": "TCP",
+ "target": "WSL2 · IPv4 loopback · 24 logical CPUs",
+ "started": "2026-12-28",
+ "notes": [
+  "Medians of three trials. Other busy cores estimate guest CPU time outside the tester via guest ticks minus both endpoints. This includes kernel and monitor activity. Other user cores count user and nice ticks only. Small negative differences reflect sampling and accounting precision.",
+  "Both 2.2.0 sessions used the same binaries. The first shared WSL2 with other builds. Only 2.2.0 was rerun. Earlier versions are archived."
+ ],
+ "rows": [
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 1",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 0.002174
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.002174
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 1.545775
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 1.543601
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 38.591317
+    },
+    {
+     "name": "Retransmits",
+     "value": 11.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 501.411778
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Up 1",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 4.007107
+    },
+    {
+     "name": "Other user cores",
+     "value": 2.619351
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 5.535591
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 1.536831
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 36.048819
+    },
+    {
+     "name": "Retransmits",
+     "value": 3.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 146.405564
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 4",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 0.04348
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.0
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 5.893681
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 5.832254
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 144.108377
+    },
+    {
+     "name": "Retransmits",
+     "value": 32.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 399.12479
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Up 4",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 5.25884
+    },
+    {
+     "name": "Other user cores",
+     "value": 3.521836
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 11.139435
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 5.880596
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 124.83472
+    },
+    {
+     "name": "Retransmits",
+     "value": 2.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 28.293788
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 8",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 0.378243
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.019564
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 11.973354
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 11.59511
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 244.489284
+    },
+    {
+     "name": "Retransmits",
+     "value": 95.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 692.314168
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Up 8",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 6.800081
+    },
+    {
+     "name": "Other user cores",
+     "value": 4.263094
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 18.289348
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 11.489267
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 217.787805
+    },
+    {
+     "name": "Retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 16",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 0.532755
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.017391
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 20.712193
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 20.182246
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 396.007909
+    },
+    {
+     "name": "Retransmits",
+     "value": 2.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 9.535625
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Up 16",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 5.363292
+    },
+    {
+     "name": "Other user cores",
+     "value": 3.826264
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 22.287989
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 16.924697
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 326.428969
+    },
+    {
+     "name": "Retransmits",
+     "value": 34.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 197.239976
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 4",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 0.208669
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.0
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 11.833272
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 11.624603
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 244.473497
+    },
+    {
+     "name": "Retransmits",
+     "value": 72.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 517.90982
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 4",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 6.369969
+    },
+    {
+     "name": "Other user cores",
+     "value": 4.332884
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 18.038101
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 11.637369
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 228.563773
+    },
+    {
+     "name": "Retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 8",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 0.502148
+    },
+    {
+     "name": "Other user cores",
+     "value": -0.002174
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 20.677376
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 20.151367
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 381.60409
+    },
+    {
+     "name": "Retransmits",
+     "value": 96.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 442.481797
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 8",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 6.182441
+    },
+    {
+     "name": "Other user cores",
+     "value": 4.102062
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 22.622752
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 16.458248
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 317.433523
+    },
+    {
+     "name": "Retransmits",
+     "value": 127.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 703.756047
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 16",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": -0.226144
+    },
+    {
+     "name": "Other user cores",
+     "value": -0.002174
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.712535
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 23.904519
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 425.571867
+    },
+    {
+     "name": "Retransmits",
+     "value": 87.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 359.489934
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 16",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 2.745882
+    },
+    {
+     "name": "Other user cores",
+     "value": 2.502384
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.745525
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 21.095246
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 362.358593
+    },
+    {
+     "name": "Retransmits",
+     "value": 114.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 553.117086
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 32",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": -0.189139
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.04348
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.659828
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 23.848967
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 409.240342
+    },
+    {
+     "name": "Retransmits",
+     "value": 380.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 1632.783295
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 32",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 2.18015
+    },
+    {
+     "name": "Other user cores",
+     "value": 1.830372
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.694841
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 21.573266
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 353.703337
+    },
+    {
+     "name": "Retransmits",
+     "value": 615.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 2882.468369
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 64",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 0.008701
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.02828
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.892912
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 23.885379
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 435.082924
+    },
+    {
+     "name": "Retransmits",
+     "value": 609.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 2460.565927
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 64",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 2.59102
+    },
+    {
+     "name": "Other user cores",
+     "value": 1.795455
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.887141
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 21.182462
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 375.259157
+    },
+    {
+     "name": "Retransmits",
+     "value": 911.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 4267.738431
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 128",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": -0.065251
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.0
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.85155
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 23.916801
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 440.088056
+    },
+    {
+     "name": "Retransmits",
+     "value": 1391.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 5521.901637
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 128",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 2.087657
+    },
+    {
+     "name": "Other user cores",
+     "value": 1.776683
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.818417
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 21.581158
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 380.360768
+    },
+    {
+     "name": "Retransmits",
+     "value": 2077.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 9599.510478
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 256",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 0.369595
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.023931
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 22.069151
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 21.76104
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 372.93064
+    },
+    {
+     "name": "Retransmits",
+     "value": 291.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 1371.937624
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 256",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 4.906854
+    },
+    {
+     "name": "Other user cores",
+     "value": 3.713295
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.168961
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 18.262107
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 290.666562
+    },
+    {
+     "name": "Retransmits",
+     "value": 3504.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 21190.96464
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 512",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 0.113046
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.004348
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 22.041455
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 21.889083
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 340.478661
+    },
+    {
+     "name": "Retransmits",
+     "value": 526.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 2715.669281
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 512",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 4.316668
+    },
+    {
+     "name": "Other user cores",
+     "value": 3.253802
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.502582
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 19.185914
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 277.727487
+    },
+    {
+     "name": "Retransmits",
+     "value": 3385.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 21422.352819
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 1024",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 0.141621
+    },
+    {
+     "name": "Other user cores",
+     "value": 0.024999
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 22.095764
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 21.938276
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 340.33146
+    },
+    {
+     "name": "Retransmits",
+     "value": 1756.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 9059.145732
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 1024",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Other busy cores",
+     "value": 4.510829
+    },
+    {
+     "name": "Other user cores",
+     "value": 3.478355
+    },
+    {
+     "name": "Guest busy cores",
+     "value": 23.692779
+    },
+    {
+     "name": "Endpoint cores",
+     "value": 19.18195
+    },
+    {
+     "name": "Received (Gbit/s)",
+     "value": 289.123086
+    },
+    {
+     "name": "Retransmits",
+     "value": 10244.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 62224.905912
+    }
+   ]
+  }
+ ]
+}

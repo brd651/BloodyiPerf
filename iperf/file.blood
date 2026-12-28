@@ -21,17 +21,29 @@ priv fn parent_id(path: str) -> std.sys.FileId needs { std.sys.Fs } fails { std.
     file_identity(std.sys.Fs.stat_follow_os(parent)?)?
 }
 
+priv struct FilePolicy {
+    alias: str = "transfer and log alias",
+    regular: str = "use a regular log file with -F",
+}
+
 priv fn check_file_paths(data: str, log: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    check_distinct_files(data, log, FilePolicy {})?
+}
+
+// Apply caller-specific policy messages only when the identity checks
+// succeed. Preserve EPERM and EACCES from the filesystem itself.
+priv fn check_distinct_files(data: str, log: str, policy: FilePolicy)
+    needs { std.sys.Fs } fails { std.sys.IoError } {
     // A new receiver file has no inode yet. Compare its directory and leaf.
     if (std.path.file_name(data) ?? "") == (std.path.file_name(log) ?? "") &&
-        parent_id(data)? == parent_id(log)? { fail std.sys.io(.Denied, "transfer and log alias") }
+        parent_id(data)? == parent_id(log)? { fail std.sys.io(.Denied, policy.alias) }
     let s = std.sys.Fs.stat(log) catch {
         std.sys.IoError { kind: .NotFound, .. } => return,
         e => fail e,
     }
-    if s.kind != .File { fail std.sys.io(.Denied, "use a regular log file with -F") }
+    if s.kind != .File { fail std.sys.io(.Denied, policy.regular) }
     if std.sys.Fs.exists(data)? && file_identity(s)? == file_identity(std.sys.Fs.stat(data)?)? {
-        fail std.sys.io(.Denied, "transfer and log alias")
+        fail std.sys.io(.Denied, policy.alias)
     }
 }
 

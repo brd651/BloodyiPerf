@@ -1,0 +1,122 @@
+{
+  "feature": "UDP delivery",
+  "axis": "Trial",
+  "target": "Windows and Linux over Tailscale",
+  "started": "2026-12-27T19:22:50.933Z",
+  "protocol": "UDP",
+  "load_seconds": 2,
+  "notes": [
+    "Simultaneous traffic at 40 Mbit/s each way, four streams per direction and 1,200-byte payloads.",
+    "The end of a short trial can leave datagrams in flight."
+  ],
+  "rows": [
+    {
+      "group": "Forward",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 39.22583
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Jitter (ms)",
+          "value": 0.68544
+        }
+      ]
+    },
+    {
+      "group": "Forward",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 39.94825
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Jitter (ms)",
+          "value": 0.66866
+        }
+      ]
+    },
+    {
+      "group": "Forward",
+      "label": "3",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 39.95091
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Jitter (ms)",
+          "value": 0.22386
+        }
+      ]
+    },
+    {
+      "group": "Reverse",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 39.99819
+        },
+        {
+          "name": "Loss (%)",
+          "value": 1.96471
+        },
+        {
+          "name": "Jitter (ms)",
+          "value": 0.33765
+        }
+      ]
+    },
+    {
+      "group": "Reverse",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 39.97642
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.21562
+        },
+        {
+          "name": "Jitter (ms)",
+          "value": 0.54315
+        }
+      ]
+    },
+    {
+      "group": "Reverse",
+      "label": "3",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 40.00164
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.09588
+        },
+        {
+          "name": "Jitter (ms)",
+          "value": 0.14179
+        }
+      ]
+    }
+  ]
+}

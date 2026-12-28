@@ -81,7 +81,7 @@ priv fn udp_stats(mut item: Sample, mut flow: Flow, buf: [u8], now: u64, wide: b
 
 priv fn pump(fd: std.os.Fd, writer: bool, p: Parameters, mut flow: Flow, mut item: Sample,
     mut counts: Counts, mut tx: std.bytes.Bytes, mut rx: std.bytes.Bytes, mut gro: Vec<u8>, now: u64,
-    files: [std.os.Fd], length: u64, sync: bool, mut budget: TransferBudget, warm: bool)
+    files: [std.os.Fd], length: u64, sync: bool, mut budget: TransferBudget, warm: bool, peer: Option<std.sys.SocketAddr>)
     needs { SocketFlags, std.sys.Net, std.sys.Fs } fails { std.sys.IoError } {
     let limit = p.len
     if !warm && !p.udp && (p.num > 0 || p.blockcount > 0) {
@@ -104,6 +104,7 @@ priv fn pump(fd: std.os.Fd, writer: bool, p: Parameters, mut flow: Flow, mut ite
             } else { udp_header(mut tx, seq, now, p.udp_counters_64bit == 1) }
         }
         let n = if length > 0 { send_file(fd, files[0], length, item.bytes, mut tx, p, limit)? }
+            else if peer is .Some(dest) { std.sys.Net.send_to(fd, dest, tx)? }
             else if limit < p.len { std.sys.Net.send_vectored2(fd, tx.view_of()[0..limit], [])? }
             else { std.sys.Net.send_from(fd, tx, offset)? }
         if n == 0 || (p.udp && n != packets * p.len) { fail std.sys.io(.BrokenPipe, "data stream") }
@@ -119,8 +120,9 @@ priv fn pump(fd: std.os.Fd, writer: bool, p: Parameters, mut flow: Flow, mut ite
         counts.received += n
     } else {
         if !p.classes.is_empty() && item.observed_dscp == -1 { item.observed_dscp = peek_dscp(fd)? }
-        if p.skip_rx_copy == 0 { rx.clear() }
-        let n = if p.skip_rx_copy == 1 { discard_bytes(fd, rx.view_of()[0..limit])? }
+        if p.skip_rx_copy == 0 && peer.is_none() { rx.clear() }
+        let n = if peer.is_some() { rx.len() }
+            else if p.skip_rx_copy == 1 { discard_bytes(fd, rx.view_of()[0..limit])? }
             else { std.sys.Net.recv_upto(fd, mut rx, limit)? }
         charge(mut budget, n, now)?
         if p.udp {
@@ -173,7 +175,7 @@ priv fn snapshot(mut m: Measurement, c: Config, mut history: IntervalHistory, fd
     if !history.quiet { interval_output(c, frame)? }
     if history.retain && m.intervals.len() >= MAX_INTERVALS { m.intervals_truncated = true }
     else if history.retain {
-        if (m.intervals.len() + 1) * fds.len() > MAX_INTERVAL_STREAMS {
+        if (m.intervals.len() + 1) * m.local.streams.len() > MAX_INTERVAL_STREAMS {
             frame.streams = []
             frame.streams_truncated = .Some(true)
         }
@@ -210,13 +212,25 @@ priv fn finish_blocks(fds: [std.os.Fd], m: Measurement, client: bool)
     }
 }
 
+// iperf3 starts stream threads after TEST_RUNNING and joins senders
+// before TEST_END. For very short count tests, allow startup to finish
+// before ending an upload or waking the client's control loop. A TCP ACK
+// can precede the first user-space read, and an early wake can cause a
+// second TEST_END, replacing the client's last interval with an empty one.
+priv fn count_grace_ns(elapsed: u64, starting: bool) -> u64 {
+    if !starting || elapsed >= 20000000 { return 2000000 }
+    std.num.max(2000000u64, 20000000 - elapsed)
+}
+
 // Give the remaining queued TCP data a bounded chance to reach the
 // peer before TEST_END. Exclude this wait from the sender's rate.
-priv fn settle_upload(fds: [std.os.Fd], p: Parameters) needs { SocketFlags, std.sys.Clock } {
+priv fn settle_upload(fds: [std.os.Fd], c: Config, seconds: f64) needs { SocketFlags, std.sys.Clock } {
     let deadline = std.sys.Clock.now() + SECOND
+    let delay = count_grace_ns((seconds * 1e9).to_u64(), !c.local_run && c.params.omit == 0)
     loop {
-        std.sys.Clock.sleep(std.time.millis(2))
-        let pending = for i in 0..p.parallel {
+        std.sys.Clock.sleep(std.time.nanos(delay))
+        delay = 2000000
+        let pending = for i in 0..c.params.parallel {
             let info = Sample {}
             tcp_info(fds[i], true, mut info)
             if info.unacked > 0 || info.notsent > 0 { break true }
@@ -227,7 +241,7 @@ priv fn settle_upload(fds: [std.os.Fd], p: Parameters) needs { SocketFlags, std.
 
 priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Config, p: Parameters, client: bool, workers_state: Workers,
     probes: [std.os.Fd], tag: u64, baseline_probes: ProbeLog, traffic: [std.sync.Atomic<u64>]) -> Measurement
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Random }
+    needs { TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.sys.Fs, std.os.Libc, std.sys.Random }
     fails { std.sys.IoError } {
     defer stop_workers(workers_state)
     let cpu_id = endpoint_cpu(c, p, client)
@@ -256,11 +270,13 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
     }
     register(ctrl, mut poll, n, false)?
     let rate = if !client && p.reverse_bandwidth > 0 { p.reverse_bandwidth } else { p.bandwidth }
+    let shared = std.os.target() is .Windows && !c.udp_peers.is_empty()
     let paced = rate > 0 && (p.bidirectional || upload(p, 0) == client)
+    let timed_writers = paced || (shared && (p.bidirectional || p.reverse))
     for i in 0..n {
         let writer = upload(p, i) == client
-        flows.push(Flow { scheduled: paced && writer })
-        if !parallel && !flows[i].scheduled { register(fds[i], mut poll, i, writer)? }
+        flows.push(Flow { scheduled: timed_writers && writer })
+        if !parallel && (!shared || i == 0) && !flows[i].scheduled { register(fds[i], mut poll, i, writer)? }
         m.local.streams.push(Sample { id: wire_id(i), delivery_valid: p.strict_udp && !writer,
             udp_out_of_order: if p.udp && !writer { .Some(0) } else { .None } })
     }
@@ -277,7 +293,15 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
             m.accepted_connection = .Some(Destination { host: peer.ip().text(), port: peer.port() })
         }
         m.socket_settings = socket_readings(ctrl, fds[0], p.tcp)
-        for fd in fds { m.connections.push(connection(fd)?) }
+        if shared {
+            let local = socket_address(fds[0], false)?
+            for peer in c.udp_peers {
+                m.connections.push(Connection { socket: fds[0].borrow().raw_fd(), local_host: local.ip().text(),
+                    local_port: local.port(), remote_host: peer.ip().text(), remote_port: peer.port() })
+            }
+        } else {
+            for fd in fds { m.connections.push(connection(fd)?) }
+        }
         m.started_ns = std.sys.Clock.wall().ns
         if c.interval > 0 || !c.extended { history.previous = Vec.filled<PreviousSample>(n, PreviousSample {}) }
         if c.lines && !quiet { output(c, "{\"event\":\"start\",\"data\":${start_json(m, c, client)}}\n")? }
@@ -300,7 +324,7 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
     let budget = transfer_budget(c, p, client, start)
     let cpu = cpu_ns()
     let ticks = cpu_ticks()
-    let monitor = client && !c.lab.mode.is_empty()
+    let monitor = (client && !c.lab.mode.is_empty()) || (std.os.target() is .Windows && c.extended)
     let sample_at = start + SECOND
     let socket_at = start + 200000000
     let warm = p.omit > 0
@@ -332,7 +356,7 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
             sample_at = now + SECOND
         }
         if parallel {
-            if workers_state.stop.load(.Acquire) { fail std.sys.io(.BrokenPipe, "TCP worker") }
+            if brt_workers.stopping(workers_state.stop) { fail std.sys.io(.BrokenPipe, "TCP worker") }
             let sum = Counts {}
             for i in 0..n {
                 let count = worker_bytes(workers_state, i) - baseline[i]
@@ -393,11 +417,12 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
             // data threads. With -i 0 there may be no timer to wake select.
             // Reaffirm the existing state. Only the client sends TEST_END.
             if wake == 0 {
-                wake = now + 2000000
+                wake = now + count_grace_ns(now - start, p.omit == 0)
                 wait_end = now + IDLE_NS
             } else if now >= wait_end { fail std.sys.io(.TimedOut, "count completion") }
             else if now >= wake {
                 state(ctrl, TEST_RUNNING)?
+                input.count_wakes += 1
                 wake = now + 50000000
             }
         }
@@ -427,7 +452,7 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
         if p.time > 0 { until = std.num.min(until, if client { end } else { end + IDLE_NS }) }
         // Paced writers are timer-driven. Only ask the kernel for write
         // readiness when a nonblocking send actually runs out of room.
-        if paced {
+        if timed_writers {
             for i in 0..n {
                 if flows[i].scheduled {
                     until = std.num.min(until, std.num.max(now, flows[i].next_ns))
@@ -461,7 +486,7 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
             }
         }
         if finished { break }
-        if paced {
+        if timed_writers {
             let due = std.sys.Clock.now()
             for i in 0..n {
                 if flows[i].scheduled && flows[i].next_ns <= due {
@@ -486,9 +511,16 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
                 flows[i].scheduled = false
                 continue
             }
-            pump(fds[i], writer, p, mut flows[i], mut m.local.streams[i], mut counts, mut tx, mut rx,
+            let index = if shared { 0u64 } else { i }
+            if shared && !writer {
+                let stream = shared_udp_read(fds[0], c.udp_peers, p, mut rx)?
+                if stream >= n { continue }
+                i = stream
+            }
+            let peer: Option<std.sys.SocketAddr> = if shared { .Some(c.udp_peers[i]) } else { .None }
+            pump(fds[index], writer, p, mut flows[i], mut m.local.streams[i], mut counts, mut tx, mut rx,
                 mut gro, tick, files.view_linear(), if writer || !p.bidirectional { length } else { 0 },
-                c.sync, mut budget, warm) catch {
+                c.sync, mut budget, warm, peer) catch {
                 std.sys.IoError { kind: .UnexpectedEof, .. } if !client && !writer && goal > 0 => {
                     // One socket can finish before the others in its group.
                     std.sys.Poll.deregister_fd(mut poll, fds[i].borrow())?
@@ -496,6 +528,10 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
                 }
                 std.sys.IoError { kind, .. } if kind.is_interrupted() => continue,
                 std.sys.IoError { kind, .. } if kind == .WouldBlock => {
+                    if shared {
+                        flows[i].next_ns = tick + 100000
+                        continue
+                    }
                     if flows[i].scheduled {
                         register(fds[i], mut poll, i, true)?
                         flows[i].scheduled = false
@@ -510,8 +546,8 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
                 while flows[i].writes % p.burst != 0 {
                     let next = std.sys.Clock.now()
                     if client && p.time > 0 && next >= end { break }
-                    pump(fds[i], true, p, mut flows[i], mut m.local.streams[i], mut counts,
-                        mut tx, mut rx, mut gro, next, files.view_linear(), 0, false, mut budget, warm) catch {
+                    pump(fds[index], true, p, mut flows[i], mut m.local.streams[i], mut counts,
+                        mut tx, mut rx, mut gro, next, files.view_linear(), 0, false, mut budget, warm, peer) catch {
                         std.sys.IoError { kind, .. } if kind == .WouldBlock || kind.is_interrupted() => break,
                         err => fail err,
                     }
@@ -575,7 +611,7 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
         }
     }
     if p.drain_udp && reader {
-        drain_delivery(fds, mut m, mut flows, mut audit, client, stop + DRAIN_NS, mut budget)?
+        drain_delivery(fds, c.udp_peers, mut m, mut flows, mut audit, client, stop + DRAIN_NS, mut budget)?
         counts.received = 0
         for i in 0..n {
             if upload(p, i) != client { counts.received += m.local.streams[i].bytes }
@@ -594,14 +630,19 @@ priv fn coordinate(ctrl: std.os.Fd, mut input: Reader, fds: [std.os.Fd], c: Conf
     m
 }
 
-priv fn cpu_ns() -> u64 needs { std.os.Libc } {
+priv fn cpu_ns() -> u64 needs { SocketFlags, std.os.Libc } {
+    if std.os.target() is .Windows { return windows_times().0 }
     provide { std.sys.HostTelemetry.Live } {
         std.sys.HostTelemetry.sample().proc_cpu_ns
     }
 }
 
 // Use the tick ratio only to split the higher-resolution process CPU time.
-priv fn cpu_ticks() -> (u64, u64) needs { std.sys.Fs } {
+priv fn cpu_ticks() -> (u64, u64) needs { SocketFlags, std.sys.Fs } {
+    if std.os.target() is .Windows {
+        let t = windows_times()
+        return (t.1, t.2)
+    }
     let stat = std.sys.Fs.read_text("/proc/self/stat") ?? ""
     let parts = stat.split(") ")
     if parts.len() < 2 { return (0, 0) }

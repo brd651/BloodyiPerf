@@ -1,0 +1,20 @@
+namespace bloodyiperf
+
+test "Windows thread affinity restores the original mask" {
+    provide { TransferSockets, std.os.Libc } {
+        let c = Config { affinity: 0 }
+        assert windows_limitation(c, Parameters { server_affinity: 1 }, true).is_empty()
+        assert endpoint_cpu(c, Parameters { server_affinity: 1 }, false) == 1
+        if std.os.target() is .Windows {
+            let allowed = 0u64
+            let system = 0u64
+            assert SocketFlags.win_process_mask(SocketFlags.process(), mut allowed, mut system) != 0
+            assert allowed != 0
+            let cpu = 0u64
+            while (allowed & (1u64 << cpu)) == 0 { cpu += 1 }
+            let old = pin_cpu(cpu.to_i64())?
+            unpin_cpu(cpu.to_i64(), old)?
+            assert (try pin_cpu(64)).is_err()
+        }
+    }
+}

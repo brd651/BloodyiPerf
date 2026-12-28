@@ -9,18 +9,10 @@ priv const MAX_WORKERS: u64 = 64
 // connect can we verify loopback and choose a smaller active team.
 priv fn worker_count(p: Parameters) -> u64 { std.num.min(MAX_WORKERS, stream_count(p)) }
 
-priv fn allowed_cpus() -> u64 needs { SocketFlags } {
-    let mask = std.os.SockValue { bytes: [0u8; 128] }
-    if (try SocketFlags.affinity_get(0, 128, mut mask)) is .Err { return 0 }
-    let total = 0u64
-    for byte in mask.bytes {
-        let bits = byte
-        while bits != 0 {
-            bits = bits & (bits - 1)
-            total += 1
-        }
-    }
-    total
+priv fn allowed_cpus() -> u64 needs { brt_system.Affinity } {
+    if std.os.target() is .Windows { return 0 }
+    let .Ok(mask) = try brt_system.allowed() else { return 0 }
+    mask.count()
 }
 
 // Both loopback endpoints share the machine. Leave one logical CPU
@@ -32,27 +24,25 @@ priv fn wide_width(cpus: u64) -> u64 {
     std.num.min(MAX_WORKERS, cpus / 2 - 1)
 }
 
-@derive(Copy)
-priv struct WorkerGroup {
-    first: u64,
-    stride: u64,
-    end: u64,
-}
-
 // Give each half of a duplex test its own workers. A ready writer
 // must not keep waking a reader assigned to the opposite direction.
-priv fn worker_group(p: Parameters, slot: u64) -> WorkerGroup {
+priv fn worker_group(p: Parameters, slot: u64) -> brt_workers.Group {
     let width = if p.bidirectional { MAX_WORKERS / 2 } else { MAX_WORKERS }
     let stride = std.num.min(p.parallel, width)
-    let base = if slot >= stride { p.parallel } else { 0u64 }
-    WorkerGroup { first: base + slot % stride, stride: stride, end: base + p.parallel }
+    let reverse = p.bidirectional && slot >= stride
+    let base = if reverse { p.parallel } else { 0u64 }
+    let group = brt_workers.group(p.parallel, stride, if reverse { slot - stride } else { slot })
+        ?? return brt_workers.Group { first: 0, stride: 1, end: 0 }
+    brt_workers.Group { first: base + group.first, stride: group.stride, end: base + group.end }
 }
+
+priv fn endpoints(c: Config) -> u64 { if c.local_run { 2 } else { 1 } }
 
 // Two extra slots per endpoint keep the coordinator and the worker group
 // runnable even when every data socket has work. A local test shares one pool.
 priv fn worker_slots(c: Config, p: Parameters) -> u64 {
     if c.clients > 0 || !p.tcp || p.time == 0 || p.bandwidth > 0 || !c.file.is_empty() { return 0 }
-    (worker_count(p) + 2) * (if c.local_run { 2 } else { 1 })
+    (worker_count(p) + 2) * endpoints(c)
 }
 
 priv fn startup_slots(c: Config) -> u64 {
@@ -65,7 +55,7 @@ priv fn startup_slots(c: Config) -> u64 {
     worker_slots(c, Parameters { parallel: MAX_PARALLEL, bidirectional: true })
 }
 
-// Blood 0.0.22 reads BLOOD_THREADS before main. Relaunch this same Linux
+// Blood 0.0.25 reads BLOOD_THREADS before main. Relaunch this same Linux
 // image once, before opening sockets or files, keeping the PID, descriptors,
 // raw argument bytes and environment. No shell or child process is involved.
 extern service PoolStartup {
@@ -98,6 +88,7 @@ priv fn restart_pool(slots: u64) needs { PoolStartup, std.sys.Env, std.mem.Arena
 }
 
 priv fn prepare_pool(c: Config) needs { PoolStartup, std.sys.Env, std.sys.Stdio, std.tasks.Tasks } {
+    if std.os.target() is .Windows { return }
     let target = startup_slots(c)
     if target == 0 || !std.os.linux() { return }
     let override = std.num.parse_u64(std.os.env("BLOOD_THREADS") ?? "") ?? 0
@@ -105,8 +96,8 @@ priv fn prepare_pool(c: Config) needs { PoolStartup, std.sys.Env, std.sys.Stdio,
     if target <= std.tasks.Tasks.width() { return }
     provide { std.mem.Arena } {
         restart_pool(target) catch {
-            std.Malformed { .. } => std.sys.Stdio.eprintln("BloodyiPerf could not encode process arguments. Keeping the current pool."),
-            std.sys.IoError { kind } => std.sys.Stdio.eprintln("BloodyiPerf could not resize the task pool (${kind.message()}). Keeping the current pool."),
+            std.Malformed { .. } => error_line("BloodyiPerf could not encode process arguments. Keeping the current pool."),
+            std.sys.IoError { kind } => error_line("BloodyiPerf could not resize the task pool (${kind.message()}). Keeping the current pool."),
         }
     }
 }

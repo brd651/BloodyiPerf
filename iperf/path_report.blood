@@ -27,7 +27,7 @@ priv fn record_hop(mut stats: HopStats, reply: PathReply, mut row: LabRow) {
 }
 
 priv fn path_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { std.sys.Signals, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Dns, std.os.Libc, SocketFlags, std.sys.Stdio, std.sys.Fs }
+    needs { std.sys.Signals, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Dns, std.os.Libc, SocketFlags, ProbeIO, std.Unsafe, std.sys.Stdio, std.sys.Fs }
     fails { std.sys.IoError } {
     let opts = c.path
     let trace = c.lab.mode == "Traceroute" || c.lab.mode == "MTR"
@@ -66,6 +66,7 @@ priv fn path_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
             }
             let ttl = if trace { j + 1 } else { 0u64 }
             let reply = if opts.icmp { ping_echo(c, addr, ttl, i + 1)? }
+                else if runtime_probe_enabled(c, ttl) { runtime_tcp_probe(addr, c.connect_ms)? }
                 else { tcp_probe(c, addr, ttl, observer.view_linear())? }
             if i < opts.warm { break }
             let n = i - opts.warm + 1

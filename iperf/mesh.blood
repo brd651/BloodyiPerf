@@ -10,11 +10,12 @@ priv fn mesh_addr(name: str, port: u64) -> std.sys.SocketAddr fails { std.sys.Io
     }
 }
 
-priv fn check_nodes(nodes: [str], port: u64, low: u64) fails { Usage } {
+priv fn check_nodes(nodes: [str], port: u64, low: u64, family: u64) fails { Usage } {
     if nodes.len() < low || nodes.len() > 16 { fail Usage { message: "use $low..16 mesh nodes" } }
     let seen: Vec<str> = []
     for node in nodes {
         let addr = mesh_addr(node, port) catch { _ => fail Usage { message: "invalid mesh address $node" } }
+        if !matches_family(addr, family) { fail Usage { message: "mesh address family" } }
         if seen.contains(addr.text()) || addr.port() == 0 { fail Usage { message: "duplicate node or zero port" } }
         seen.push(addr.text())
     }
@@ -23,7 +24,7 @@ priv fn check_nodes(nodes: [str], port: u64, low: u64) fails { Usage } {
 // Only the local operator can enable agent mode or select destinations.
 // Never forward a client's nested options, local file paths or mesh requests.
 priv fn mesh_agent(ctrl: std.os.Fd, c: Config, p: Parameters, remote: std.sys.IpAddr)
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if c.lab.controller.is_empty() || !c.lab.peers.contains(p.mesh_to) || p.time == 0 ||
@@ -49,7 +50,7 @@ priv fn mesh_agent(ctrl: std.os.Fd, c: Config, p: Parameters, remote: std.sys.Ip
 }
 
 priv fn mesh_trials(c: Config, mut report: LabReport)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     report.target = "Mesh"
@@ -59,9 +60,6 @@ priv fn mesh_trials(c: Config, mut report: LabReport)
     t.local_run = false
     for source in c.lab.names {
         let addr = mesh_addr(source, c.port)?
-        if (c.family == 4 && addr.is_v6()) || (c.family == 6 && addr.is_v4()) {
-            fail std.sys.io(.Invalid, "mesh address family")
-        }
         for dest in c.lab.names {
             if dest == source { continue }
             t.params.mesh_to = dest.clone()

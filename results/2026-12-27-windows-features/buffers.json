@@ -1,0 +1,156 @@
+{
+  "version": "BloodyiPerf 2.1.0",
+  "feature": "Buffer optimizer",
+  "axis": "Requested bytes",
+  "target": "IPv4 loopback",
+  "started": "2026-12-27T20:18:55.1719285Z",
+  "protocol": "TCP",
+  "passed": true,
+  "recommendation": "auto",
+  "streams": 1,
+  "load_seconds": 1,
+  "mtu": [],
+  "notes": [
+    "Recommended auto · 4.136 Mbit/s received, 99.746% of peak. Lowest socket buffer limits among trials reaching 95% of peak.",
+    "All buffer trials use the same send and receive policy. Auto uses kernel defaults. MSS is observed at the sender.",
+    "Ranking uses throughput, endpoint CPU and retransmitted bytes. Buffer limits sum both endpoints and directions. Actual kernel allocation and retransmitted segment counts are unavailable.",
+    "CPU and resident memory cover both endpoints in this process.",
+    "Paced loopback smoke test at 4 Mbit/s per stream. The recommendation applies only to this workload."
+  ],
+  "rows": [
+    {
+      "group": "Upload",
+      "label": "auto",
+      "status": "Recommended",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 4.136415689705706
+        },
+        {
+          "name": "Sent (Mbit/s)",
+          "value": 4.138044798142376
+        },
+        {
+          "name": "CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "RSS (MiB)",
+          "value": 8.05078125
+        },
+        {
+          "name": "Aggregate (Mbit/s)",
+          "value": 4.136415689705706
+        },
+        {
+          "name": "Endpoint CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Socket buffer limits (KiB)",
+          "value": 128.0
+        },
+        {
+          "name": "Retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Mean send MSS (B)",
+          "value": 65495.0
+        },
+        {
+          "name": "Sendfile (1 = yes)",
+          "value": 0.0
+        },
+        {
+          "name": "Receive wake request (B)",
+          "value": 0.0
+        },
+        {
+          "name": "Send chunk (B)",
+          "value": 0.0
+        },
+        {
+          "name": "Send limit per socket (KiB)",
+          "value": 64.0
+        },
+        {
+          "name": "Receive limit per socket (KiB)",
+          "value": 64.0
+        },
+        {
+          "name": "Peak throughput (%)",
+          "value": 99.74565944519635
+        }
+      ]
+    },
+    {
+      "group": "Upload",
+      "label": "65536",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 4.146963098658336
+        },
+        {
+          "name": "Sent (Mbit/s)",
+          "value": 4.14819884394893
+        },
+        {
+          "name": "CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "RSS (MiB)",
+          "value": 8.2421875
+        },
+        {
+          "name": "Aggregate (Mbit/s)",
+          "value": 4.146963098658336
+        },
+        {
+          "name": "Endpoint CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Socket buffer limits (KiB)",
+          "value": 128.0
+        },
+        {
+          "name": "Retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Mean send MSS (B)",
+          "value": 65495.0
+        },
+        {
+          "name": "Sendfile (1 = yes)",
+          "value": 0.0
+        },
+        {
+          "name": "Receive wake request (B)",
+          "value": 0.0
+        },
+        {
+          "name": "Send chunk (B)",
+          "value": 0.0
+        },
+        {
+          "name": "Send limit per socket (KiB)",
+          "value": 64.0
+        },
+        {
+          "name": "Receive limit per socket (KiB)",
+          "value": 64.0
+        },
+        {
+          "name": "Peak throughput (%)",
+          "value": 100.0
+        }
+      ]
+    }
+  ]
+}

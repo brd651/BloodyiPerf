@@ -25,7 +25,7 @@ priv fn pps_verdict(tx: f64, wanted: f64, loss: f64, limit: f64) -> str {
 }
 
 priv fn pps_round(c: Config, addr: std.sys.SocketAddr, mut report: LabReport, target: u64, confirm: bool) -> bool
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let t = lab_trial(c)
@@ -52,7 +52,7 @@ priv fn pps_round(c: Config, addr: std.sys.SocketAddr, mut report: LabReport, ta
 }
 
 priv fn pps_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     report.axis = "Trial"

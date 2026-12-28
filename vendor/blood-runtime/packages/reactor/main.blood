@@ -1,0 +1,229 @@
+namespace brt_reactor
+
+// Deadlines are absolute std.perf.now_ns() values. Progress is retained in
+// errors from exact reads and complete writes.
+pub enum Error {
+ Invalid,
+ Os { code: i32, transferred: u64 },
+ Timeout { transferred: u64 },
+ Cancelled { transferred: u64 },
+ End { transferred: u64 },
+ Protocol { transferred: u64 },
+}
+
+priv fn net_error(e: brt_net.Error, n: u64) -> Error {
+ match e {
+  .Os { code } => Error.Os { code, transferred: n },
+  .Invalid => Error.Invalid,
+  .Protocol => Error.Protocol { transferred: n },
+ }
+}
+priv fn event_error(e: brt_events.Error, n: u64) -> Error {
+ match e {
+  .Os { code } => Error.Os { code, transferred: n },
+  .Invalid => Error.Invalid,
+  .Full => Error.Protocol { transferred: n },
+  .Stale => Error.Protocol { transferred: n },
+ }
+}
+priv fn progress(e: Error, n: u64) -> Error {
+ match e {
+  .Invalid => Error.Invalid,
+  .Os { code, .. } => Error.Os { code, transferred: n },
+  .Timeout { .. } => Error.Timeout { transferred: n },
+  .Cancelled { .. } => Error.Cancelled { transferred: n },
+  .End { .. } => Error.End { transferred: n },
+  .Protocol { .. } => Error.Protocol { transferred: n },
+ }
+}
+priv fn again(e: brt_net.Error) -> bool { e is .Os { code: 11 } }
+priv fn interrupted(e: brt_net.Error) -> bool { e is .Os { code: 4 } }
+
+// Single owner, one operation at a time. Socket handles are borrowed and must
+// stay open and nonblocking until the operation returns. A wake descriptor
+// may be signalled from another thread while this reactor remains alive.
+pub linear struct Reactor {
+ priv poller: brt_events.Poller,
+ priv wake: brt_events.Wake,
+ priv poisoned: bool,
+}
+pub fn Reactor.new() -> Reactor
+ needs { brt_events.Native, std.Unsafe } fails { Error } {
+ let poller = brt_events.Poller.new(2) catch { e => fail event_error(e,0) }
+ let wake = brt_events.Wake.new() catch { e => {
+  brt_events.Poller.close(move poller)
+  fail event_error(e,0)
+ } }
+ let _ = poller.add(wake.fd(),brt_events.READ) catch { e => {
+  brt_events.Wake.close(move wake)
+  brt_events.Poller.close(move poller)
+  fail event_error(e,0)
+ } }
+ Reactor { poller, wake, poisoned: false }
+}
+pub fn Reactor.cancel_fd(r: Reactor) -> i32 { r.wake.fd() }
+// The descriptor must belong to a live Reactor until the call returns.
+pub fn cancel(fd: i32) needs { brt_events.Native, std.Unsafe } fails { Error } {
+ brt_events.signal_fd(fd) catch { e => fail event_error(e,0) }
+}
+pub fn Reactor.close(move r: Reactor) needs { brt_events.Native } {
+ let Reactor { poller, wake, .. } = move r
+ brt_events.Poller.close(move poller)
+ brt_events.Wake.close(move wake)
+}
+priv fn check(mut r: Reactor, deadline: u64)
+ needs { brt_events.Native, std.Unsafe } fails { Error } {
+ if r.poisoned { fail Error.Protocol { transferred: 0 } }
+ let count = r.wake.drain() catch { e => fail event_error(e,0) }
+ if count != 0 { fail Error.Cancelled { transferred: 0 } }
+ if std.perf.now_ns() >= deadline { fail Error.Timeout { transferred: 0 } }
+}
+priv fn wait_registered(mut r: Reactor, reg: brt_events.Registration, deadline: u64)
+ needs { brt_events.Native, std.Unsafe } fails { Error } {
+ let events: Vec<brt_events.Event> = []
+ loop {
+  let now = std.perf.now_ns()
+  if now >= deadline { fail Error.Timeout { transferred: 0 } }
+  let ms = std.num.min(2147483647,(deadline - now - 1) / 1000000 + 1).to_i32()
+  let n = r.poller.poll(ms,mut events) catch { e => {
+   if e is .Os { code: 4 } { continue }
+   fail event_error(e,0)
+  } }
+  // Cancellation wins if both the wake and socket are ready.
+  for i in 0..n {
+   if events[i].registration != reg {
+    let _ = r.wake.drain() catch { e => fail event_error(e,0) }
+    fail Error.Cancelled { transferred: 0 }
+   }
+  }
+  if n != 0 { return }
+ }
+}
+pub fn Reactor.wait(mut r: Reactor, h: brt_io.Handle, writable: bool, deadline: u64)
+ needs { brt_events.Native, std.Unsafe } fails { Error } {
+ check(mut r,deadline)?
+ let flags = if writable { brt_events.WRITE } else { brt_events.READ }
+ let reg = r.poller.add(brt_io.raw(h),flags) catch { e => fail event_error(e,0) }
+ let result = try wait_registered(mut r,reg,deadline)
+ let removed = try r.poller.remove(reg)
+ if removed.is_err() { r.poisoned = true }
+ match move result {
+  .Err(e) => fail e,
+  .Ok(_) => match move removed {
+   .Err(e) => fail event_error(e,0),
+   .Ok(_) => (),
+  },
+ }
+}
+
+pub fn Reactor.connect(mut r: Reactor, h: brt_io.Handle, addr: brt_net.Address, deadline: u64)
+ needs { brt_events.Native, brt_net.Linux, std.Unsafe } fails { Error } {
+ check(mut r,deadline)?
+ let ready = brt_net.connect(h,addr) catch { e => fail net_error(e,0) }
+ if ready { return }
+ loop {
+  r.wait(h,true,deadline)?
+  loop {
+   check(mut r,deadline)?
+   let finished = try brt_net.finish_connect(h)
+   match move finished {
+    .Ok(ready) => { if ready { return }; break },
+    .Err(e) => { if interrupted(e) { continue }; fail net_error(e,0) },
+   }
+  }
+ }
+}
+pub fn Reactor.accept(mut r: Reactor, h: brt_io.Handle, deadline: u64) -> (brt_io.Handle,brt_net.Address)
+ needs { brt_events.Native, brt_net.Linux, std.Unsafe } fails { Error } {
+ loop {
+  check(mut r,deadline)?
+  let accepted = try brt_net.accept(h)
+  match move accepted {
+   .Ok(pair) => return move pair,
+   .Err(e) => {
+    if interrupted(e) { continue }
+    if !again(e) { fail net_error(e,0) }
+    r.wait(h,false,deadline)?
+   },
+  }
+ }
+}
+pub fn Reactor.read_exact(mut r: Reactor, h: brt_io.Handle, mut data: [u8], deadline: u64)
+ needs { brt_events.Native, brt_net.Linux, std.Unsafe } fails { Error } {
+ let done = 0u64
+ let size = data.len()
+ while done < size {
+  check(mut r,deadline) catch { e => fail progress(e,done) }
+  let received = try brt_net.recv(h,mut data[done..size])
+  match move received {
+   .Ok(n) => {
+    if n == 0 { fail Error.End { transferred: done } }
+    if n > size - done { fail Error.Protocol { transferred: done } }
+    done += n
+   },
+   .Err(e) => {
+    if interrupted(e) { continue }
+    if !again(e) { fail net_error(e,done) }
+    r.wait(h,false,deadline) catch { e => fail progress(e,done) }
+   },
+  }
+ }
+}
+pub fn Reactor.write_all(mut r: Reactor, h: brt_io.Handle, data: [u8], deadline: u64)
+ needs { brt_events.Native, brt_net.Linux, std.Unsafe } fails { Error } {
+ let done = 0u64
+ let size = data.len()
+ while done < size {
+  check(mut r,deadline) catch { e => fail progress(e,done) }
+  let sent = try brt_net.send(h,data[done..size])
+  match move sent {
+   .Ok(n) => {
+    if n == 0 { fail Error.End { transferred: done } }
+    if n > size - done { fail Error.Protocol { transferred: done } }
+    done += n
+   },
+   .Err(e) => {
+    if interrupted(e) { continue }
+    if !again(e) { fail net_error(e,done) }
+    r.wait(h,true,deadline) catch { e => fail progress(e,done) }
+   },
+  }
+ }
+}
+
+/// Receive one datagram, including empty datagrams, and its source address.
+pub fn Reactor.recv_from(mut r: Reactor, h: brt_io.Handle, mut data: [u8], deadline: u64) -> (u64,brt_net.Address)
+ needs { brt_events.Native, brt_net.Linux, std.Unsafe } fails { Error } {
+ loop {
+  check(mut r,deadline)?
+  let received = try brt_net.recv_from(h,mut data)
+  match move received {
+   .Ok(pair) => return pair,
+   .Err(e) => {
+    if interrupted(e) { continue }
+    if !again(e) { fail net_error(e,0) }
+    r.wait(h,false,deadline)?
+   },
+  }
+ }
+ (0,brt_net.Address.V4 { ip: 0, port: 0 })
+}
+/// Send one whole datagram. A short send is a protocol error.
+pub fn Reactor.send_to(mut r: Reactor, h: brt_io.Handle, data: [u8], addr: brt_net.Address, deadline: u64)
+ needs { brt_events.Native, brt_net.Linux, std.Unsafe } fails { Error } {
+ loop {
+  check(mut r,deadline)?
+  let sent = try brt_net.send_to(h,data,addr)
+  match move sent {
+   .Ok(n) => {
+    if n != data.len() { fail Error.Protocol { transferred: n } }
+    return
+   },
+   .Err(e) => {
+    if interrupted(e) { continue }
+    if !again(e) { fail net_error(e,0) }
+    r.wait(h,true,deadline)?
+   },
+  }
+ }
+}

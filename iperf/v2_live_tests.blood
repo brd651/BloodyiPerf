@@ -22,7 +22,7 @@ test "concurrent server isolates failed login and overlaps upstream TCP and Bloo
         let (peer, client, rejected, udp) = {
             let peer = std.sys.spawn_io(server,std.sys.SpawnOptions.piped())?
             errdefer std.sys.IoChild.abort(move peer)
-            await_listener(mut peer,port)?
+            await_listener(mut peer,port,false)?
             let client = std.sys.spawn_io(first,std.sys.SpawnOptions.piped())?
             errdefer std.sys.IoChild.abort(move client)
             let banner = std.bytes.Bytes.new()

@@ -3,7 +3,7 @@ namespace bloodyiperf
 // Re-open both endpoints for every local trial, exactly as separate hosts
 // would. No TCP congestion window or buffered payload crosses a rate change.
 priv fn client_session(c: Config, addr: std.sys.SocketAddr) -> Measurement
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let session = c.clone()
@@ -11,7 +11,7 @@ priv fn client_session(c: Config, addr: std.sys.SocketAddr) -> Measurement
 }
 
 priv fn start_session(mut c: Config, addr: std.sys.SocketAddr) -> Measurement
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let token = client_token(c.auth)?
@@ -19,7 +19,7 @@ priv fn start_session(mut c: Config, addr: std.sys.SocketAddr) -> Measurement
     let local = Vec.new_linear<std.os.Fd>()
     defer close_streams(move local)
     let listener = if c.params.mptcp { transport_listener(addr, c.params, c)? }
-        else { std.sys.Net.listen(addr, std.sys.ListenOptions { backlog: 256 })? }
+        else { std.sys.Net.listen(addr, listen_options(c, addr, 256))? }
     local.push_linear(move listener)
     bind_device(local.view_linear()[0], c.device)?
     let endpoint = addr.with_port(std.sys.Net.local_port(local.view_linear()[0])?)
@@ -29,7 +29,7 @@ priv fn start_session(mut c: Config, addr: std.sys.SocketAddr) -> Measurement
 }
 
 priv fn local_client(c: Config, addr: std.sys.SocketAddr, token: str) -> Measurement
-    needs { SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let session = c.clone()
@@ -37,7 +37,7 @@ priv fn local_client(c: Config, addr: std.sys.SocketAddr, token: str) -> Measure
 }
 
 priv fn local_server(c: Config, local: [std.os.Fd], addr: std.sys.SocketAddr, deadline: u64)
-    needs { Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let owned = Vec.new_linear<std.os.Fd>()
@@ -49,7 +49,7 @@ priv fn local_server(c: Config, local: [std.os.Fd], addr: std.sys.SocketAddr, de
 
 priv fn listen_control(c: Config, bind: std.sys.SocketAddr, mut listeners: Vec<std.os.Fd>)
     needs { SocketFlags, std.sys.Net } fails { std.sys.IoError } {
-    let listener = std.sys.Net.listen(bind, std.sys.ListenOptions { backlog: 256 }) catch {
+    let listener = std.sys.Net.listen(bind, listen_options(c, bind, 256)) catch {
         err => fail std.sys.io(err.kind, "listen for connections")
     }
     errdefer std.sys.Net.close_quiet(move listener)
@@ -71,7 +71,7 @@ priv fn remove_pid(path: str, id: std.sys.FileId) needs { std.sys.Fs } fails { s
 }
 
 priv fn run_iperf(c: Config) -> u8
-    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, TransferSockets, ProbeIO, std.Unsafe, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     check_auth_paths(c)?
@@ -90,7 +90,7 @@ priv fn run_iperf(c: Config) -> u8
 }
 
 priv fn with_log(c: Config) -> u8
-    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, TransferSockets, ProbeIO, std.Unsafe, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if c.logfile.is_empty() { return run_test(c)? }
@@ -106,24 +106,24 @@ priv fn with_log(c: Config) -> u8
 
 // Report failures while any log is still pinned and the PID file is live.
 priv fn run_test(c: Config) -> u8
-    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, TransferSockets, ProbeIO, std.Unsafe, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let active = c.clone()
     run_endpoint(mut active) catch {
         err => {
             debug_event(c, 1, "test failed")
-            if !c.daemon_child || !c.logfile.is_empty() { report_error(active, err)? }
-            return 1
+            return failure_status(active, err)?
         }
     }
     0
 }
 
 priv fn run_endpoint(mut c: Config)
-    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, TransferSockets, ProbeIO, std.Unsafe, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
+    if std.os.target() is .Windows && !c.device.is_empty() { select_windows_adapter(mut c)? }
     if !c.server {
         let lookup = if c.path.external { std.sys.Clock.now() } else { 0u64 }
         let addr = if !c.local_run && c.lab.mode != "Dual stack" {
@@ -152,7 +152,7 @@ priv fn run_endpoint(mut c: Config)
     if c.clients > 0 { multi_server(c, auth, listeners.view_linear()[0], addr)?; return }
     let stops = Vec.new_linear<std.sys.SignalWatcher>()
     defer close_stops(move stops)
-    if c.daemon_child {
+    if c.daemon_child && !(std.os.target() is .Windows) {
         stops.push_linear(std.sys.Signals.open([.Term, .Int])?)
     }
     if !c.json && !c.lines && (!c.daemon_child || !c.logfile.is_empty()) {
@@ -165,12 +165,13 @@ priv fn run_endpoint(mut c: Config)
     loop {
         let deadline: u64 = if c.idle == 0 { 0 } else { std.sys.Clock.now() + c.idle * SECOND }
         if listeners.len_linear() == 0 { listen_control(c, addr, mut listeners)? }
-        if c.daemon_child && daemon_stopping(listeners.view_linear()[0], stops.view_linear()[0], deadline)? {
+        if stops.len_linear() > 0 && daemon_stopping(listeners.view_linear()[0], stops.view_linear()[0], deadline)? {
             debug_event(c, 3, "daemon stopping")
             return
         }
         let result = ip_server(c, mut auth, local.view_linear(), mut listeners, addr, deadline) catch {
             err => {
+                if closed_stdout(err) { fail err }
                 if err.path == "authentication" { debug_event(c, 1, "client authentication failed") }
                 else { debug_event(c, 1, "server session failed") }
                 if err.path == "accepting TCP connection" && err.kind == .TimedOut && c.idle > 0 { return }

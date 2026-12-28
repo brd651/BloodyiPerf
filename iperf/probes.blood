@@ -6,23 +6,42 @@ priv const PROBE_READY: u8 = 80
 priv const IDLE_DONE: u8 = 81
 priv const RECOVERY_DONE: u8 = 82
 priv const ASYMMETRIC_READY: u8 = 83
+// Windows binds UDP exclusively. Advertise a separate ephemeral probe port
+// for UDP load sessions, where the throughput listener owns the test port.
+priv const PROBE_PORT_READY: u8 = 84
+priv const ASYMMETRIC_PORT_READY: u8 = 85
 priv const IDLE_PROBES_NS: u64 = 2 * SECOND
 priv const RECOVERY_NS: u64 = 3 * SECOND
 priv const PROBE_TIMEOUT_NS: u64 = SECOND
 priv const PROBE_STEP_NS: u64 = SECOND / 20
 priv const PROBE_SIZE: u64 = 24
 
+priv fn probe_ready_matches(ready: u8, asymmetric: bool) -> bool {
+    if asymmetric { ready == ASYMMETRIC_READY || ready == ASYMMETRIC_PORT_READY }
+    else { ready == PROBE_READY || ready == PROBE_PORT_READY }
+}
+
 priv fn probe_client(ctrl: std.os.Fd, mut input: Reader, fd: std.os.Fd, p: Parameters, v6: bool) -> u64
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.os.Libc, SocketFlags } fails { std.sys.IoError } {
     let ready = control_state(ctrl, mut input)?
-    if p.reverse_bandwidth > 0 && ready != ASYMMETRIC_READY {
+    let alternate = ready == PROBE_PORT_READY || ready == ASYMMETRIC_PORT_READY
+    if p.reverse_bandwidth > 0 && !probe_ready_matches(ready, true) {
         fail std.sys.io(.Invalid, "bidirectional discovery requires a BloodyiPerf 0.9.0 or newer server")
     }
-    if p.reverse_bandwidth == 0 && ready != PROBE_READY {
+    if p.reverse_bandwidth == 0 && !probe_ready_matches(ready, false) {
         fail std.sys.io(.Invalid, "--latency-load requires a BloodyiPerf 0.8.0 or newer server")
     }
     frame_into(ctrl, mut input, 8)?
     let hello = input.buf.clone()
+    if alternate {
+        frame_into(ctrl, mut input, 2)?
+        let port = std.bytes.load_u16_be(input.buf, 0)
+        if port == 0 { fail std.sys.io(.Invalid, "invalid UDP probe port") }
+        let remote = socket_address(fd, true)?
+        std.os.connect_fd(fd, remote.with_port(port)) catch {
+            e => fail std.sys.io_of(e.code, "connect UDP probe port")
+        }
+    }
     configure_socket(fd, Parameters { tcp: false, udp: true, TOS: p.TOS }, v6)?
     std.sys.Net.set_nonblocking(fd, true)?
     // Only setup can retry. TEST_START confirms that the server received
@@ -39,8 +58,13 @@ priv fn probe_server(ctrl: std.os.Fd, fd: std.os.Fd, p: Parameters, remote: std.
     configure_socket(fd, Parameters { tcp: false, udp: true, TOS: p.TOS }, v6)?
     let tag = run_id()?
     let msg = std.bytes.Bytes.new()
-    msg.push_byte(if p.reverse_bandwidth > 0 { ASYMMETRIC_READY } else { PROBE_READY })
+    let separate = std.os.target() is .Windows && p.udp && p.latency_load
+    let code = if p.reverse_bandwidth > 0 {
+        if separate { ASYMMETRIC_PORT_READY } else { ASYMMETRIC_READY }
+    } else if separate { PROBE_PORT_READY } else { PROBE_READY }
+    msg.push_byte(code)
     msg.push_u64_be(tag)
+    if separate { msg.push_u16_be(std.sys.Net.local_port(fd)?) }
     let r = reader(fd)?
     defer std.sys.Poll.close(mut r.poll)?
     std.sys.Net.send(ctrl, msg)?

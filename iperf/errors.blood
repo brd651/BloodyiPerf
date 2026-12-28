@@ -1,11 +1,17 @@
 namespace bloodyiperf
 
+// Diagnostics are best-effort, including when stderr shares a closed pipe
+// with stdout. Preserve the original failure and allow cleanup to finish.
+priv fn error_line(message: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_err_bytes_no_sigpipe("$message\n") catch { std.sys.IoError { .. } => return }
+}
+
 // Argument errors are diagnostics, even when -J preceded the bad option.
 priv fn parameter_error(message: str) needs { std.sys.Stdio } {
     let option = message.starts_with("unrecognized option") || message.starts_with("invalid option --") ||
         message.starts_with("option ")
     let prefix = if option { "bloodyiperf: " } else { "iperf3: parameter error - " }
-    std.sys.Stdio.eprintln("$prefix$message\n\nUsage: iperf3 [-s|-c host] [options]\nTry `iperf3 --help' for more information.")
+    error_line("$prefix$message\n\nUsage: iperf3 [-s|-c host] [options]\nTry `iperf3 --help' for more information.")
 }
 
 priv fn error_message(c: Config, err: std.sys.IoError) -> str {
@@ -35,6 +41,7 @@ priv fn error_message(c: Config, err: std.sys.IoError) -> str {
         "iperf3 server terminated" => "the server has terminated",
         "iperf3 client terminated" => "the client has terminated",
         "TCP control message" if err.kind == .UnexpectedEof => "control socket has closed unexpectedly",
+        "socket option 6/13" if err.kind == .Denied || err.kind == .NotPermitted => "unable to set TCP_CONGESTION: $reason",
         "socket option 6/13" => "unable to set TCP_CONGESTION: Supplied congestion control algorithm not supported on this host",
         "diagnostic failed, see report" => "BloodyiPerf diagnostic failed. See the saved results.",
         "" => reason.clone(),
@@ -42,14 +49,28 @@ priv fn error_message(c: Config, err: std.sys.IoError) -> str {
     }
 }
 
+// A closed output pipe is local. Never retry the same pipe with a JSON
+// error, or mistake the failure for a rejected client on a one-off server.
+priv fn closed_stdout(err: std.sys.IoError) -> bool {
+    err.kind == .BrokenPipe && err.path == "<stdout>"
+}
+
+priv fn failure_status(c: Config, err: std.sys.IoError) -> u8
+    needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    if closed_stdout(err) {
+        error_line("BloodyiPerf: ${err.kind.message()}")
+    } else if !c.daemon_child || !c.logfile.is_empty() { report_error(c, err)? }
+    1
+}
+
 priv fn report_error(c: Config, err: std.sys.IoError)
     needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let message = error_message(c, err)
     let rejected = !c.server && err.path.starts_with("iperf3 ") && err.path.contains(" (code ")
     if (!c.json && !c.lines) || c.discover || !c.lab.mode.is_empty() {
-        if rejected { std.sys.Stdio.eprintln("iperf3: SERVER ERROR - $message") }
-        std.sys.Stdio.eprintln("iperf3: error - $message")
-        if err.path == "listen for connections" { std.sys.Stdio.eprintln("iperf3: exiting") }
+        if rejected { error_line("iperf3: SERVER ERROR - $message") }
+        error_line("iperf3: error - $message")
+        if err.path == "listen for connections" { error_line("iperf3: exiting") }
         return
     }
     let detail = std.json.encode(if c.server { "error - $message" } else { message.clone() })

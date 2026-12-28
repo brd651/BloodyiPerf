@@ -15,6 +15,7 @@ priv struct MarkMessage {
 }
 
 priv fn peek_dscp(fd: std.os.Fd) -> i64 needs { SocketFlags } fails { std.sys.IoError } {
+    if std.os.target() is .Windows { fail std.sys.io(.Invalid, "DSCP observation unavailable on Windows") }
     let control = [0u8; 32]
     let ptr = SocketFlags.clear_control(mut control, 0, 32)
     let msg = MarkMessage { name: 0, name_len: 0, iov: 0, iov_len: 0, control: ptr, capacity: 32, flags: 0 }
@@ -24,6 +25,6 @@ priv fn peek_dscp(fd: std.os.Fd) -> i64 needs { SocketFlags } fails { std.sys.Io
     if msg.capacity < 17 || (msg.flags & 8) != 0 { return -2 }
     let level = std.bytes.load_u32_le(control, 8)
     let kind = std.bytes.load_u32_le(control, 12)
-    if (level == 0 && kind == 1) || (level == 41 && kind == 67) { return (control[16] / 4).to_i64() }
+    if (level == 0 && kind == 1) || (level == std.os.IPPROTO_IPV6.to_u32() && kind == 67) { return (control[16] / 4).to_i64() }
     -2
 }

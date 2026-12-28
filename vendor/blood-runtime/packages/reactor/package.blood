@@ -1,0 +1,10 @@
+Package {
+ name: "brt_reactor"
+ version: "1.6.0"
+ ffi: Ffi {}
+ deps: [
+  Dep { name: "brt_events", source: .Path { path: "../events" }, allow_ffi: true },
+  Dep { name: "brt_io", source: .Path { path: "../io" }, allow_ffi: true },
+  Dep { name: "brt_net", source: .Path { path: "../net" }, allow_ffi: true }
+ ]
+}

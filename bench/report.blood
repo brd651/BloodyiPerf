@@ -2,10 +2,10 @@ namespace monitor
 
 // Convert run-streams.sh output to one offline dashboard report. Use known
 // workload names for file paths, never a path supplied by the CSV.
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct BenchMetric { name: str, value: f64 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct BenchRow {
     label: str,
     group: str,
@@ -13,7 +13,7 @@ priv struct BenchRow {
     metrics: Vec<BenchMetric> = [],
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct BenchReport {
     feature: str = "Benchmarks",
     target: str = "IPv4 loopback",
@@ -159,7 +159,7 @@ priv fn benchmark_report(dir: str) needs { std.sys.Fs, std.sys.Stdio } fails { s
     report.notes.push("Up and Both show forward and duplex TCP. UDP uses 100 Mbit/s each way. File uses a 40 Mbit/s reverse transfer with synchronized writes.")
     report.notes.push("Copy TX uses ordinary sends. The 34-thread control fixes the task pool for duplex TCP at 16 streams. Rates sum both receiver directions before taking the median.")
     report.notes.push("100% CPU equals one logical core. NIC and disk counters include unrelated host activity. The test traffic stays on loopback.")
-    std.sys.Stdio.write_out("${std.json.encode(report)}\n")?
+    std.sys.Stdio.write_out_no_sigpipe("${std.json.encode(report)}\n")?
 }
 
 test "the dashboard takes a median of paired totals" {
@@ -172,4 +172,12 @@ test "the dashboard takes a median of paired totals" {
     assert middle(runs,3) + middle(runs,4) == 2000.0
     assert (try lookup_sample(["bad,1"],"bad")).is_err()
     assert (try lookup_sample(["ok,1"],"other")).is_err()
+}
+
+test "monitor schema describes numeric metrics in offline dashboard rows" {
+    let schema = std.json.Cursor.new(BenchReport.json_schema().encode())
+    let row = schema.field("properties")?.field("rows")?.field("items")?.field("properties")?
+    let metric = row.field("metrics")?.field("items")?.field("properties")?
+    assert metric.field("name")?.field("type")?.as_str()? == "string"
+    assert metric.field("value")?.field("type")?.as_str()? == "number"
 }

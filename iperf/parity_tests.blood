@@ -44,7 +44,7 @@ test "iperf3 argument aliases, fractional rates and end conditions" {
 }
 
 test "short TCP blocks, sendfile and receive discard stop exactly on all four streams" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         for count in ["-n10003","-k5","-n1"] {
             let c = parse_config(["--local","-P4","--bidir","-i0","-J","-l4096",count.clone(),"-Z","--skip-rx-copy"])?
             let m = client_session(c, std.sys.SocketAddr.localhost(0))?
@@ -59,7 +59,7 @@ test "short TCP blocks, sendfile and receive discard stop exactly on all four st
 }
 
 test "implicit file length and short final file operations do not wrap the source" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let dir = "/tmp/bloodyiperf-count-${run_id()?}"
         std.sys.Fs.create_dir_mode(dir, 448)?
         defer std.sys.Fs.remove_tree(dir)?
@@ -77,7 +77,7 @@ test "implicit file length and short final file operations do not wrap the sourc
 }
 
 test "standard JSON contains session metadata, typed TCP stats and no diagnostic extensions" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local","-n10003","-l4096","-Ji0","--get-server-output","-Ttrial","--extra-data=note"])?
             assert run_iperf(c)? == 0
@@ -109,7 +109,7 @@ test "standard JSON contains session metadata, typed TCP stats and no diagnostic
 }
 
 test "UDP JSON stream events and appended document describe identical packet totals" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, ProbeIO, std.Unsafe, std.tasks.PoolTasks } {
         provide { std.sys.Stdio.Capture } {
             let c = parse_config(["--local","-uR","-n10003","-l1200","-i0","--json-stream","--json-stream-full-output"])?
             assert run_iperf(c)? == 0
@@ -132,7 +132,7 @@ test "UDP JSON stream events and appended document describe identical packet tot
 
 
 test "reverse UDP marks the last send even if a small buffer drops datagrams" {
-    provide { Rsa, std.sys.Host, std.os.Libc, SocketFlags, std.tasks.PoolTasks } {
+    provide { Rsa, std.sys.Host, std.os.Libc, TransferSockets, std.tasks.PoolTasks } {
         let c = parse_config(["--local","-uR","-P2","-k2000","-l1200","-w4K","-b0","-Ji0","--rcv-timeout=1500"])?
         assert c.params.udp_count_end && negotiate(Config {}, parameters_json(c))?.udp_count_end
         let m = client_session(c, std.sys.SocketAddr.localhost(0))?
@@ -158,6 +158,45 @@ test "streamed server errors precede end and keep one final error field" {
             assert std.json.Cursor.new(lines[1]).field("event")?.as_str()? == "end"
             assert std.json.Cursor.new(lines[2]).field("error")?.as_str()? == "total required bandwidth is larger than server limit"
             assert lines[2].split("\"error\":").len() == 2
+        }
+    }
+}
+
+test "count completion allows a bounded startup window only for very short external tests" {
+    assert count_grace_ns(0, true) == 20000000 && count_grace_ns(12000000, true) == 8000000
+    assert count_grace_ns(19000000, true) == 2000000 && count_grace_ns(SECOND, true) == 2000000
+    assert count_grace_ns(0, false) == 2000000
+}
+
+test "a count reminder crossing TEST_END preserves framing and the following control state" {
+    provide { std.sys.Host } {
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        let addr = std.sys.SocketAddr.localhost(std.sys.Net.local_port(listener)?)
+        let body = std.json.encode(Results { streams: [Sample { bytes: 10003 }] })
+        for repeats in 0..3 {
+            let client = dial(addr)?
+            defer std.sys.Net.close_quiet(move client)
+            let server = std.sys.Net.accept(listener)?
+            defer std.sys.Net.close_quiet(move server)
+            let input = reader(server)?
+            defer std.sys.Poll.close(mut input.poll)?
+            input.count_wakes = 1
+            for _ in 0..repeats { state(client, TEST_END)? }
+            json_write(client, body)?
+            state(client, IPERF_DONE)?
+            let p = Parameters { time: 0, num: 10003, client_version: "3.22.2" }
+            if repeats > 1 {
+                assert (try read_results(server, mut input, p, false)).is_err()
+            } else {
+                let frame = read_results(server, mut input, p, false)?
+                assert frame.result.streams[0].bytes == 10003 && input.count_wakes == 0
+                expect(server, mut input, IPERF_DONE)?
+                // Without a reminder even a single extra state is invalid.
+                state(client, TEST_END)?
+                json_write(client, body)?
+                assert (try read_results(server, mut input, p, false)).is_err()
+            }
         }
     }
 }

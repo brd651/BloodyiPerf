@@ -6,6 +6,8 @@ priv struct Reader {
     poll: std.sys.Poller,
     events: Vec<std.sys.PollEvent> = [],
     buf: std.bytes.Bytes = std.bytes.Bytes.new(),
+    // Only a server's iperf3 count test can issue completion reminders.
+    count_wakes: u64 = 0,
 }
 
 priv fn reader(fd: std.os.Fd) -> Reader

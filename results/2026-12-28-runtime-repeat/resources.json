@@ -1,0 +1,2715 @@
+{
+ "feature": "Host resources",
+ "version": "BloodyiPerf 2.2.0",
+ "axis": "Workload",
+ "protocol": "TCP and UDP",
+ "target": "WSL2 · IPv4 loopback · 24 logical CPUs",
+ "started": "2026-12-28",
+ "notes": [
+  "CPU cores and peak combined RSS cover the tester processes. Guest CPU covers all 24 logical CPUs. Each trial excludes warm-up and its last resource sample.",
+  "The loopback workload stays inside WSL2. The eth0 and sdd counters cover all guest activity. File is one reverse synchronized write at 40 Mbit/s. Other rows use three trials.",
+  "Both 2.2.0 sessions used the same binaries. The first shared WSL2 with other builds. Only 2.2.0 was rerun. Earlier versions are archived."
+ ],
+ "rows": [
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 1",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 1.543601
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 6.447225
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.824219
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10360.484375
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 54.563076
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 99.987907
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.0024
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.00136
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 38950.032115
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 38950.032115
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.002547
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.095105
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Up 1",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 1.536831
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 22.918354
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.589844
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9194.359375
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 53.691262
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 99.797175
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.070505
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.057215
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 36294.193683
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 36294.193683
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.152026
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 5.183849
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 4.695268
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 4",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 5.832254
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 24.531886
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 9.410156
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10373.820313
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 182.81496
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 399.107929
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.005881
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.003142
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 144901.23703
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 144901.23703
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.104443
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Up 4",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 5.880596
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 45.959279
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 6.136719
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9217.285156
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 188.700816
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 399.510396
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.178102
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.158326
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 124773.426982
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 124773.426982
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.056039
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 11.953452
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 3.913151
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 8",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 11.59511
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 49.430136
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 10.113281
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10385.835938
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 360.852703
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 798.658332
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.056199
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.022168
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 244045.827315
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 244045.827315
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.005944
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.182587
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.173925
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Up 8",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 11.489267
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 74.862075
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 6.867188
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9298.835938
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 355.221618
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 793.705096
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.083116
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.053517
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 217496.694314
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 217496.694314
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 8.470719
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 12.790224
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 37.391749
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Up 16",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 20.182246
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 84.961199
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 11.53125
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10366.679688
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 595.162955
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1422.78086
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.033345
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.019572
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 397164.632661
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 397164.632661
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.003397
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.08152
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Up 16",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 16.924697
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 92.753099
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.277344
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9316.207031
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 429.802515
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1262.667175
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.051845
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.041536
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 326161.482308
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 326161.482308
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 1.452886
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 11.33438
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 10.347335
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 4",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 11.624603
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 49.009723
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 10.113281
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10375.679688
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 582.422166
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 584.235936
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.003082
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.001602
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 245252.470434
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 245252.470434
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.056898
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.086945
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 4",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 11.637369
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 73.968084
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 6.875
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9277.007813
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 585.455519
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 578.281352
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.244313
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.114814
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 228345.579584
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 228345.579584
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.032269
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 29.411902
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 5.652248
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 8",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 20.151367
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 84.627702
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 11.511719
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10370.691406
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1006.93158
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1009.415884
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.002028
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.001428
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 383565.202814
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 383565.202814
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.000849
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.021229
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.086952
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 8",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 16.458248
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 94.287525
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.289063
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 8933.027344
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 829.760058
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 822.704803
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.081131
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.038617
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 318168.809603
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 318168.809603
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.892362
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 22.234219
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 13.217032
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 16",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 23.904519
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 99.871783
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 14.421875
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10359.121094
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1194.904261
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1191.208232
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.056247
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.012606
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 425360.202028
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 425360.202028
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.009342
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.05691
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.173931
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 16",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 21.095246
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 99.817235
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 11.175781
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9436.820313
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1043.1309
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1066.39372
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.097671
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.034332
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 363219.603896
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 363219.603896
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.016985
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 10.742522
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 7.217996
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 32",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 23.848967
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 99.871524
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 20.183594
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10321.980469
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1193.75276
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1200.597566
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.005451
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.004642
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 408127.169612
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 408127.169612
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.010191
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.021232
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.173921
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 32",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 21.573266
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 99.862926
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 16.90625
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9437.34375
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1076.381014
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1097.353738
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.097186
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.058949
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 354455.932398
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 354455.932398
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 1.559899
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 5.272748
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 8.43492
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 64",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 23.885379
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 99.927253
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 20.324219
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10339.832031
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1187.292084
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1187.742914
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.03337
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.026785
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 436700.528044
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 436700.528044
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.001699
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.260023
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.348057
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 64",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 21.182462
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 99.791364
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 17.085938
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9378.980469
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1056.387027
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1085.7506
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.374031
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.145461
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 374850.921023
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 374850.921023
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.609984
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 5.572997
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 5.043517
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 128",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 23.916801
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 99.963188
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 20.585938
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10320.417969
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1190.568948
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1199.256062
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.003532
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.002539
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 440325.37527
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 440325.37527
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.002549
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.018664
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.087026
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 128",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 21.581158
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 99.672489
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 17.347656
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9244.816406
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1069.924391
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1088.191393
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.087586
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.068523
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 384632.747265
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 384632.747265
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.006794
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 5.105739
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 4.434974
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 256",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 21.76104
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 91.032927
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 12.402344
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10356.78125
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1088.704168
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1087.39981
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.031989
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.019935
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 374440.253465
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 374440.253465
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.005095
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.237951
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.173914
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 256",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 18.262107
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 96.478237
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 9.128906
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9251.492188
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 909.626858
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 916.583851
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.239315
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.164361
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 291173.281846
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 291173.281846
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.039062
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 6.214306
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 10.348527
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 512",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 21.889083
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 91.605315
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 12.652344
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10358.160156
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1094.454142
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1094.454142
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.00175
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.001257
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 340409.192272
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 340409.192272
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.001699
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.061992
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 512",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 19.185914
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 97.961587
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 9.378906
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9486.210938
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 957.448192
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 961.143225
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.101286
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.091624
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 276962.73178
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 276962.73178
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.591031
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 5.17831
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 4.260155
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Both 1024",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 21.938276
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 91.812359
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 13.671875
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10347.882813
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 1097.017964
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1096.809643
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.041536
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.023485
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 339276.079852
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 339276.079852
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.003255
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.140787
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.249999
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Both 1024",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 19.18195
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 98.905014
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 10.421875
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9503.671875
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 961.07503
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 957.119989
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.214238
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.138942
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 289816.369063
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 289816.369063
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.034997
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 6.413932
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 10.167551
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "UDP 16",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 0.197827
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 0.952036
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.367188
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10357.5
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 10.65222
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 9.130475
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.003332
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.002654
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 204.679031
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 204.679031
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.094254
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "UDP 16",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 0.21521
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 24.590312
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.113281
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9243.046875
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 11.08657
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 10.434419
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.049503
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.026734
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 204.681502
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 204.681502
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 1.235477
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 80.880001
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 6.607744
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "UDP 128",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 0.200013
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 0.888405
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.863281
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10342.484375
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 9.783261
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 10.218073
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.003059
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.002306
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 204.497564
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 204.497564
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.000849
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.019533
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "UDP 128",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 0.230461
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 25.793651
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.609375
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9218.628906
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 11.088194
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 11.957856
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.064689
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.06283
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 205.316487
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 205.316487
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.249688
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 33.226363
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 6.34735
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "Paced",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 1.817271
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 7.904745
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.316406
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10363.496094
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 91.080909
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 90.646155
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.047166
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.021759
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 2046.684221
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 2046.684221
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.000849
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.011888
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.086951
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "Paced",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 1.902357
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 30.180466
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.0625
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9274.855469
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 95.226532
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 95.00912
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.203939
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.080573
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 2047.893167
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 2047.893167
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 1.474209
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 6.000916
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 5.304434
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "GSO + GRO",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 0.430438
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 1.226545
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.441406
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10362.660156
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 21.959485
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 21.739294
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.002964
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.002759
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 2001.740518
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 2001.740518
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 0.008492
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 0.0
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "GSO + GRO",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 0.46961
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 23.509417
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.1875
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 9211.15625
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 24.567566
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 23.259417
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.143661
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.115526
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 2001.748771
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 2001.748771
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.069625
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 11.007597
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 3.652523
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 0.0
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "File",
+   "status": "One trial",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 0.019566
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 0.090629
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.441406
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 10385.890625
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 0.869587
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 1.086984
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.002421
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.001598
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 40.101788
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 40.101788
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 4.872746
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 1.043505
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 4.769143
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "File",
+   "status": "Saved one trial",
+   "metrics": [
+    {
+     "name": "CPU cores",
+     "value": 0.013045
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 14.629313
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.191406
+    },
+    {
+     "name": "Available RAM (MiB)",
+     "value": 8960.898438
+    },
+    {
+     "name": "Server CPU (%)",
+     "value": 0.65223
+    },
+    {
+     "name": "Client CPU (%)",
+     "value": 0.65223
+    },
+    {
+     "name": "NIC receive (Mbit/s)",
+     "value": 0.104484
+    },
+    {
+     "name": "NIC send (Mbit/s)",
+     "value": 0.077836
+    },
+    {
+     "name": "NIC drops",
+     "value": 0.0
+    },
+    {
+     "name": "Loopback receive (Mbit/s)",
+     "value": 40.108061
+    },
+    {
+     "name": "Loopback send (Mbit/s)",
+     "value": 40.108061
+    },
+    {
+     "name": "Loopback drops",
+     "value": 0.0
+    },
+    {
+     "name": "Disk read (MiB/s)",
+     "value": 0.067941
+    },
+    {
+     "name": "Disk write (MiB/s)",
+     "value": 24.381333
+    },
+    {
+     "name": "Disk busy (%)",
+     "value": 19.74082
+    },
+    {
+     "name": "Process read (MiB/s)",
+     "value": 0.0
+    },
+    {
+     "name": "Process write (MiB/s)",
+     "value": 4.76943
+    }
+   ]
+  }
+ ]
+}

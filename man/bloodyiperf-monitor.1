@@ -1,10 +1,13 @@
-.TH BLOODYIPERF\-MONITOR 1 "2026-12-27" "BloodyiPerf 2.0.2" "User Commands"
+.TH BLOODYIPERF\-MONITOR 1 "2026-12-28" "BloodyiPerf 2.2.0" "User Commands"
 .SH NAME
-bloodyiperf\-monitor \- capture Linux resource use during a BloodyiPerf loopback test
+bloodyiperf\-monitor \- capture resource use during a BloodyiPerf loopback test
 .SH SYNOPSIS
 .B bloodyiperf\-monitor
 .I binary prefix interface disk
 .RI [ "client options" ]
+.br
+.B bloodyiperf\-monitor \-\-snapshot
+.I interface
 .br
 .B bloodyiperf\-monitor \-\-summary
 .I ticks omit prefix
@@ -15,6 +18,8 @@ bloodyiperf\-monitor \- capture Linux resource use during a BloodyiPerf loopback
 .br
 .B bloodyiperf\-monitor \-\-options\-report
 .I directory
+.br
+.B bloodyiperf\-monitor \-\-json\-schema
 .br
 .B bloodyiperf\-monitor \-\-compare
 .RI [ trials.csv ]
@@ -29,7 +34,23 @@ bloodyiperf\-monitor \- capture Linux resource use during a BloodyiPerf loopback
 .SH DESCRIPTION
 The sampler starts a one-session IPv4 loopback server and a client as
 separate processes. It samples process, CPU, memory, interface and disk
-counters every 200 ms. The other modes read saved files offline.
+counters every 200 ms. The Windows snapshot mode reads cumulative counters
+once. Reporting and comparison modes read saved files offline.
+.SH WINDOWS
+.BI \-\-snapshot " interface"
+writes a JSON object with monotonic time, adapter bytes, packet and discard
+counts and total physical disk bytes. Take snapshots before and after a
+remote test and subtract the counters. Unavailable disk counters are null.
+.PP
+For loopback capture use the Windows adapter alias or
+.B lo
+and the disk argument
+.BR _Total .
+The summary detects Windows samples and uses 100 ns process CPU ticks.
+Supply a positive placeholder such as 100 for the ticks argument.
+Memory samples measure working sets. Process I/O includes non-disk operations.
+Disk activity includes other processes. Disk busy percentage and
+unavailable disk rates are blank in the summary.
 .SH CAPTURE
 .TP
 .I binary
@@ -41,12 +62,12 @@ Unused output name in an existing, writable directory.
 Omit extensions. Avoid commas, quotes and newlines.
 .TP
 .I interface
-An interface from
+On Linux, an interface from
 .IR /sys/class/net .
 The sampler always records loopback separately.
 .TP
 .I disk
-A device name from
+On Linux, a device name from
 .IR /sys/class/block ,
 without a /dev/ prefix. Place the receiver file on the monitored
 device when testing disk writes.
@@ -72,6 +93,10 @@ Client measurement including both endpoints.
 .IB prefix .server.txt
 Server text report.
 .SH OFFLINE MODES
+.TP
+.B \-\-json\-schema
+Print the JSON Schema for the offline report and comparison commands
+and exit. This command uses no saved measurements.
 .TP
 .BI \-\-summary " ticks omit prefix ..."
 Write a CSV summary to standard output. Use the capture host's
@@ -126,6 +151,7 @@ bloodyiperf \-\-dashboard comparison.json \-\-graph comparison.html
 .SH EXIT STATUS
 0 on success, 1 on a measurement, I/O or report error,
 2 for a missing command or unsupported invocation.
+An early close of the standard output pipe returns 1.
 .SH SEE ALSO
 .BR bloodyiperf (1),
 .BR getconf (1),

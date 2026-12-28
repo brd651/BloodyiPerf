@@ -1,0 +1,105 @@
+namespace bloodyiperf
+
+@repr(C)
+priv struct WindowsIfTableBuffer { bytes: [u8; 65536] }
+@repr(C)
+priv struct WindowsIfRowBuffer { bytes: [u8; 1352] }
+
+// MIB_IF_ROW2 uses eight-byte counters. GetIfEntry2 resolves InterfaceIndex.
+priv fn windows_adapter_row(bytes: [u8], index: u64) -> Option<Adapter> {
+    if bytes.len() < 1352 { return .None }
+    let name = ""
+    for i in 0..257 {
+        let ch = std.bytes.load_u16_le(bytes, 28 + i * 2)
+        if ch == 0 { break }
+        if ch < 32 || ch > 126 { name = ""; break }
+        name.push_byte(ch.to_u8())
+    }
+    if name.is_empty() { name = "if$index" }
+    .Some(Adapter { name, index: index.to_u32(), rx: std.bytes.load_u64_le(bytes, 1208),
+        rx_packets: std.bytes.load_u64_le(bytes, 1216) + std.bytes.load_u64_le(bytes, 1224),
+        tx: std.bytes.load_u64_le(bytes, 1280),
+        tx_packets: std.bytes.load_u64_le(bytes, 1288) + std.bytes.load_u64_le(bytes, 1296) })
+}
+
+priv fn windows_adapters() -> Vec<Adapter> needs { SocketFlags } {
+    let result: Vec<Adapter> = []
+    let table = WindowsIfTableBuffer { bytes: [0u8; 65536] }
+    let size = 65536u32
+    if SocketFlags.if_table(mut table.bytes, mut size, 0) != 0 || size < 4 || size > 65536 { return result }
+    let count = std.bytes.load_u32_le(table.bytes, 0).to_u64()
+    if count > (size.to_u64() - 4) / 860 { return result }
+    for i in 0..count {
+        let index = std.bytes.load_u32_le(table.bytes, 4 + i * 860 + 512)
+        let row = WindowsIfRowBuffer { bytes: [0u8; 1352] }
+        for j in 0..4 { row.bytes[8 + j] = ((index >> (j * 8).to_u32()) & 255).to_u8() }
+        if SocketFlags.if_entry(mut row.bytes) != 0 { continue }
+        // Ignore packet filter layers and disconnected adapters so one
+        // interface does not show up repeatedly in the live graph.
+        if (row.bytes[1152] & 2) != 0 || std.bytes.load_u32_le(row.bytes, 1156) != 1 { continue }
+        if windows_adapter_row(row.bytes, index.to_u64()) is .Some(nic) { result.push(nic) }
+    }
+    result
+}
+
+// MIB_TCPSTATS counts retransmitted segments for the entire machine. Keep
+// these separate from per-socket TCP_INFO_v0 byte counters in the tester.
+priv fn windows_host_retransmits() -> Option<u64> needs { SocketFlags } {
+    let total = 0u64
+    for family in [2u32, 23u32] {
+        let stats = [0u8; 60]
+        if SocketFlags.win_tcp_stats(mut stats, family) != 0 { return .None }
+        total += std.bytes.load_u32_le(stats, 44).to_u64()
+    }
+    .Some(total)
+}
+
+// GetIpAddrTable contains one MIB_IPADDRROW per IPv4 address. Bind the
+// selected address explicitly for control, data and auxiliary UDP traffic.
+// Multiple addresses require -B so changes in adapter order cannot silently
+// change the source of a measurement.
+priv fn adapter_ip(table: [u8], index: u32, requested: Option<u32>) -> u32 fails { std.sys.IoError } {
+    if table.len() < 4 { fail std.sys.io(.Invalid, "short IPv4 interface table") }
+    let n = std.bytes.load_u32_le(table, 0).to_u64()
+    if n > (table.len() - 4) / 24 { fail std.sys.io(.Invalid, "truncated IPv4 interface table") }
+    let found = 0u32
+    for i in 0..n {
+        let off = 4 + 24 * i
+        if std.bytes.load_u32_le(table, off + 4) != index { continue }
+        if (std.bytes.load_u16_le(table, off + 22) & 0x48) != 0 { continue }
+        let ip = std.bytes.load_u32_be(table, off)
+        if ip == 0 || (requested.is_some() && requested != .Some(ip)) { continue }
+        if found != 0 && found != ip { fail std.sys.io(.Invalid, "multiple IPv4 addresses on adapter, select one with -B") }
+        found = ip
+    }
+    if found == 0 { fail std.sys.io(.NotFound, "no matching IPv4 address on adapter") }
+    found
+}
+
+priv fn select_windows_adapter(mut c: Config) needs { SocketFlags, std.sys.Dns } fails { std.sys.IoError } {
+    let index = 0u32
+    for nic in windows_adapters() {
+        if nic.name == c.device {
+            if index != 0 { fail std.sys.io(.Invalid, "ambiguous Windows interface name") }
+            index = nic.index
+        }
+    }
+    if index == 0 { fail std.sys.io(.NotFound, "Windows network interface") }
+    let requested: Option<u32> = .None
+    if !c.bind_ip.is_empty() {
+        let bind = resolve_ip(c.bind_ip, 0, 4)?
+        if bind.ip() is .V4(v4) { requested = .Some(v4.addr) }
+    }
+    let table = WindowsIfTableBuffer { bytes: [0u8; 65536] }
+    let size = 65536u32
+    if SocketFlags.ip_table(mut table.bytes, mut size, 0) != 0 || size > 65536 {
+        fail std.sys.io(.Invalid, "read Windows IPv4 interface table")
+    }
+    let address = adapter_ip(table.bytes[0..size.to_u64()], index, requested)?
+    let local = std.sys.SocketAddr.v4(std.sys.Ipv4Addr { addr: address }, 0)
+    if c.local_run && !is_loopback(local.ip()) { fail std.sys.io(.Invalid, "local mode requires a loopback adapter") }
+    c.family = 4
+    c.bind_ip = local.ip().text()
+    c.live_adapter = c.device.clone()
+    c.device = ""
+}

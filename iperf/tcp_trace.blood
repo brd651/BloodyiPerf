@@ -91,7 +91,7 @@ priv fn trace_rows(m: Measurement, up: bool, mut report: LabReport) fails { std.
 }
 
 priv fn trace_tcp(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let m = client_session(lab_trial(c), addr)?

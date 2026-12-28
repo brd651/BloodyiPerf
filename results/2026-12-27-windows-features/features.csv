@@ -1,0 +1,22 @@
+feature,scenario,observation,status
+ICMP ping,IPv4 loopback,2 echo replies,pass
+ICMP ping,IPv6 loopback,2 echo replies,pass
+ICMP traceroute,IPv4 loopback,1 echo replies,pass
+ICMP MTR,IPv4 loopback,2 echo replies,pass
+CPU affinity,"Windows loopback -A 0,1","100003 bytes received, client CPU 0, server CPU 1",pass
+CPU affinity validation,CPU 63 on a four-CPU VM,Refused unavailable CPU,pass
+Stream optimizer,Windows loopback,-P 2,pass
+Buffer optimizer,Windows loopback,auto,pass
+Stream optimizer,Windows client and Linux server,-P 2,pass
+Stream optimizer,Linux client and Windows server,-P 2,pass
+UDP latency under load,Windows loopback forward,"40 idle, 20 loaded and 60 recovery replies",pass
+UDP latency under load,Windows loopback duplex,"40 idle, 20 loaded and 60 recovery replies",pass
+UDP latency under load,Linux client and Windows server duplex,"40 idle, 20 loaded and 60 recovery replies",pass
+UDP latency under load,Windows client and Linux server duplex,"40 idle, 20 loaded and 60 recovery replies",pass
+Adapter binding,Windows client,Selected Tailscale IPv4 address,pass
+Adapter binding validation,Conflicting Tailscale and loopback addresses,Refused mismatched address,pass
+Live server,Idle exit with Windows loopback listener,Report generated on timeout,pass
+Live server with adapter binding,Windows server and Linux client,Tailscale timeline and completed duplex session,pass
+Resource monitor,Two separate loopback processes,10 samples and a CSV summary,pass
+Adapter and disk snapshots,45 trials,90 snapshots,pass
+Background server,One Windows SSH session,"10003 bytes received, process exited, PID file removed",pass

@@ -1,0 +1,634 @@
+{
+  "feature": "Tailscale · forward TCP",
+  "axis": "Parallel streams",
+  "target": "Windows 11 to Linux on WSL2",
+  "protocol": "TCP",
+  "started": "2026-12-27T20:15:28.750Z",
+  "notes": [
+    "All five new medians fell between 112 and 119 Mbit/s. One stream reached the highest median. Trial ranges overlap.",
+    "Each bar is the median of three two-second trials. Select Lowest or Highest to inspect the range.",
+    "CPU uses one logical processor as 100%. Disk and adapter counters cover the VM during the process run."
+  ],
+  "rows": [
+    {
+      "group": "First build",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 78.097173
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 75.73882
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 79.103069
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.780878
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 0.77583
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.775848
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.679688
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 1.771167
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 21.034282
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.323703
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 75.34082
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 107.136719
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.346361
+        }
+      ]
+    },
+    {
+      "group": "First build",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 79.273654
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 71.048301
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 124.506944
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.776583
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.776583
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.761719
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 2.653909
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 22.326557
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.340062
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 23.818359
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 15.506348
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.33797
+        }
+      ]
+    },
+    {
+      "group": "First build",
+      "label": "4",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 111.49559
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 102.13266
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 131.318225
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.560985
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 0.778764
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.460938
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 4.567532
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 28.393373
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.451494
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.665527
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 33.289062
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.16081
+        }
+      ]
+    },
+    {
+      "group": "First build",
+      "label": "8",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 110.561777
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 93.820255
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 123.96457
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.557269
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 1.557269
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.46875
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 8.267926
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 28.787506
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.461637
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 1.308594
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 26.597656
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.297795
+        }
+      ]
+    },
+    {
+      "group": "First build",
+      "label": "16",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 87.751688
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 85.930902
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 120.563232
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.556817
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 1.556817
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.464844
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 15.717024
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 25.175717
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.41595
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 5.129883
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 14.5625
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.563795
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 118.294084
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 113.072442
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 118.861404
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 0.775824
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 0.775824
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.753906
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 1.889429
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 30.068551
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.471459
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.058594
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.304677
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 117.309237
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 111.824195
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 119.785727
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.561881
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 0.779821
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.780941
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.804688
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 2.84212
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 30.971914
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.485367
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.050781
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.405855
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "4",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 116.412019
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 114.935362
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 119.268752
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.562431
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 1.562431
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.519531
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 4.625628
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 29.554713
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.467019
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.066406
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.318459
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "8",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 112.356539
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 112.191185
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 120.019318
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.552027
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 0.780375
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.535156
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 8.612938
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 28.910582
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.46381
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.011719
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.389885
+        }
+      ]
+    },
+    {
+      "group": "Expanded build",
+      "label": "16",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 114.962918
+        },
+        {
+          "name": "Lowest (Mbit/s)",
+          "value": 112.233351
+        },
+        {
+          "name": "Highest (Mbit/s)",
+          "value": 118.705417
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 2.337822
+        },
+        {
+          "name": "Kernel CPU (%)",
+          "value": 1.558548
+        },
+        {
+          "name": "User CPU (%)",
+          "value": 0.779274
+        },
+        {
+          "name": "Working set (MiB)",
+          "value": 7.539062
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 16.264594
+        },
+        {
+          "name": "Windows retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 31.368855
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.506279
+        },
+        {
+          "name": "Disk read (MiB)",
+          "value": 0.0
+        },
+        {
+          "name": "Disk write (MiB)",
+          "value": 0.015625
+        },
+        {
+          "name": "Counter window (s)",
+          "value": 2.519652
+        }
+      ]
+    }
+  ]
+}

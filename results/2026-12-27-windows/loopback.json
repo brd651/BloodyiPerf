@@ -1,0 +1,615 @@
+{
+  "feature": "Windows loopback",
+  "axis": "Parallel streams",
+  "target": "Windows 11 x64",
+  "started": "2026-12-27T19:22:50.933Z",
+  "protocol": "TCP",
+  "load_seconds": 2,
+  "notes": [
+    "Highest observed median at 16 streams across three short trials per setting.",
+    "Both endpoints share one process on the Windows VM.",
+    "CPU is per logical processor. The working set is sampled. Adapter and disk counters cover the whole VM."
+  ],
+  "rows": [
+    {
+      "group": "Median",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 16.49711
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 103.89867
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.91016
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 41.56348
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 116.58252
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 19.3881
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 123.43644
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.91016
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 18.14355
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 72.64844
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "4",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 18.29569
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 127.33901
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.92969
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 34.83936
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 44.52979
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "8",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 19.87503
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 113.27978
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.93359
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 13.53125
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 56.5
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "16",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 21.98461
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 117.96118
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.96094
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 89.98633
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 61.48047
+        }
+      ]
+    },
+    {
+      "group": "Trial 1",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 16.49711
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 121.87309
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.90625
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 1.74365
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 20.75781
+        }
+      ]
+    },
+    {
+      "group": "Trial 1",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 19.3881
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 136.71701
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.91016
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 1.09277
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 11.49609
+        }
+      ]
+    },
+    {
+      "group": "Trial 1",
+      "label": "4",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 18.57036
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 142.18614
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.91406
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 0.78857
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 12.21484
+        }
+      ]
+    },
+    {
+      "group": "Trial 1",
+      "label": "8",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 21.61103
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 113.27978
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.95312
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 13.53125
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 17.00391
+        }
+      ]
+    },
+    {
+      "group": "Trial 1",
+      "label": "16",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 20.54334
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 117.96118
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.95703
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 11.7793
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 61.48047
+        }
+      ]
+    },
+    {
+      "group": "Trial 2",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 17.06084
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 92.33573
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.91016
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 213.271
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 124.66406
+        }
+      ]
+    },
+    {
+      "group": "Trial 2",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 21.83083
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 121.08929
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.91016
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 116.13672
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 149.89062
+        }
+      ]
+    },
+    {
+      "group": "Trial 2",
+      "label": "4",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 18.29569
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 116.40503
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.95312
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 75.05811
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 78.06836
+        }
+      ]
+    },
+    {
+      "group": "Trial 2",
+      "label": "8",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 13.96861
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 90.62283
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.93359
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 118.81494
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 225.91406
+        }
+      ]
+    },
+    {
+      "group": "Trial 2",
+      "label": "16",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 21.98461
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 117.18513
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.96094
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 199.24756
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 274.28906
+        }
+      ]
+    },
+    {
+      "group": "Trial 3",
+      "label": "1",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 14.63446
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 103.89867
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.91406
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 41.56348
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 116.58252
+        }
+      ]
+    },
+    {
+      "group": "Trial 3",
+      "label": "2",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 19.15938
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 123.43644
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.91016
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 18.14355
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 72.64844
+        }
+      ]
+    },
+    {
+      "group": "Trial 3",
+      "label": "4",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 17.3366
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 127.33901
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.92969
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 34.83936
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 44.52979
+        }
+      ]
+    },
+    {
+      "group": "Trial 3",
+      "label": "8",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 19.87503
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 129.68561
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.92969
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 2.42236
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 56.5
+        }
+      ]
+    },
+    {
+      "group": "Trial 3",
+      "label": "16",
+      "metrics": [
+        {
+          "name": "Received (Gbit/s)",
+          "value": 23.45963
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 131.24526
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.96875
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 89.98633
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 30.48047
+        }
+      ]
+    }
+  ]
+}

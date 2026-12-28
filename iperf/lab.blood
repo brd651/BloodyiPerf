@@ -50,9 +50,10 @@ priv fn lab_defaults(mut c: Config, mut p: Parameters, sized: bool, rated: bool,
         if !c.server || c.lab.peers.is_empty() || c.lab.controller.is_empty() || c.bind_ip.is_empty() || !c.file.is_empty() {
             fail Usage { message: "mesh agents need -s -B IP --mesh-controller IP --mesh-peers IP,IP without -F" }
         }
-        let _ = std.sys.SocketAddr.parse_ip(c.lab.controller, 0) catch { _ => fail Usage { message: "use a numeric controller IP" } }
+        let controller = std.sys.SocketAddr.parse_ip(c.lab.controller, 0) catch { _ => fail Usage { message: "use a numeric controller IP" } }
+        if !matches_family(controller, c.family) { fail Usage { message: "mesh controller address family" } }
         let _ = std.sys.SocketAddr.parse_ip(c.bind_ip, 0) catch { _ => fail Usage { message: "use a numeric agent bind IP" } }
-        check_nodes(c.lab.peers, c.port, 1)?
+        check_nodes(c.lab.peers, c.port, 1, c.family)?
     }
     if mode.is_empty() {
         if !c.lab.graph.is_empty() && c.clients == 0 { fail Usage { message: "--graph needs a diagnostic mode" } }
@@ -76,7 +77,7 @@ priv fn lab_defaults(mut c: Config, mut p: Parameters, sized: bool, rated: bool,
     }
     if mode == "Dashboard" && c.lab.graph.is_empty() { fail Usage { message: "provide --graph for the dashboard" } }
     if mode == "Mesh" {
-        check_nodes(c.lab.names, c.port, 2)?
+        check_nodes(c.lab.names, c.port, 2, c.family)?
         if p.reverse || p.bidirectional || p.parallel != 1 || p.omit > 0 || p.latency_load || sized || p.time > 60 ||
             (rated && (p.bandwidth == 0 || p.burst != 0)) {
             fail Usage { message: "mesh tests use one paced stream per ordered pair, -t 1..60 and -b RATE" }
@@ -233,13 +234,13 @@ priv fn lab_defaults(mut c: Config, mut p: Parameters, sized: bool, rated: bool,
     }
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct Reading {
     name: str,
     value: f64,
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct LabRow {
     group: str,
     label: str,
@@ -248,7 +249,7 @@ priv struct LabRow {
 }
 
 // Keep comparison inputs separate from labels, timestamps and measured results.
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct TestSettings {
     params: Parameters,
     duration: u64 = 0,
@@ -285,7 +286,7 @@ priv fn lab_settings(c: Config) -> TestSettings {
     s
 }
 
-@derive(std.Json)
+@derive(std.Json, std.JsonSchema)
 priv struct LabReport {
     setup: Option<TestSettings> = .None,
     version: str = PRODUCT_VERSION,
@@ -318,6 +319,10 @@ priv fn lab_trial(c: Config) -> Config {
 }
 
 priv fn rss_mib() -> f64 needs { std.sys.Fs } {
+    if std.os.target() is .Windows {
+        if std.perf.rss_bytes() is .Some(bytes) { return bytes.to_f64() / 1048576.0 }
+        return 0.0
+    }
     let status = std.sys.Fs.read_text("/proc/self/status") ?? ""
     for line in status.lines() {
         if line.starts_with("VmRSS:") {
@@ -379,7 +384,7 @@ priv fn lab_output(c: Config, reports: Vec<LabReport>) needs { std.sys.Stdio, st
 }
 
 priv fn run_lab(c: Config, addr: std.sys.SocketAddr)
-    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Signals, std.sys.Env, std.sys.Tty, Rsa, TransferSockets, ProbeIO, std.Unsafe, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     if !c.lab.graph.is_empty() && std.sys.Fs.exists(c.lab.graph)? {

@@ -1,0 +1,41 @@
+namespace bloodyiperf
+
+test "Windows interface counters use 64-bit values and bounded rows" {
+    let row = WindowsIfRowBuffer { bytes: [0u8; 1352] }
+    row.bytes[28] = 69
+    row.bytes[1208] = 7
+    row.bytes[1212] = 1
+    row.bytes[1216] = 3
+    row.bytes[1224] = 4
+    row.bytes[1280] = 8
+    row.bytes[1288] = 9
+    row.bytes[1296] = 2
+    assert windows_adapter_row(row.bytes[0..1351], 12).is_none()
+    if windows_adapter_row(row.bytes, 12) is .Some(nic) {
+        assert nic.name == "E" && nic.rx == 4294967303 && nic.tx == 8
+        assert nic.rx_packets == 7 && nic.tx_packets == 11
+    } else { assert false }
+    row.bytes[28] = 0
+    if windows_adapter_row(row.bytes, 12) is .Some(nic) { assert nic.name == "if12" }
+    else { assert false }
+}
+
+test "Windows device selection honors an explicit address and ignores disconnected interfaces" {
+    let table = [0u8; 52]
+    table[0] = 2
+    table[4] = 192
+    table[6] = 2
+    table[7] = 10
+    table[8] = 5
+    table[28] = 192
+    table[30] = 2
+    table[31] = 11
+    table[32] = 5
+    assert (try adapter_ip(table, 5, .None)).is_err()
+    assert adapter_ip(table, 5, .Some(0xc000020b))? == 0xc000020b
+    table[50] = 8
+    assert adapter_ip(table, 5, .None)? == 0xc000020a
+    assert (try adapter_ip(table, 5, .Some(0xc000020b))).is_err()
+    assert (try adapter_ip(table, 6, .None)).is_err()
+    assert (try adapter_ip(table[0..51], 5, .None)).is_err()
+}

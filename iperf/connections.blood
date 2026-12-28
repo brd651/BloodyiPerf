@@ -2,14 +2,14 @@ namespace bloodyiperf
 
 priv const CONNECT_READY: u8 = 87
 
-priv fn elapsed_cpu(start: u64, cpu: u64) -> f64 needs { std.sys.Clock, std.os.Libc } {
+priv fn elapsed_cpu(start: u64, cpu: u64) -> f64 needs { SocketFlags, std.sys.Clock, std.os.Libc } {
     let current = cpu_ns()
     if current <= cpu { return 0.0 }
     100.0 * (current - cpu).to_f64() / std.num.max(1, std.sys.Clock.now() - start).to_f64()
 }
 
 priv fn reconnect(c: Config, addr: std.sys.SocketAddr, start: u64, mut report: LabReport)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
     let t = lab_trial(c)
     t.params = Parameters { connect_only: true, time: 1 }
@@ -37,7 +37,7 @@ priv fn reconnect(c: Config, addr: std.sys.SocketAddr, start: u64, mut report: L
 }
 
 priv fn connection_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
     let t = lab_trial(c)
     report.axis = "Attempt"

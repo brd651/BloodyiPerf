@@ -15,12 +15,13 @@ priv fn hop_ancillary(b: [u8], v6: bool) -> Option<std.sys.IpAddr> {
     let family = std.bytes.load_u16_le(b,32)
     if b[22] != 0 { return .None }
     if v6 {
-        if level != 41 || kind != 25 || family != 10 || b[20] != 3 || b[21] != 3 { return .None }
-    } else if level != 0 || kind != 11 || family != 2 || b[20] != 2 || b[21] != 11 { return .None }
+        if level != std.os.IPPROTO_IPV6.to_u32() || kind != 25 || family != std.os.AF_INET6.to_u16() || b[20] != 3 || b[21] != 3 { return .None }
+    } else if level != 0 || kind != 11 || family != std.os.AF_INET.to_u16() || b[20] != 2 || b[21] != 11 { return .None }
     .Some(path_ip(b, if v6 { 40 } else { 36 }, v6))
 }
 
 priv fn hop_error(fd: std.os.Fd, v6: bool) -> Option<std.sys.IpAddr> needs { SocketFlags } {
+    if std.os.target() is .Windows { return .None }
     let control = [0u8; 128]
     let ptr = SocketFlags.clear_control(mut control, 0, 128)
     let msg = MarkMessage { name: 0, name_len: 0, iov: 0, iov_len: 0, control: ptr, capacity: 128, flags: 0 }
@@ -33,7 +34,8 @@ priv fn hop_error(fd: std.os.Fd, v6: bool) -> Option<std.sys.IpAddr> needs { Soc
 // receive-only socket observes time-exceeded replies for our own connection.
 priv fn observe_hops(addr: std.sys.SocketAddr) -> std.os.Fd from {}
     needs { std.os.Libc, std.sys.Net } fails { std.sys.IoError } {
-    let raw = std.os.Libc.socket(if addr.is_v6() { 10 } else { 2 }, 3 | std.os.SOCK_CLOEXEC,
+    if std.os.target() is .Windows { fail std.sys.io(.Invalid, "Raw ICMP observation unavailable on Windows") }
+    let raw = std.os.Libc.socket(if addr.is_v6() { std.os.AF_INET6 } else { std.os.AF_INET }, 3 | std.os.SOCK_CLOEXEC,
         if addr.is_v6() { 58 } else { 1 }) catch {
         e => fail std.sys.io_of(e.code, "TCP path measurements require CAP_NET_RAW for ICMP replies, or use ICMP mode")
     }
@@ -59,7 +61,7 @@ priv fn quoted_tcp(b: [u8], local: std.sys.SocketAddr, dest: std.sys.SocketAddr)
     let outer = if v6 { 0u64 } else { ip_header(b, 0, false, 1) }
     if (!v6 && outer == 0) || b.len() < outer + 8 || b[outer] != (if v6 { 3u8 } else { 11u8 }) || b[outer+1] != 0 { return false }
     let quoted = outer + 8
-    let size = ip_header(b, quoted, v6, 6)
+    let size = ip_header(b, quoted, v6, std.os.IPPROTO_TCP.to_u8())
     let tcp = quoted + size
     if size == 0 || b.len() < tcp + 8 { return false }
     path_ip(b, quoted + (if v6 { 8 } else { 12 }), v6) == local.ip() &&
@@ -68,7 +70,7 @@ priv fn quoted_tcp(b: [u8], local: std.sys.SocketAddr, dest: std.sys.SocketAddr)
 }
 
 priv fn tcp_hop(observer: std.os.Fd, fd: std.os.Fd, dest: std.sys.SocketAddr) -> Option<str>
-    needs { std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
+    needs { SocketFlags, std.sys.Net, std.os.Libc } fails { std.sys.IoError } {
     let buf = std.bytes.Bytes.new()
     let info = std.sys.Net.recv_from(observer, mut buf, 512) catch {
         std.sys.IoError { kind: .WouldBlock, .. } => return .None,

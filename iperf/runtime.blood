@@ -1,0 +1,47 @@
+namespace bloodyiperf
+
+// The host services are wired at the application and test roots. Only
+// isolated connect probes use Linux handles. Transfer sockets remain owned
+// by the existing session and its bounded worker pool.
+bundle TransferSockets = { SocketFlags, brt_system.Affinity }
+bundle ProbeIO = { brt_net.Linux, brt_io.Native, brt_events.Native }
+
+// brt_net uses the Linux x86-64 syscall ABI. Keep the platform probe for
+// explicit socket settings, route observers, and other architectures.
+priv fn runtime_probe_enabled(c: Config, ttl: u64) -> bool {
+    if std.os.target() is .Windows { return false }
+    std.os.linux() && std.os.host_arch_raw() is .Some(.X86_64) && ttl == 0 &&
+        c.device.is_empty() && c.bind_ip.is_empty() && c.params.TOS == 0 && !c.path.icmp
+}
+
+priv fn probe_socket_error(e: brt_net.Error) -> std.sys.IoError {
+    if e is .Os { code } { return std.sys.io_of(code, "TCP socket") }
+    std.sys.io(.Invalid, "TCP address")
+}
+
+priv fn runtime_tcp_probe(addr: std.sys.SocketAddr, ms: u64) -> PathReply
+    needs { ProbeIO, std.Unsafe } fails { std.sys.IoError } {
+    // Keep the target check next to the Linux calls so Blood can discard
+    // their foreign symbols before linking the Windows executable.
+    if std.os.target() is .Windows { fail std.sys.io(.Invalid, "Linux TCP probe") }
+    let dest = brt_net.from_socket_addr(addr) catch { e => fail probe_socket_error(e) }
+    let socket = brt_net.tcp(if addr.is_v6() { .V6 } else { .V4 }) catch { e => fail probe_socket_error(e) }
+    defer { let _ = try brt_io.close(move socket) }
+    let reactor = brt_reactor.Reactor.new() catch {
+        brt_reactor.Error.Os { code, .. } => fail std.sys.io_of(code, "TCP poller"),
+        _ => fail std.sys.io(.Invalid, "TCP poller"),
+    }
+    defer brt_reactor.Reactor.close(move reactor)
+    let start = std.perf.now_ns()
+    reactor.connect(socket, dest, start + ms * 1000000) catch {
+        brt_reactor.Error.Timeout { .. } => return PathReply {},
+        brt_reactor.Error.Os { code, .. } => {
+            if code == std.os.ECONNREFUSED {
+                return PathReply { status: "Refused", address: addr.ip().text(), ns: std.perf.now_ns() - start }
+            }
+            return PathReply { status: std.sys.io_of(code, "connect").kind.message() }
+        },
+        _ => fail std.sys.io(.Invalid, "TCP probe"),
+    }
+    PathReply { reached: true, ns: std.perf.now_ns() - start, address: addr.ip().text(), status: "Connected" }
+}

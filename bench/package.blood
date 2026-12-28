@@ -1,6 +1,9 @@
 Package {
     name: "monitor"
-    version: "2.0.2"
+    version: "2.2.0"
+    ffi: Ffi { symbols: ["PdhOpenQueryW", "PdhAddEnglishCounterA", "PdhCollectQueryData", "PdhGetRawCounterValue", "PdhCloseQuery", "GetIfTable", "GetIfEntry2", "GetSystemTimes", "GlobalMemoryStatusEx", "OpenProcess", "CloseHandle", "GetProcessTimes", "K32GetProcessMemoryInfo", "GetProcessIoCounters"] }
     entry: "monitor.main"
-    toolchain: "0.0.22"
+    deps: [
+        Dep { name: "brt_metrics", source: .Path { path: "../vendor/blood-runtime/packages/metrics" } }
+    ]
 }

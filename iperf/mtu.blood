@@ -2,7 +2,7 @@ namespace bloodyiperf
 
 priv const MTU_READY: u8 = 84
 
-@derive(std.Json, Copy)
+@derive(std.Json, std.JsonSchema, Copy)
 priv struct MtuPath {
     up: bool,
     verified: u64 = 0,
@@ -21,7 +21,7 @@ priv fn mtu_attempt(ctrl: std.os.Fd, mut input: Reader, fd: std.os.Fd, mut r: Re
         data.put_u64_be(0, tag)
         data.put_u64_be(8, seq)
         let sent = std.sys.Net.send_from(fd, data, 0) catch {
-            std.sys.IoError { kind: .Other { code: 90 }, .. } => 0u64, // Linux EMSGSIZE
+            std.sys.IoError { kind: .Other { code }, .. } if code == std.os.EMSGSIZE => 0u64,
             err => fail err,
         }
         state(ctrl, if sent == bytes { 1 } else { 2 })?
@@ -56,7 +56,8 @@ priv fn next_mtu(mut path: MtuPath, mut high: u64, size: u64, limit: u64, code: 
 priv fn mtu_scan(ctrl: std.os.Fd, mut input: Reader, fd: std.os.Fd, p: Parameters, client: bool, tag: u64, v6: bool) -> Measurement
     needs { std.sys.Net, std.sys.Clock, std.sys.Poll, std.os.Libc } fails { std.sys.IoError } {
     // Linux PMTUDISC_PROBE sets DF and bypasses the cached path MTU.
-    if v6 { option(fd, 41, 23, 3)? } else { option(fd, 0, 10, 3)? }
+    if std.os.target() is .Windows { option(fd, if v6 { std.os.IPPROTO_IPV6 } else { 0 }, 14, 1)? }
+    else if v6 { option(fd, std.os.IPPROTO_IPV6, 23, 3)? } else { option(fd, 0, 10, 3)? }
     option(ctrl, std.os.IPPROTO_TCP, std.os.TCP_NODELAY, 1)?
     let r = reader(fd)?
     defer std.sys.Poll.close(mut r.poll)?
@@ -84,7 +85,7 @@ priv fn mtu_scan(ctrl: std.os.Fd, mut input: Reader, fd: std.os.Fd, p: Parameter
 }
 
 priv fn mtu_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let t = lab_trial(c)

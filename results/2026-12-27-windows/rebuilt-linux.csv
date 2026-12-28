@@ -1,0 +1,5 @@
+windows_role,protocol,streams_per_direction,client_forward_rx_bytes,client_reverse_rx_bytes,returned_server_forward_rx_bytes,returned_server_reverse_rx_bytes,status
+client,TCP,2,524288,529984,524288,529984,pass
+server,TCP,2,512656,524288,512656,524288,pass
+client,UDP,2,501600,501600,501600,501600,pass
+server,UDP,2,501600,501600,501600,501600,pass

@@ -1,0 +1,176 @@
+namespace brt_io
+
+// Linux x86-64. Each mmsghdr is a 56-byte msghdr, a u32 length and
+// 4 bytes of padding. The header array must have exactly this stride.
+priv const HEADER: u64 = 64
+priv const IOV: u64 = 16
+priv const ADDRESS: u64 = 128
+priv const SLOT_OVERHEAD: u64 = HEADER + IOV + ADDRESS
+pub const MSG_TRUNC: i32 = 0x20
+pub const MSG_DONTWAIT: i32 = 0x40
+pub const MSG_WAITFORONE: i32 = 0x10000
+
+@derive(Copy)
+pub struct MessageInfo {
+    // The kernel can report more bytes than fit when MSG_TRUNC was requested.
+    pub len: u64,
+    pub flags: i32,
+    pub peer: Option<std.sys.SocketAddr>,
+}
+
+/// Fixed storage for datagrams. Only entries in 0..len() are readable.
+/// All embedded pointers are rebuilt inside the synchronous operation.
+pub struct MessageBatch {
+    priv slots: u64,
+    priv stride: u64,
+    priv arena: std.bytes.Bytes,
+    priv entries: Vec<MessageInfo>,
+}
+
+pub fn MessageBatch.new(slots: u64, max_bytes: u64) -> MessageBatch fails { Error } {
+    // Bound the product before allocating. Linux caps sendmmsg at UIO_MAXIOV.
+    if slots == 0 || slots > 1024 || max_bytes == 0 || max_bytes > 65535 { fail Error.Invalid }
+    let entries: Vec<MessageInfo> = []
+    entries.reserve(slots)
+    MessageBatch { slots, stride: max_bytes, arena: std.bytes.Bytes.zeroed(slots * (SLOT_OVERHEAD + max_bytes)), entries }
+}
+
+pub fn MessageBatch.len(b: MessageBatch) -> u64 { b.entries.len() }
+pub fn MessageBatch.capacity(b: MessageBatch) -> u64 { b.slots }
+pub fn MessageBatch.clear(mut b: MessageBatch) { b.entries.clear() }
+
+/// Use .None for a connected socket, or a separate IPv4/IPv6 destination per message.
+pub fn MessageBatch.push(mut b: MessageBatch, data: [u8], peer: Option<std.sys.SocketAddr>) fails { Error } {
+    if b.len() >= b.slots || data.len() > b.stride { fail Error.Invalid }
+    let offset = b.slots * SLOT_OVERHEAD + b.len() * b.stride
+    b.arena.copy_from_slice(offset, data, 0, data.len())
+    b.entries.push(MessageInfo { len: data.len(), flags: 0, peer })
+}
+
+pub fn MessageBatch.info(b: MessageBatch, index: u64) -> MessageInfo fails { Error } {
+    if index >= b.len() { fail Error.Invalid }
+    b.entries[index]
+}
+
+pub fn MessageBatch.payload(b: MessageBatch, index: u64) -> [u8] from { b } fails { Error } {
+    let item = b.info(index)?
+    let start = b.slots * SLOT_OVERHEAD + index * b.stride
+    b.arena.view_of()[start..start + std.num.min(item.len, b.stride)]
+}
+
+// Layout: consecutive mmsghdrs, iovecs, sockaddr_storage records, then data.
+// memset returns the start of this very allocation. Use that address only
+// during this borrow. No resize, allocation or deferred I/O can move the buffer.
+priv fn prepare(mut arena: [u8], slots: u64, stride: u64, first: u64, count: u64,
+                entries: [MessageInfo], receiving: bool) needs { Native, std.Unsafe } fails { Error } {
+    let base = Native.clear_headers(mut arena, 0, count * HEADER)
+    if (base & 7) != 0 { fail Error.Protocol }
+    for i in 0..count {
+        let header = i * HEADER
+        let iov = slots * HEADER + i * IOV
+        let addr = base + slots * (HEADER + IOV) + i * ADDRESS
+        let data = base + slots * SLOT_OVERHEAD + (first + i) * stride
+        let length = stride
+        let name_len = 0u64
+        if receiving {
+            name_len = ADDRESS
+        } else {
+            let item = entries[first + i]
+            // Never forward an incomplete datagram or read across slot boundaries.
+            if item.len > stride || (item.flags & MSG_TRUNC) != 0 { fail Error.Invalid }
+            length = item.len
+            if item.peer is .Some(peer) {
+                let (encoded, size) = std.os.sockaddr_encode(peer)
+                std.ffi.MutPtr.from_raw<std.os.SockAddrIn>(addr).write(encoded)
+                name_len = size.to_u64()
+            }
+        }
+        if name_len != 0 {
+            std.bytes.store_u64_le_slice(mut arena, header, addr)
+            std.bytes.store_u64_le_slice(mut arena, header + 8, name_len)
+        }
+        std.bytes.store_u64_le_slice(mut arena, header + 16, base + iov)
+        std.bytes.store_u64_le_slice(mut arena, header + 24, 1)
+        std.bytes.store_u64_le_slice(mut arena, iov, data)
+        std.bytes.store_u64_le_slice(mut arena, iov + 8, length)
+    }
+}
+
+/// Submit the suffix beginning at first. Advance first by the returned
+/// message count, even when Linux accepted only a prefix of the suffix.
+pub fn sendmmsg(socket: Handle, mut b: MessageBatch, first: u64, flags: i32) -> u64
+    needs { Native, std.Unsafe } fails { Error } {
+    if first > b.len() || (flags & MSG_DONTWAIT) != flags { fail Error.Invalid }
+    let count = b.len() - first
+    if count == 0 { return 0 }
+    let arena = b.arena.slice_mut(0, b.arena.len())
+    prepare(mut arena, b.slots, b.stride, first, count, b.entries.view_of(), false)?
+    loop {
+        let n = Native.sendmmsg(socket.fd, mut arena, count.to_u32(), flags | 0x4000) // MSG_NOSIGNAL
+        if n >= 0 {
+            let sent = n.to_u64()
+            if sent > count { fail Error.Protocol }
+            for i in 0..sent {
+                b.entries[first + i].len = std.bytes.load_u32_le(arena, i * HEADER + 56).to_u64()
+            }
+            return sent
+        }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    0
+}
+
+/// Replace the readable entries with one receive batch. With flags 0, a
+/// blocking socket can wait for every slot. Use MSG_WAITFORONE to wait for
+/// just the first message or MSG_DONTWAIT for an immediate attempt.
+pub fn recvmmsg(socket: Handle, mut b: MessageBatch, flags: i32) -> u64
+    needs { Native, std.Unsafe } fails { Error } {
+    if (flags & (MSG_DONTWAIT | MSG_WAITFORONE | MSG_TRUNC)) != flags { fail Error.Invalid }
+    b.clear()
+    let arena = b.arena.slice_mut(0, b.arena.len())
+    prepare(mut arena, b.slots, b.stride, 0, b.slots, b.entries.view_of(), true)?
+    loop {
+        let n = Native.recvmmsg(socket.fd, mut arena, b.slots.to_u32(), flags, 0)
+        if n >= 0 {
+            let received = n.to_u64()
+            if received > b.slots { fail Error.Protocol }
+            for i in 0..received {
+                let header = i * HEADER
+                let length = std.bytes.load_u32_le(arena, header + 56).to_u64()
+                let out_flags = std.bytes.load_u32_le(arena, header + 48).to_i32()
+                let name_len = std.bytes.load_u32_le(arena, header + 8)
+                let peer: Option<std.sys.SocketAddr> = .None
+                if name_len > 0 && name_len <= 128 {
+                    let addr = std.bytes.load_u64_le(arena, header)
+                    let source = std.ffi.Ptr.from_raw<std.os.SockAddrIn>(addr).read()
+                    peer = (try std.os.sockaddr_decode(source, name_len)).ok()
+                }
+                b.entries.push(MessageInfo { len: length, flags: out_flags, peer })
+            }
+            return received
+        }
+        let e = error()
+        if e is .Os { code: 4 } { continue }
+        fail e
+    }
+    0
+}
+
+/// Wait for the first datagram with an absolute monotonic deadline. Linux
+/// checks recvmmsg's relative timeout between messages, so use poll plus a
+/// nonblocking drain. Another reader can consume readiness before the drain.
+pub fn recvmmsg_until(socket: Handle, mut b: MessageBatch, deadline: u64, cancelled: std.sync.Atomic<bool>) -> u64
+    needs { Native, std.Unsafe } fails { Error } {
+    b.clear()
+    loop {
+        let _ = wait_ready(socket, 1, deadline, cancelled)?
+        match try recvmmsg(socket, mut b, MSG_DONTWAIT | MSG_TRUNC) {
+            .Ok(n) => return n,
+            .Err(.Os { code: 11 }) => (),
+            .Err(e) => fail e,
+        }
+    }
+    0
+}

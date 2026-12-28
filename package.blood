@@ -1,9 +1,12 @@
 Package {
     name: "bloodyiperf"
-    version: "2.0.2"
+    version: "2.2.0"
     ffi: Ffi {
         symbols: [
-            "setsockopt", "getsockopt", "recv", "memfd_create", "sendfile", "execve", "recvmsg", "memset", "sched_getaffinity", "sched_setaffinity", "dup2",
+            "getsockname", "getpeername", "WSAIoctl", "GetCurrentProcess", "GetProcessTimes",
+            "GetCurrentThread", "GetProcessAffinityMask", "SetThreadAffinityMask", "GetIfTable", "GetIfEntry2", "GetTcpStatisticsEx", "GetIpAddrTable",
+            "IcmpCreateFile", "Icmp6CreateFile", "IcmpCloseHandle", "IcmpSendEcho2Ex", "Icmp6SendEcho2",
+            "setsockopt", "getsockopt", "recv", "memfd_create", "sendfile", "execve", "recvmsg", "memset", "dup2",
             "BIO_new_mem_buf", "BIO_free", "PEM_read_bio_PUBKEY", "PEM_read_bio_PrivateKey",
             "EVP_PKEY_is_a", "EVP_PKEY_get_bits", "EVP_PKEY_get_size", "EVP_PKEY_free",
             "EVP_PKEY_CTX_new", "EVP_PKEY_CTX_free", "EVP_PKEY_CTX_set_rsa_padding",
@@ -11,6 +14,13 @@ Package {
         ]
         linux: Link { libs: ["crypto"] }
     }
-    toolchain: "0.0.22"
+    deps: [
+        Dep { name: "brt_workers", source: .Path { path: "vendor/blood-runtime/packages/workers" }, caps: [.Scheduler] },
+        Dep { name: "brt_system", source: .Path { path: "vendor/blood-runtime/packages/system" }, allow_ffi: true },
+        Dep { name: "brt_io", source: .Path { path: "vendor/blood-runtime/packages/io" }, allow_ffi: true },
+        Dep { name: "brt_net", source: .Path { path: "vendor/blood-runtime/packages/net" }, allow_ffi: true },
+        Dep { name: "brt_events", source: .Path { path: "vendor/blood-runtime/packages/events" }, allow_ffi: true },
+        Dep { name: "brt_reactor", source: .Path { path: "vendor/blood-runtime/packages/reactor" }, allow_ffi: true }
+    ]
     entry: "bloodyiperf.main"
 }

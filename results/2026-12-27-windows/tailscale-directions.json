@@ -1,0 +1,136 @@
+{
+  "feature": "Tailscale by direction",
+  "axis": "Direction",
+  "target": "Windows client · 4 streams per direction",
+  "started": "2026-12-27T19:22:50.933Z",
+  "protocol": "TCP",
+  "load_seconds": 2,
+  "notes": [
+    "Median of three runs. Duplex adds both receiver rates within each trial.",
+    "Forward sends from the client. Reverse sends from the server."
+  ],
+  "rows": [
+    {
+      "group": "Median",
+      "label": "Forward",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 111.49559
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 1.56098
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.46094
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 4.56753
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 28.39337
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 0.45149
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 0.66553
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 33.28906
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "Reverse",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 178.3899
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 13.27186
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.42969
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 5.74988
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 0.71215
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 45.07708
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 1.01172
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 55.46582
+        }
+      ]
+    },
+    {
+      "group": "Median",
+      "label": "Duplex",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 117.10544
+        },
+        {
+          "name": "Windows CPU (%)",
+          "value": 4.67879
+        },
+        {
+          "name": "Windows working set (MiB)",
+          "value": 7.58594
+        },
+        {
+          "name": "Linux CPU (%)",
+          "value": 9.31619
+        },
+        {
+          "name": "Windows TCP retransmitted bytes",
+          "value": 0
+        },
+        {
+          "name": "Adapter sent (MiB)",
+          "value": 20.29898
+        },
+        {
+          "name": "Adapter received (MiB)",
+          "value": 10.66487
+        },
+        {
+          "name": "VM disk reads (MiB)",
+          "value": 7.10498
+        },
+        {
+          "name": "VM disk writes (MiB)",
+          "value": 43.98096
+        }
+      ]
+    }
+  ]
+}

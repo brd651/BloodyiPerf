@@ -54,6 +54,7 @@ priv struct Results {
     streams: Vec<Sample> = [],
     timeline: Vec<TcpPoint> = [],
     delivery: Vec<DeliveryBin> = [],
+    @std.Json(omit_empty) buffer_limits_only: Option<bool> = .None,
     socket_peak_bytes: Option<u64> = .None,
     send_limits: u64 = 0,
     receive_limits: u64 = 0,
@@ -114,7 +115,9 @@ priv fn server_object(text: str) -> str fails { std.sys.IoError } {
 
 priv fn read_results(fd: std.os.Fd, mut input: Reader, p: Parameters, requested: bool) -> ResultFrame
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
-    let body = json_read(fd, mut input, RESULTS_LIMIT)?
+    let reminders = input.count_wakes
+    input.count_wakes = 0
+    let body = json_read(fd, mut input, RESULTS_LIMIT, reminders)?
     let frame = std.json.decode<ResultFrame>(body) catch { _ => fail std.sys.io(.Invalid, "peer results") }
     validate_streams(frame.result, p)?
     if !requested {
@@ -168,13 +171,14 @@ priv fn validate_streams(result: Results, p: Parameters) fails { std.sys.IoError
 }
 
 priv fn output(c: Config, text: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    if std.os.target() is .Windows && c.daemon_child && c.logfile.is_empty() { return }
     let line = if c.timestamps && !c.json && !c.lines {
         let time = timestamp_text(std.sys.Clock.wall(), c.timestamp_format) catch { _ => fail std.sys.io(.Invalid, "timestamp format") }
         let out = ""
         for part in text.lines() { out.push("$time $part\n") }
         out
     } else { text.clone() }
-    if c.logfile.is_empty() { std.sys.Stdio.write_out(line)? }
+    if c.logfile.is_empty() { std.sys.Stdio.write_out_no_sigpipe(line)? }
     else {
         let file = std.sys.Fs.open(c.logfile, .Append)?
         defer std.sys.Fs.close_quiet(move file)

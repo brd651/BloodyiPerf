@@ -1,0 +1,195 @@
+{
+  "feature": "UDP latency under load",
+  "axis": "Phase",
+  "target": "Windows 11 and Linux on WSL2",
+  "protocol": "UDP",
+  "started": "2026-12-27T20:12:49.774Z",
+  "notes": [
+    "Both peers ran the expanded build. Each client sent 20 probes per second, with two streams at 2 Mbit/s each way.",
+    "The Windows server negotiated an extra UDP port for probes. The Linux server used its existing handshake."
+  ],
+  "rows": [
+    {
+      "group": "Windows server",
+      "label": "Idle",
+      "metrics": [
+        {
+          "name": "Mean RTT (ms)",
+          "value": 1.49858
+        },
+        {
+          "name": "P95 RTT (ms)",
+          "value": 1.757212
+        },
+        {
+          "name": "P99 RTT (ms)",
+          "value": 2.021709
+        },
+        {
+          "name": "Sent",
+          "value": 40.0
+        },
+        {
+          "name": "Replies",
+          "value": 40.0
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows server",
+      "label": "Loaded",
+      "metrics": [
+        {
+          "name": "Mean RTT (ms)",
+          "value": 1.219945
+        },
+        {
+          "name": "P95 RTT (ms)",
+          "value": 1.685321
+        },
+        {
+          "name": "P99 RTT (ms)",
+          "value": 1.869617
+        },
+        {
+          "name": "Sent",
+          "value": 20.0
+        },
+        {
+          "name": "Replies",
+          "value": 20.0
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows server",
+      "label": "Recovery",
+      "metrics": [
+        {
+          "name": "Mean RTT (ms)",
+          "value": 1.612342
+        },
+        {
+          "name": "P95 RTT (ms)",
+          "value": 1.875353
+        },
+        {
+          "name": "P99 RTT (ms)",
+          "value": 5.489365
+        },
+        {
+          "name": "Sent",
+          "value": 60.0
+        },
+        {
+          "name": "Replies",
+          "value": 60.0
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows client",
+      "label": "Idle",
+      "metrics": [
+        {
+          "name": "Mean RTT (ms)",
+          "value": 2.08585
+        },
+        {
+          "name": "P95 RTT (ms)",
+          "value": 3.1063
+        },
+        {
+          "name": "P99 RTT (ms)",
+          "value": 15.0033
+        },
+        {
+          "name": "Sent",
+          "value": 40.0
+        },
+        {
+          "name": "Replies",
+          "value": 40.0
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows client",
+      "label": "Loaded",
+      "metrics": [
+        {
+          "name": "Mean RTT (ms)",
+          "value": 1.504905
+        },
+        {
+          "name": "P95 RTT (ms)",
+          "value": 1.6723
+        },
+        {
+          "name": "P99 RTT (ms)",
+          "value": 7.893
+        },
+        {
+          "name": "Sent",
+          "value": 20.0
+        },
+        {
+          "name": "Replies",
+          "value": 20.0
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.0
+        }
+      ]
+    },
+    {
+      "group": "Windows client",
+      "label": "Recovery",
+      "metrics": [
+        {
+          "name": "Mean RTT (ms)",
+          "value": 1.786798
+        },
+        {
+          "name": "P95 RTT (ms)",
+          "value": 2.226
+        },
+        {
+          "name": "P99 RTT (ms)",
+          "value": 5.5687
+        },
+        {
+          "name": "Sent",
+          "value": 60.0
+        },
+        {
+          "name": "Replies",
+          "value": 60.0
+        },
+        {
+          "name": "Loss (%)",
+          "value": 0.0
+        }
+      ]
+    }
+  ],
+  "streams": 2,
+  "load_seconds": 1
+}

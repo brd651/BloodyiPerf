@@ -21,6 +21,22 @@ priv fn sample_sockets(mut result: Results, fds: [std.os.Fd], p: Parameters, cli
     let total = 0u64
     result.send_limits = 0
     result.receive_limits = 0
+    if std.os.target() is .Windows {
+        result.buffer_limits_only = .Some(true)
+        // Winsock returns buffer limits. They are not live kernel allocation.
+        for i in 0..fds.len() {
+            let tx = upload(p, i) == client
+            let name = if tx { std.os.SO_SNDBUF } else { std.os.SO_RCVBUF }
+            let size = std.os.get_option(fds[i], std.os.SOL_SOCKET, name) ?? 0
+            if size <= 0 {
+                result.send_limits = 0
+                result.receive_limits = 0
+                return
+            }
+            if tx { result.send_limits += size.to_u64() } else { result.receive_limits += size.to_u64() }
+        }
+        return
+    }
     for i in 0..fds.len() {
         let buf = std.os.SockValue { bytes: [0u8; 128] }
         let size = std.os.SockLen { len: 128 }
@@ -72,7 +88,37 @@ priv fn choose_score(values: [Score], buffers: bool) -> (u64, f64) {
     (best, peak)
 }
 
+// Sum retransmitted bytes for the actual sender in each direction. Windows
+// exposes bytes through TCP_INFO_v0, while Linux also exposes segment counts.
+priv fn retrans_bytes(m: Measurement, up: bool) -> i64 {
+    let streams = if up { m.local.streams } else { m.peer.streams }
+    let total = 0i64
+    for i in 0..streams.len() {
+        if upload(m.start, i) != up { continue }
+        let n = streams[i].retransmitted_bytes
+        if n < 0 || n > 9223372036854775807i64 - total { return -1 }
+        total += n
+    }
+    total
+}
+
+// Winsock exposes configured buffer limits, which provide a useful ranking
+// proxy without claiming to measure kernel allocation.
+priv fn buffer_limit_score(m: Measurement) -> Option<u64> {
+    let a = m.local.send_limits
+    let b = m.local.receive_limits
+    let c = m.peer.send_limits
+    let d = m.peer.receive_limits
+    if m.start.bidirectional {
+        if a == 0 || b == 0 || c == 0 || d == 0 { return .None }
+    } else if m.start.reverse {
+        if b == 0 || c == 0 { return .None }
+    } else if a == 0 || d == 0 { return .None }
+    .Some(a + b + c + d)
+}
+
 priv fn score_trial(m: Measurement, local: bool, setting: u64) -> Score {
+    let limits = m.local.buffer_limits_only == .Some(true) || m.peer.buffer_limits_only == .Some(true)
     let bps: f64 = 0.0
     let retrans = 0i64
     let cpu = m.local.cpu_util_total
@@ -86,10 +132,16 @@ priv fn score_trial(m: Measurement, local: bool, setting: u64) -> Score {
         let rx = totals(m, true, up, false)
         let tx = totals(m, true, up, true)
         bps += rx.bits_per_second
-        if tx.retransmits < 0 || rx.seconds <= 0.0 || tx.seconds <= 0.0 { complete = false }
-        else { retrans += tx.retransmits }
+        let count = if limits { retrans_bytes(m, up) } else { tx.retransmits }
+        if count < 0 || rx.seconds <= 0.0 || tx.seconds <= 0.0 { complete = false }
+        else if count > 9223372036854775807i64 - retrans { complete = false }
+        else { retrans += count }
     }
     let memory = 0u64
+    if limits {
+        if buffer_limit_score(m) is .Some(n) { memory = n } else { complete = false }
+        return Score { setting, bps, retrans, cpu, memory, complete }
+    }
     for peak in [m.local.socket_peak_bytes, m.peer.socket_peak_bytes] {
         if peak is .Some(n) {
             if n > std.u64.MAX - memory { complete = false } else { memory += n }
@@ -122,7 +174,7 @@ priv fn scale_streams(mut p: Parameters, n: u64, automatic: bool) {
 }
 
 priv fn scaling_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let t = lab_trial(c)
@@ -152,16 +204,22 @@ priv fn scaling_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabRepor
 }
 
 priv fn optimize_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabReport)
-    needs { std.sys.Env, std.sys.Tty, Rsa, SocketFlags, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
+    needs { std.sys.Env, std.sys.Tty, Rsa, TransferSockets, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.os.Libc, std.sys.Dns,
         std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError } {
     let t = lab_trial(c)
     let scores: Vec<Score> = []
     let buffers = c.lab.mode == "Buffer optimizer"
+    let limits = false
     report.axis = if buffers { "Requested bytes" } else { "Streams" }
     for setting in c.lab.values {
         if buffers { t.params.window = setting } else { t.params.parallel = setting }
         let m = client_session(t, addr)?
+        let current = m.local.buffer_limits_only == .Some(true) || m.peer.buffer_limits_only == .Some(true)
+        if !scores.is_empty() && current != limits {
+            fail std.sys.io(.Invalid, "socket telemetry changed during optimization")
+        }
+        limits = current
         let score = score_trial(m, c.local_run, setting)
         scores.push(score)
         for up in [true, false] {
@@ -171,7 +229,8 @@ priv fn optimize_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabRepo
             metric(mut row, "Aggregate (Mbit/s)", score.bps / 1e6)
             if score.complete {
                 metric(mut row, "Endpoint CPU (%)", score.cpu)
-                metric(mut row, "Socket memory (KiB)", score.memory.to_f64() / 1024.0)
+                metric(mut row, if limits { "Socket buffer limits (KiB)" } else { "Socket memory (KiB)" }, score.memory.to_f64() / 1024.0)
+                metric(mut row, if limits { "Retransmitted bytes" } else { "Retransmitted segments" }, score.retrans.to_f64())
             } else { row.status = "Incomplete telemetry" }
             if buffers { buffer_profile(m, up, mut row) }
             let tx = if up { m.local.send_limits } else { m.peer.send_limits }
@@ -197,11 +256,15 @@ priv fn optimize_trials(c: Config, addr: std.sys.SocketAddr, mut report: LabRepo
     }
     let choice = scores[index]
     report.recommendation = if !buffers { "-P ${choice.setting}" } else if choice.setting == 0 { "auto" } else { "-w ${choice.setting}" }
-    let goal = if buffers { "socket memory" } else { "endpoint CPU" }
+    let goal = if !buffers { "endpoint CPU" } else if limits { "socket buffer limits" } else { "socket memory" }
     report.notes.push("Recommended ${report.recommendation} · ${format_rate(choice.bps, "m")} received, ${fixed(choice.bps * 100.0 / peak)}% of peak. Lowest $goal among trials reaching 95% of peak.")
     if buffers {
         report.notes.push("All buffer trials use the same send and receive policy. Auto uses kernel defaults. MSS is observed at the sender.")
     }
-    report.notes.push("Ranking uses combined throughput and endpoint CPU. Socket memory sums separately sampled endpoint peaks. Limits are per-socket averages at the end.")
+    if limits {
+        report.notes.push("Ranking uses throughput, endpoint CPU and retransmitted bytes. Buffer limits sum both endpoints and directions. Actual kernel allocation and retransmitted segment counts are unavailable.")
+    } else {
+        report.notes.push("Ranking uses combined throughput and endpoint CPU. Socket memory sums separately sampled endpoint peaks. Limits are per-socket averages at the end.")
+    }
     if !buffers && c.params.bandwidth > 0 { report.notes.push("Pacing is per stream. The aggregate target rises with stream count.") }
 }

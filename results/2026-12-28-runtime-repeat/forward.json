@@ -1,0 +1,579 @@
+{
+ "feature": "Forward TCP",
+ "version": "BloodyiPerf 2.2.0",
+ "axis": "Streams",
+ "protocol": "TCP",
+ "target": "WSL2 · IPv4 loopback · 24 logical CPUs",
+ "started": "2026-12-28",
+ "notes": [
+  "Medians use three trials of five seconds following one warm-up second. Duplex rates add both receiver directions in each trial.",
+  "2.0.2 uses six archived trials per stream count. CPU and peak RSS combine the client and server.",
+  "Both 2.2.0 sessions used the same binaries. The first shared WSL2 with other builds. Only 2.2.0 was rerun. Earlier versions are archived."
+ ],
+ "rows": [
+  {
+   "group": "2.2.0 repeat",
+   "label": "1",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 38.591317
+    },
+    {
+     "name": "CPU cores",
+     "value": 1.543601
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.824219
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 24.96864
+    },
+    {
+     "name": "Retransmits",
+     "value": 11.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 501.411778
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 11.0
+    },
+    {
+     "name": "Out of order",
+     "value": 152.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 20480.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 6.447225
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "1",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 36.048819
+    },
+    {
+     "name": "CPU cores",
+     "value": 1.536831
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 5.589844
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 23.584689
+    },
+    {
+     "name": "Retransmits",
+     "value": 3.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 146.405564
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 0.0
+    },
+    {
+     "name": "Out of order",
+     "value": 338.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 3072.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 22.918354
+    }
+   ]
+  },
+  {
+   "group": "2.0.2",
+   "label": "1",
+   "status": "Saved median of 6",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 41.273085
+    },
+    {
+     "name": "CPU cores",
+     "value": 1.545729
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 6.722656
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 26.643503
+    },
+    {
+     "name": "Retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 0.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 0.0
+    },
+    {
+     "name": "Out of order",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 0.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 7.773146
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "4",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 144.108377
+    },
+    {
+     "name": "CPU cores",
+     "value": 5.832254
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 9.410156
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 25.01645
+    },
+    {
+     "name": "Retransmits",
+     "value": 32.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 399.12479
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 31.0
+    },
+    {
+     "name": "Out of order",
+     "value": 248.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 64512.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 24.531886
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "4",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 124.83472
+    },
+    {
+     "name": "CPU cores",
+     "value": 5.880596
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 6.136719
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 21.173293
+    },
+    {
+     "name": "Retransmits",
+     "value": 2.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 28.293788
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 2.0
+    },
+    {
+     "name": "Out of order",
+     "value": 278.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 2048.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 45.959279
+    }
+   ]
+  },
+  {
+   "group": "2.0.2",
+   "label": "4",
+   "status": "Saved median of 6",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 150.104691
+    },
+    {
+     "name": "CPU cores",
+     "value": 5.921258
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 7.283203
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 25.439805
+    },
+    {
+     "name": "Retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 0.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 0.0
+    },
+    {
+     "name": "Out of order",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 0.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 26.023435
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "8",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 244.489284
+    },
+    {
+     "name": "CPU cores",
+     "value": 11.59511
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 10.113281
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 21.08555
+    },
+    {
+     "name": "Retransmits",
+     "value": 95.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 692.314168
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 63.0
+    },
+    {
+     "name": "Out of order",
+     "value": 431.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 192512.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 49.430136
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "8",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 217.787805
+    },
+    {
+     "name": "CPU cores",
+     "value": 11.489267
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 6.867188
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 18.955761
+    },
+    {
+     "name": "Retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 0.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 0.0
+    },
+    {
+     "name": "Out of order",
+     "value": 31.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 0.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 74.862075
+    }
+   ]
+  },
+  {
+   "group": "2.0.2",
+   "label": "8",
+   "status": "Saved median of 6",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 257.136479
+    },
+    {
+     "name": "CPU cores",
+     "value": 11.554286
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.005859
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 21.967974
+    },
+    {
+     "name": "Retransmits",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 0.0
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 0.0
+    },
+    {
+     "name": "Out of order",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 0.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 51.272401
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 repeat",
+   "label": "16",
+   "status": "Median of 3",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 396.007909
+    },
+    {
+     "name": "CPU cores",
+     "value": 20.182246
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 11.53125
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 19.530722
+    },
+    {
+     "name": "Retransmits",
+     "value": 2.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 9.535625
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 2.0
+    },
+    {
+     "name": "Out of order",
+     "value": 0.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 4096.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 84.961199
+    }
+   ]
+  },
+  {
+   "group": "2.2.0 first",
+   "label": "16",
+   "status": "Saved median of 3",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 326.428969
+    },
+    {
+     "name": "CPU cores",
+     "value": 16.924697
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 8.277344
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 19.284859
+    },
+    {
+     "name": "Retransmits",
+     "value": 34.0
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 197.239976
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 34.0
+    },
+    {
+     "name": "Out of order",
+     "value": 32.0
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 69632.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 92.753099
+    }
+   ]
+  },
+  {
+   "group": "2.0.2",
+   "label": "16",
+   "status": "Saved median of 6",
+   "metrics": [
+    {
+     "name": "Received (Gbit/s)",
+     "value": 389.005945
+    },
+    {
+     "name": "CPU cores",
+     "value": 20.021343
+    },
+    {
+     "name": "Peak RSS (MiB)",
+     "value": 9.427734
+    },
+    {
+     "name": "Gbit/s per core",
+     "value": 19.529361
+    },
+    {
+     "name": "Retransmits",
+     "value": 16.5
+    },
+    {
+     "name": "Retransmits per TiB",
+     "value": 75.034719
+    },
+    {
+     "name": "DSACK duplicates",
+     "value": 16.5
+    },
+    {
+     "name": "Out of order",
+     "value": 15.5
+    },
+    {
+     "name": "Retransmitted bytes",
+     "value": 33792.0
+    },
+    {
+     "name": "Guest CPU (%)",
+     "value": 84.998242
+    }
+   ]
+  }
+ ]
+}

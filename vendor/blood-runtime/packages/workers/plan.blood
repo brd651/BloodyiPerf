@@ -1,0 +1,53 @@
+namespace brt_workers
+
+@derive(Copy)
+pub struct Capacity {
+    pub runnable: u64,
+    pub carriers: u64,
+    pub allowed_cpus: Option<u64>,
+}
+
+@derive(Copy)
+pub enum Reason { Ready, Empty, Limited, Insufficient, Invalid }
+
+@derive(Copy)
+pub struct Plan {
+    pub workers: u64,
+    pub reason: Reason,
+}
+
+pub fn capacity() -> Capacity needs { std.tasks.Tasks } {
+    Capacity { runnable: std.tasks.Tasks.width(), carriers: std.tasks.Tasks.carrier_limit(), allowed_cpus: .None }
+}
+
+// Reserve caller slots before dividing the remaining budget among endpoints.
+// Fixed ownership requires every requested worker on every endpoint.
+pub fn plan(c: Capacity, requested: u64, reserve: u64, endpoints: u64, fixed: bool) -> Plan {
+    if endpoints == 0 { return Plan { workers: 0, reason: .Invalid } }
+    if requested == 0 { return Plan { workers: 0, reason: .Empty } }
+    let slots = std.num.min(c.runnable, c.carriers)
+    let available = if c.allowed_cpus is .Some(n) { std.num.min(slots, n) } else { slots }
+    if available <= reserve { return Plan { workers: 0, reason: .Insufficient } }
+    let per = (available - reserve) / endpoints
+    let limit = per
+    if limit < requested && fixed { return Plan { workers: 0, reason: .Insufficient } }
+    let count = std.num.min(requested, limit)
+    if count == 0 { return Plan { workers: 0, reason: .Insufficient } }
+    Plan { workers: count, reason: if count == requested { .Ready } else { .Limited } }
+}
+
+@derive(Copy)
+pub struct Group { pub first: u64, pub stride: u64, pub end: u64 }
+
+// Caller checks slot < workers and workers > 0.
+pub fn group(items: u64, workers: u64, slot: u64) -> Option<Group> {
+    if workers == 0 || slot >= workers { return .None }
+    .Some(Group { first: slot, stride: workers, end: items })
+}
+
+// Advance without adding past the end or overflowing a u64.
+pub fn advance(g: Group, current: u64) -> Option<u64> {
+    if g.stride == 0 || current < g.first || current >= g.end { return .None }
+    if g.stride >= g.end - current { return .None }
+    .Some(current + g.stride)
+}

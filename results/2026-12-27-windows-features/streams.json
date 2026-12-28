@@ -1,0 +1,124 @@
+{
+  "version": "BloodyiPerf 2.1.0",
+  "feature": "Stream optimizer",
+  "axis": "Streams",
+  "target": "IPv4 loopback",
+  "started": "2026-12-27T20:18:53.0638269Z",
+  "protocol": "TCP",
+  "passed": true,
+  "recommendation": "-P 2",
+  "streams": 2,
+  "load_seconds": 1,
+  "mtu": [],
+  "notes": [
+    "Recommended -P 2 · 8.280 Mbit/s received, 100.000% of peak. Lowest endpoint CPU among trials reaching 95% of peak.",
+    "Ranking uses throughput, endpoint CPU and retransmitted bytes. Buffer limits sum both endpoints and directions. Actual kernel allocation and retransmitted segment counts are unavailable.",
+    "Pacing is per stream. The aggregate target rises with stream count.",
+    "CPU and resident memory cover both endpoints in this process.",
+    "Paced loopback smoke test at 4 Mbit/s per stream. The recommendation applies only to this workload."
+  ],
+  "rows": [
+    {
+      "group": "Upload",
+      "label": "1",
+      "status": "Measured",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 4.186128491056965
+        },
+        {
+          "name": "Sent (Mbit/s)",
+          "value": 4.187787384051678
+        },
+        {
+          "name": "CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "RSS (MiB)",
+          "value": 8.05859375
+        },
+        {
+          "name": "Aggregate (Mbit/s)",
+          "value": 4.186128491056965
+        },
+        {
+          "name": "Endpoint CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Socket buffer limits (KiB)",
+          "value": 128.0
+        },
+        {
+          "name": "Retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Send limit per socket (KiB)",
+          "value": 64.0
+        },
+        {
+          "name": "Receive limit per socket (KiB)",
+          "value": 64.0
+        },
+        {
+          "name": "Peak throughput (%)",
+          "value": 50.55559991336918
+        }
+      ]
+    },
+    {
+      "group": "Upload",
+      "label": "2",
+      "status": "Recommended",
+      "metrics": [
+        {
+          "name": "Received (Mbit/s)",
+          "value": 8.280246892985566
+        },
+        {
+          "name": "Sent (Mbit/s)",
+          "value": 8.282702058400469
+        },
+        {
+          "name": "CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "RSS (MiB)",
+          "value": 8.32421875
+        },
+        {
+          "name": "Aggregate (Mbit/s)",
+          "value": 8.280246892985566
+        },
+        {
+          "name": "Endpoint CPU (%)",
+          "value": 0.0
+        },
+        {
+          "name": "Socket buffer limits (KiB)",
+          "value": 256.0
+        },
+        {
+          "name": "Retransmitted bytes",
+          "value": 0.0
+        },
+        {
+          "name": "Send limit per socket (KiB)",
+          "value": 64.0
+        },
+        {
+          "name": "Receive limit per socket (KiB)",
+          "value": 64.0
+        },
+        {
+          "name": "Peak throughput (%)",
+          "value": 100.0
+        }
+      ]
+    }
+  ]
+}
